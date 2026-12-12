@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Person, Relationship } from "@raices/shared";
 import { demoFamilyParents, demoFamilyPartners } from "../lib/demo";
 import { familyGraph, type FamilyGraph } from "./family-graph";
+import { realFamilySegments, realMapLayout } from "./family-layout";
 import { Badge, Copy, Icon, colors, styles } from "./ui";
 
 const MAP_WIDTH = 2240;
@@ -89,70 +90,6 @@ function bounded(
   return { x, y, scale };
 }
 
-function realMapLayout(people: Person[], graph: FamilyGraph) {
-  const level = new Map(people.map((person) => [person.id, 0]));
-  // Keep known co-parents and partners together on the same generation.
-  const pairs = [...graph.partners];
-  for (const parents of graph.parentsByChild.values()) {
-    const ids = [...parents];
-    if (ids.length === 2) pairs.push([ids[0], ids[1]]);
-  }
-  for (let pass = 0; pass < people.length; pass++) {
-    let changed = false;
-    for (const [a, b] of pairs) {
-      const rank = Math.max(level.get(a) || 0, level.get(b) || 0);
-      if (level.get(a) !== rank || level.get(b) !== rank) changed = true;
-      level.set(a, rank);
-      level.set(b, rank);
-    }
-    for (const [child, parents] of graph.parentsByChild) {
-      for (const parent of parents) {
-        const next = Math.min(people.length, (level.get(parent) || 0) + 1);
-        if (next > (level.get(child) || 0)) {
-          level.set(child, next);
-          changed = true;
-        }
-      }
-    }
-    if (!changed) break;
-  }
-  const rows = new Map<number, Person[]>();
-  for (const person of people) {
-    const rank = level.get(person.id) || 0;
-    rows.set(rank, [...(rows.get(rank) || []), person]);
-  }
-  // Place each known couple next to one another, and siblings with the same
-  // recorded parents together. Do not infer relationships from names.
-  for (const row of rows.values()) {
-    row.sort((a, b) => {
-      const group = (id: string) =>
-        [...(graph.parentsByChild.get(id) || [])].sort().join("|");
-      return (
-        group(a.id).localeCompare(group(b.id)) ||
-        a.name.localeCompare(b.name, "es")
-      );
-    });
-    for (const [a, b] of pairs) {
-      const first = row.findIndex((person) => person.id === a);
-      const second = row.findIndex((person) => person.id === b);
-      if (first >= 0 && second >= 0 && Math.abs(first - second) > 1) {
-        const [partner] = row.splice(second, 1);
-        row.splice(row.findIndex((person) => person.id === a) + 1, 0, partner);
-      }
-    }
-  }
-  const widest = Math.max(1, ...[...rows.values()].map((row) => row.length));
-  const width = Math.max(720, widest * 190 + 120);
-  const height = Math.max(430, (Math.max(0, ...rows.keys()) + 1) * 240 + 110);
-  const positions: Record<string, Point> = {};
-  for (const [rank, row] of rows) {
-    const spacing = width / (row.length + 1);
-    row.forEach((person, index) => {
-      positions[person.id] = { x: spacing * (index + 1), y: 100 + rank * 240 };
-    });
-  }
-  return { positions, width, height };
-}
 
 function zoomAround(view: MapView, nextScale: number, anchor: Point): MapView {
   const ratio = nextScale / view.scale;
@@ -834,58 +771,7 @@ function demoFamilyLines() {
 }
 
 function realFamilyLines(graph: FamilyGraph, positions: Record<string, Point>) {
-  type Segment = { x1: number; y1: number; x2: number; y2: number };
-  const segments: Segment[] = [];
-  const couples = new Set<string>();
-  const addCouple = (a: string, b: string) => {
-    const key = [a, b].sort().join("|");
-    const first = positions[a];
-    const second = positions[b];
-    if (couples.has(key) || !first || !second || first.y !== second.y) return;
-    couples.add(key);
-    segments.push({
-      x1: Math.min(first.x, second.x) + NODE_WIDTH / 2,
-      y1: first.y + NODE_HEIGHT / 2,
-      x2: Math.max(first.x, second.x) - NODE_WIDTH / 2,
-      y2: first.y + NODE_HEIGHT / 2,
-    });
-  };
-  graph.partners.forEach(([a, b]) => addCouple(a, b));
-  const families = new Map<string, { parents: string[]; children: string[] }>();
-  for (const [child, parentIds] of graph.parentsByChild) {
-    const parents = [...parentIds].sort();
-    const key = parents.join("|");
-    const family = families.get(key) || { parents, children: [] };
-    family.children.push(child);
-    families.set(key, family);
-  }
-  for (const { parents, children } of families.values()) {
-    const parentPoints = parents.map((id) => positions[id]).filter(Boolean);
-    const childPoints = children.map((id) => positions[id]).filter(Boolean);
-    if (!parentPoints.length || !childPoints.length) continue;
-    if (parents.length === 2) addCouple(parents[0], parents[1]);
-    const x =
-      parentPoints.reduce((sum, point) => sum + point.x, 0) /
-      parentPoints.length;
-    const startY =
-      parents.length === 2 && parentPoints[0].y === parentPoints[1].y
-        ? parentPoints[0].y + NODE_HEIGHT / 2
-        : Math.max(...parentPoints.map((point) => point.y)) + NODE_HEIGHT;
-    const barY =
-      (Math.max(...parentPoints.map((point) => point.y + NODE_HEIGHT)) +
-        Math.min(...childPoints.map((point) => point.y))) /
-      2;
-    segments.push({ x1: x, y1: startY, x2: x, y2: barY });
-    segments.push({
-      x1: Math.min(x, ...childPoints.map((point) => point.x)),
-      y1: barY,
-      x2: Math.max(x, ...childPoints.map((point) => point.x)),
-      y2: barY,
-    });
-    childPoints.forEach((point) =>
-      segments.push({ x1: point.x, y1: barY, x2: point.x, y2: point.y }),
-    );
-  }
+  const segments = realFamilySegments(graph, positions);
   return segments.map((segment, index) => (
     <View
       key={index}

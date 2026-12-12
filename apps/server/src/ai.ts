@@ -191,6 +191,15 @@ export async function extract(segments: Segment[], people: Person[]): Promise<Ex
 /** Discard unsupported claims and everything that relies on them, while keeping valid evidence. */
 export function validateConversationEvidence(input: unknown, segments: Segment[]): Extraction {
   const extraction = extractionSchema.parse(input);
+  // A literal quote alone is insufficient if it does not mention the proposed
+  // partnership at all. In particular, do not attach it to an unrelated claim.
+  const claimsByKey = new Map(extraction.claims.map((claim) => [claim.key, claim]));
+  extraction.relationships = extraction.relationships.filter((relation) => {
+    const type = relation.type.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (!/^(pareja|novi[oa]|conyuge|espos[oa]|marido|mujer|casad[oa]|partner|spouse|wife|husband)\b/.test(type)) return true;
+    const quote = (claimsByKey.get(relation.claimKey)?.quote || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    return /\b(pareja|novi[oa]s?|conyuge|espos[oa]s?|marido|mujer|casad[oa]s?|casamos|casaron|matrimonio|partner|spouse|wife|husband)\b/.test(quote);
+  });
   if ([extraction.people, extraction.claims, extraction.events].some((items) => new Set(items.map((item) => item.key)).size !== items.length))
     throw new Error("Claves duplicadas en la extracción");
   const sources = new Map(segments.map((segment) => [segment.id, segment.text]));

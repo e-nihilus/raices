@@ -119,6 +119,12 @@ test("la IA no puede confirmar automáticamente un hecho", () => {
   assert.equal(result.claims[0].certainty, "pending");
   assert.equal(result.events[0].certainty, "pending");
 });
+test("no atribuye una pareja a una cita que solo habla de otros familiares", () => {
+  const data = structuredClone(extraction);
+  data.relationships = [{ fromKey: "manuel", toKey: "antonio", type: "novia", claimKey: "c1" }];
+  const result = validateConversationEvidence(data, segments);
+  assert.equal(result.relationships.length, 0);
+});
 test("descarta citas inválidas y sus vínculos sin bloquear los datos válidos", () => {
   const invalid = { ...extraction.claims[0], key: "invalid", quote: "Una frase inventada" };
   const result = validateConversationEvidence({

@@ -28,6 +28,7 @@ export function familyGraph(
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[_-]+/g, " ")
       .replace(/^(es |su )/, "");
     let parent: string | undefined;
     let child: string | undefined;
@@ -43,7 +44,7 @@ export function familyGraph(
     } else if (/^(hijo|hija|son|daughter|child)(?:\b|$)/.test(kind)) {
       [parent, child] = [relation.toId, relation.fromId];
     } else if (
-      /^(pareja|conyuge|espos[oa]|marido|mujer|casad[oa]|partner|spouse|husband|wife)(?:\b|$)/.test(
+      /^(pareja|novi[oa]|conyuge|espos[oa]|marido|mujer|casad[oa]|partner|spouse|husband|wife)(?:\b|$)/.test(
         kind,
       )
     ) {
