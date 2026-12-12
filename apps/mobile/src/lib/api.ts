@@ -137,6 +137,7 @@ export async function uploadConversation(c: Conversation) {
   const data = new FormData();
   data.append("id", c.id);
   data.append("title", c.title);
+  data.append("createdAt", c.createdAt);
   data.append("duration", String(c.duration));
   data.append("bookmarks", JSON.stringify(c.bookmarks));
   try {

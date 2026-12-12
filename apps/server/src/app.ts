@@ -607,6 +607,26 @@ export function createApp(db: Sql) {
     });
     res.json({ ok: true });
   });
+  app.post("/documents/:id/claims/:claimId/confirm", async (req, res) => {
+    const doc = await document(req.params.id as string, res.locals.familyId);
+    if (!doc) return res.sendStatus(404);
+    if (doc.status !== "ready") return res.status(409).json({ error: "Espera a que termine el análisis" });
+    const rows = await db.all(
+      "UPDATE document_claims SET certainty='confirmed' WHERE id=? AND document_id=? RETURNING id",
+      [req.params.claimId, doc.id],
+    );
+    if (!rows.length) return res.sendStatus(404);
+    res.json({ ok: true });
+  });
+  app.post("/documents/:id/people/:personId/confirm", async (req, res) => {
+    const doc = await document(req.params.id as string, res.locals.familyId);
+    if (!doc) return res.sendStatus(404);
+    if (doc.status !== "ready") return res.status(409).json({ error: "Espera a que termine el análisis" });
+    const rows = await db.all("SELECT person_id FROM document_people WHERE document_id=? AND person_id=?", [doc.id, req.params.personId]);
+    if (!rows.length) return res.sendStatus(404);
+    await db.all("DELETE FROM document_pending_people WHERE person_id=?", [req.params.personId]);
+    res.json({ ok: true });
+  });
   app.delete("/documents/:id", async (req, res) => {
     const doc = await document(req.params.id as string, res.locals.familyId);
     if (!doc) return res.sendStatus(404);
@@ -653,6 +673,9 @@ export function createApp(db: Sql) {
         .min(0)
         .max(14400)
         .parse(req.body.duration || 0);
+      const createdAt = req.body.createdAt
+        ? z.iso.datetime({ offset: true }).parse(req.body.createdAt)
+        : new Date().toISOString();
       const bookmarks = z
         .array(z.number().nonnegative())
         .max(100)
@@ -692,7 +715,7 @@ export function createApp(db: Sql) {
               id,
               family,
               title,
-              new Date().toISOString(),
+              new Date(createdAt).toISOString(),
               duration,
               "queued",
               path,

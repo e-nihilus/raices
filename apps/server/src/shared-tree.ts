@@ -42,7 +42,7 @@ export async function sharedTree(db: Sql, userId: string) {
   }));
   const ids = new Set(people.map((p) => p.id));
   const relations = await db.all(
-    "SELECT id,person_a,person_b,type,claim_id FROM relationships UNION ALL SELECT id,person_a,person_b,type,claim_id FROM document_relationships",
+    "SELECT id,person_a,person_b,type,claim_id FROM relationships UNION ALL SELECT r.id,r.person_a,r.person_b,r.type,r.claim_id FROM document_relationships r JOIN document_claims c ON c.id=r.claim_id WHERE c.certainty='confirmed'",
   );
   const relationships = relations
     .filter((r) => ids.has(r.person_a) && ids.has(r.person_b))

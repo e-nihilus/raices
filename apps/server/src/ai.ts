@@ -185,7 +185,35 @@ export async function extract(segments: Segment[], people: Person[]): Promise<Ex
   });
   if (!response.output_parsed)
     throw new Error("La IA no devolvió una extracción válida");
-  return { ...validateEvidence(response.output_parsed, segments), title: response.output_parsed.title.trim().slice(0, 180) };
+  return { ...validateConversationEvidence(response.output_parsed, segments), title: response.output_parsed.title.trim().slice(0, 180) };
+}
+
+/** Discard unsupported claims and everything that relies on them, while keeping valid evidence. */
+export function validateConversationEvidence(input: unknown, segments: Segment[]): Extraction {
+  const extraction = extractionSchema.parse(input);
+  if ([extraction.people, extraction.claims, extraction.events].some((items) => new Set(items.map((item) => item.key)).size !== items.length))
+    throw new Error("Claves duplicadas en la extracción");
+  const sources = new Map(segments.map((segment) => [segment.id, segment.text]));
+  const validClaims = extraction.claims.filter((claim) =>
+    Boolean(claim.quote.trim() && sources.get(claim.segmentId)?.includes(claim.quote)),
+  );
+  if (validClaims.length === extraction.claims.length) return validateEvidence(extraction, segments);
+  const validKeys = new Set(validClaims.map((claim) => claim.key));
+  const relationships = extraction.relationships.filter((relation) => validKeys.has(relation.claimKey));
+  const events = extraction.events.filter((event) => event.claimKeys.length > 0 && event.claimKeys.every((key) => validKeys.has(key)));
+  const personKeys = new Set([
+    ...validClaims.flatMap((claim) => claim.personKey ? [claim.personKey] : []),
+    ...relationships.flatMap((relation) => [relation.fromKey, relation.toKey]),
+    ...events.flatMap((event) => event.personKeys),
+  ]);
+  return validateEvidence({
+    ...extraction,
+    summary: `${extraction.summary}\n\nAlgunos datos no se incorporaron porque no se encontró una cita literal válida.`,
+    people: extraction.people.filter((person) => personKeys.has(person.key)),
+    claims: validClaims,
+    relationships,
+    events,
+  }, segments);
 }
 
 export async function searchSources(query: string) {

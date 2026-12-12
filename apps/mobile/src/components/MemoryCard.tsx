@@ -28,9 +28,10 @@ export function MemoryCard({ memory }: { memory: Conversation }) {
                 day: "numeric",
                 month: "short",
               })}{" "}
-              ·{" "}
+              · {new Date(memory.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
+              {" · "}
               {memory.duration
-                ? formatTime(memory.duration)
+                ? `Duración: ${formatTime(memory.duration)}`
                 : "Audio importado"}
             </Copy>
           </View>

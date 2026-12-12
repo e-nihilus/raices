@@ -45,6 +45,24 @@ export async function ensureFamily(
   });
 }
 export async function library(db: Sql, familyId: string): Promise<Library> {
+  // Restore archived proposals only when the review-aware server is running.
+  await db.transaction(async (tx) => {
+    const archives = await tx.all(
+      `SELECT a.* FROM document_review_archives a JOIN documents d ON d.id=a.document_id WHERE d.family_id=?${process.env.DATABASE_URL ? " FOR UPDATE OF a" : ""}`,
+      [familyId],
+    );
+    const tables = ["people", "document_people", "document_claims", "document_relationships", "document_events", "document_event_people", "document_event_claims"] as const;
+    for (const archive of archives) {
+      const payload = JSON.parse(archive.payload) as Record<string, Row[]>;
+      for (const table of tables) for (const row of payload[table] || []) {
+        const columns = Object.keys(row);
+        if (!columns.every((column) => /^[a-z_]+$/.test(column))) throw new Error("Archivo de revisión inválido");
+        await tx.all(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")}) ON CONFLICT DO NOTHING`, Object.values(row));
+        if (table === "people") await tx.all("INSERT INTO document_pending_people(person_id) VALUES(?) ON CONFLICT DO NOTHING", [row.id]);
+      }
+      await tx.all("DELETE FROM document_review_archives WHERE document_id=?", [archive.document_id]);
+    }
+  });
   const conversations = await db.all(
     "SELECT * FROM conversations WHERE family_id=? ORDER BY created_at DESC",
     [familyId],
@@ -63,7 +81,19 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
     type: r.type,
     claimId: r.claim_id,
   }));
-  const result: Library = { people, conversations: [], relationships };
+  const documentPersonRows = await db.all(
+    "SELECT dp.person_id FROM document_pending_people dp JOIN people p ON p.id=dp.person_id WHERE p.family_id=?",
+    [familyId],
+  );
+  const documentOnlyIds = new Set(documentPersonRows.map((row) => row.person_id));
+  const visibleIds = new Set(people.filter((person) => !documentOnlyIds.has(person.id)).map((person) => person.id));
+  for (const relation of relationships) {
+    visibleIds.add(relation.fromId);
+    visibleIds.add(relation.toId);
+  }
+  for (const row of await db.all("SELECT c.person_id FROM claims c JOIN conversations v ON v.id=c.conversation_id WHERE v.family_id=? AND c.person_id IS NOT NULL", [familyId])) visibleIds.add(row.person_id);
+  for (const row of await db.all("SELECT ep.person_id FROM event_people ep JOIN events e ON e.id=ep.event_id JOIN conversations c ON c.id=e.conversation_id WHERE c.family_id=?", [familyId])) visibleIds.add(row.person_id);
+  const result: Library = { people: [], conversations: [], relationships };
   result.documents = [];
   for (const d of await db.all(
     "SELECT * FROM documents WHERE family_id=? ORDER BY created_at DESC",
@@ -81,7 +111,16 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       claimId: r.claim_id,
       sourceDocumentId: d.id,
     }));
-    result.relationships!.push(...documentRelationships);
+    const confirmedClaims = new Set((await db.all("SELECT id,person_id FROM document_claims WHERE document_id=? AND certainty='confirmed'", [d.id])).map((row) => {
+      if (row.person_id) visibleIds.add(row.person_id);
+      return row.id;
+    }));
+    for (const relation of documentRelationships) {
+      if (!confirmedClaims.has(relation.claimId)) continue;
+      result.relationships!.push(relation);
+      visibleIds.add(relation.fromId);
+      visibleIds.add(relation.toId);
+    }
     const documentEvents = [];
     for (const event of await db.all(
       "SELECT * FROM document_events WHERE document_id=? ORDER BY year",
@@ -124,6 +163,7 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
           [d.id],
         )
       ).map((p) => p.person_id),
+      people: (await db.all("SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id WHERE dp.document_id=? ORDER BY p.name", [d.id])).map(personFrom),
       claims: (
         await db.all("SELECT * FROM document_claims WHERE document_id=?", [
           d.id,
@@ -139,6 +179,7 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       events: documentEvents,
     });
   }
+  result.people = people.filter((person) => visibleIds.has(person.id));
   for (const c of conversations) {
     const segments = (
       await db.all(

@@ -9,6 +9,7 @@ import {
   mergePeople,
 } from "../src/store.ts";
 import { processNext } from "../src/worker.ts";
+import { validateConversationEvidence } from "../src/ai.ts";
 import {
   validateEvidence,
   type Extraction,
@@ -117,6 +118,19 @@ test("la IA no puede confirmar automáticamente un hecho", () => {
   const result = validateEvidence(data, segments);
   assert.equal(result.claims[0].certainty, "pending");
   assert.equal(result.events[0].certainty, "pending");
+});
+test("descarta citas inválidas y sus vínculos sin bloquear los datos válidos", () => {
+  const invalid = { ...extraction.claims[0], key: "invalid", quote: "Una frase inventada" };
+  const result = validateConversationEvidence({
+    ...extraction,
+    claims: [...extraction.claims, invalid],
+    relationships: [...extraction.relationships, { ...extraction.relationships[0], claimKey: "invalid" }],
+    events: [...extraction.events, { ...extraction.events[0], key: "invalid-event", claimKeys: ["invalid"] }],
+  }, segments);
+  assert.deepEqual(result.claims.map((claim) => claim.key), ["c1"]);
+  assert.equal(result.relationships.length, 1);
+  assert.equal(result.events.length, 1);
+  assert.match(result.summary, /Algunos datos no se incorporaron/);
 });
 test("guarda fuentes y relaciones en una transacción sin duplicar al reintentar", async () => {
   const db = createDatabase(":memory:");

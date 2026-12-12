@@ -120,6 +120,7 @@ export type FamilyDocument = {
   text: string;
   error: string | null;
   personIds: string[];
+  people?: Person[];
   claims: {
     id: string;
     personId: string | null;

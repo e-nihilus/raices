@@ -130,6 +130,7 @@ export async function saveDocumentExtraction(
           aliases: item.aliases,
           candidateIds: candidates.map((p) => p.id),
         });
+        await tx.all("INSERT INTO document_pending_people(person_id) VALUES(?) ON CONFLICT DO NOTHING", [id]);
       }
       await tx.all(
         "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",

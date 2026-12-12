@@ -82,7 +82,12 @@ test("analiza un documento, conserva la cita y enlaza apellidos completos sin du
     );
     assert.equal(first.documents?.[0].events[0].year, 1930);
     assert.equal(first.documents?.[0].events[0].personIds.length, 1);
-    assert.equal(first.relationships?.length, 1);
+    assert.equal(first.relationships?.length, 0);
+    assert.equal(first.people.length, 0);
+    assert.equal(first.documents?.[0].people?.length, 2);
+    await db.all("UPDATE document_claims SET certainty='confirmed' WHERE id=?", [first.documents![0].claims[0].id]);
+    assert.equal((await library(db, family)).people.length, 2);
+    assert.equal((await library(db, family)).relationships?.length, 1);
     await enqueue(db, family);
     await processNextDocument(db, providers);
     assert.equal((await library(db, family)).people.length, 2);
@@ -100,7 +105,7 @@ test("fusionar personas conserva las citas y vínculos documentales", async () =
     const family = await ensureFamily(db, "user");
     await enqueue(db, family);
     await processNextDocument(db, providers);
-    const original = (await library(db, family)).people;
+    const original = (await library(db, family)).documents![0].people!;
     const source = randomUUID();
     await db.all("INSERT INTO people(id,family_id,name) VALUES(?,?,?)", [
       source,
@@ -120,6 +125,36 @@ test("fusionar personas conserva las citas y vínculos documentales", async () =
     await db.close();
   }
 });
+test("recupera una extracción archivada como propuesta sin añadirla al árbol", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "archive-user");
+    const id = await enqueue(db, family);
+    await processNextDocument(db, providers);
+    const payload: Record<string, unknown> = {};
+    for (const [table, query] of Object.entries({
+      people: "SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id WHERE dp.document_id=?",
+      document_people: "SELECT * FROM document_people WHERE document_id=?",
+      document_claims: "SELECT * FROM document_claims WHERE document_id=?",
+      document_relationships: "SELECT * FROM document_relationships WHERE document_id=?",
+      document_events: "SELECT * FROM document_events WHERE document_id=?",
+      document_event_people: "SELECT ep.* FROM document_event_people ep JOIN document_events e ON e.id=ep.event_id WHERE e.document_id=?",
+      document_event_claims: "SELECT ec.* FROM document_event_claims ec JOIN document_events e ON e.id=ec.event_id WHERE e.document_id=?",
+    })) payload[table] = await db.all(query, [id]);
+    await db.all("INSERT INTO document_review_archives(document_id,payload) VALUES(?,?)", [id, JSON.stringify(payload)]);
+    await db.all("DELETE FROM document_events WHERE document_id=?", [id]);
+    await db.all("DELETE FROM document_claims WHERE document_id=?", [id]);
+    await db.all("DELETE FROM people WHERE family_id=?", [family]);
+    const restored = await library(db, family);
+    assert.equal(restored.people.length, 0);
+    assert.equal(restored.relationships!.length, 0);
+    assert.equal(restored.documents![0].people!.length, 2);
+    assert.equal(restored.documents![0].claims[0].quote, documentText);
+    assert.equal((await db.all("SELECT * FROM document_review_archives")).length, 0);
+  } finally {
+    await db.close();
+  }
+});
 test("mismos apellidos con distinto nombre sugieren revisión sin unir identidades", async () => {
   const db = createDatabase(":memory:");
   try {
@@ -132,7 +167,7 @@ test("mismos apellidos con distinto nombre sugieren revisión sin unir identidad
     ]);
     await enqueue(db, family);
     await processNextDocument(db, providers);
-    const pepe = (await library(db, family)).people.find(
+    const pepe = (await library(db, family)).documents![0].people!.find(
       (p) => p.name === "Pepe García López",
     )!;
     assert.notEqual(pepe.id, existing);

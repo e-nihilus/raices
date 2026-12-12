@@ -28,6 +28,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       body.append("id", id);
       body.append("title", "La infancia");
       body.append("duration", "12");
+      body.append("createdAt", "2026-12-12T16:18:00.000Z");
       body.append(
         "audio",
         new Blob([Buffer.from("audio fixture")], { type: "audio/mp4" }),
@@ -57,6 +58,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
     );
     const library = await (await fetch(`${url}/library`, { headers })).json();
     assert.equal(library.conversations.length, 1);
+    assert.equal(library.conversations[0].createdAt, "2026-12-12T16:18:00.000Z");
     const documentForm = new FormData();
     documentForm.append("title", "Partida familiar");
     documentForm.append("kind", "Documento oficial");

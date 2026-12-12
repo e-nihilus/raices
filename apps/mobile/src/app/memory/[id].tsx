@@ -92,7 +92,8 @@ export default function Memory() {
           month: "long",
           year: "numeric",
         })}{" "}
-        · {c.duration ? formatTime(c.duration) : "Audio importado"}
+        · {new Date(c.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
+        {" · "}{c.duration ? `Duración: ${formatTime(c.duration)}` : "Audio importado"}
       </Copy>
       <AudioPlayer conversation={c} seek={seek} />
       <View style={styles.row}>

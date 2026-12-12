@@ -17,7 +17,7 @@ export default function DocumentDetail() {
       </Screen>
     );
   const name = (personId: string) =>
-    lib.data.people.find((p) => p.id === personId)?.name || "Persona";
+    doc.people?.find((p) => p.id === personId)?.name || lib.data.people.find((p) => p.id === personId)?.name || "Persona";
   return (
     <Screen back title="Fuente documental">
       <Badge warm>{doc.kind}</Badge>
@@ -78,7 +78,7 @@ export default function DocumentDetail() {
         <Card>
           <Copy kind="heading">Personas mencionadas</Copy>
           {doc.personIds.length ? (
-            doc.personIds.map((personId) => (
+            doc.personIds.map((personId) => lib.data.people.some((p) => p.id === personId) ? (
               <Button
                 key={personId}
                 secondary
@@ -90,7 +90,13 @@ export default function DocumentDetail() {
                   })
                 }
               />
-            ))
+            ) : <View key={personId} style={{ gap: 4 }}>
+              <Copy>{name(personId)} · Por confirmar</Copy>
+              <Button secondary label="Confirmar persona" onPress={() => void lib.run(async () => {
+                await request(`/documents/${doc.id}/people/${personId}/confirm`, { method: "POST" });
+                await lib.refresh();
+              })} />
+            </View>)
           ) : (
             <Copy>No se identificaron personas con seguridad.</Copy>
           )}
@@ -100,8 +106,7 @@ export default function DocumentDetail() {
         <Card>
           <Copy kind="heading">Parentescos propuestos</Copy>
           <Copy kind="small">
-            Se muestran en el árbol con evidencia documental. Revisa que cada
-            identidad corresponda a la persona correcta.
+            Solo aparecen en el árbol después de confirmar el dato y todos los parentescos asociados.
           </Copy>
           {doc.relationships.map((relation) => {
             const claim = doc.claims.find((c) => c.id === relation.claimId);
@@ -112,7 +117,7 @@ export default function DocumentDetail() {
                   {name(relation.toId)}
                 </Copy>
                 {claim && <Copy kind="small">“{claim.quote}”</Copy>}
-                <Badge warm>Por confirmar</Badge>
+                <Badge warm>{claim?.certainty === "confirmed" ? "Confirmado" : "Por confirmar"}</Badge>
               </View>
             );
           })}
@@ -125,6 +130,15 @@ export default function DocumentDetail() {
             <View key={claim.id} style={{ gap: 4 }}>
               <Copy>{claim.statement}</Copy>
               <Copy kind="small">“{claim.quote}”</Copy>
+              {doc.relationships.filter((r) => r.claimId === claim.id).map((r) => (
+                <Copy key={r.id} kind="small">{name(r.fromId)} — {r.type} de — {name(r.toId)}</Copy>
+              ))}
+              {claim.certainty === "confirmed" ? <Badge>Confirmado</Badge> : (
+                <Button secondary label="Confirmar dato y parentescos indicados" onPress={() => void lib.run(async () => {
+                  await request(`/documents/${doc.id}/claims/${claim.id}/confirm`, { method: "POST" });
+                  await lib.refresh();
+                })} />
+              )}
             </View>
           ))}
         </Card>
