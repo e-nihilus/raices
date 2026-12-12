@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  identityCandidates,
   normalizeName,
   type Library,
   type Person,
@@ -210,7 +209,7 @@ export async function saveExtraction(
   db: Sql,
   conversationId: string,
   segments: Segment[],
-  extraction: Extraction,
+  extraction: Extraction & { title?: string },
 ) {
   await db.transaction(async (tx) => {
     const [conversation] = await tx.all(
@@ -225,11 +224,22 @@ export async function saveExtraction(
     ).map(personFrom);
     const personIds = new Map<string, string>();
     for (const item of extraction.people) {
-      const candidates = identityCandidates(item.name, people);
-      // Only unambiguous full-name matches are reused; short names remain separate pending review.
+      const name = normalizeName(item.name);
+      const candidates = people.filter((person) =>
+        [person.name, ...person.aliases].some((alias) => {
+          const known = normalizeName(alias);
+          return known === name || known.startsWith(`${name} `) || name.startsWith(`${known} `);
+        }),
+      );
+      // Partial multiword names may identify an existing person only when unique.
+      // Single names remain candidates for review, since relatives often share them.
       const match =
         candidates.length === 1 &&
-        normalizeName(item.name).split(" ").length >= 2
+        name.split(" ").length >= 2 &&
+        [candidates[0].name, ...candidates[0].aliases].some((alias) => {
+          const known = normalizeName(alias);
+          return known === name || known.startsWith(`${name} `);
+        })
           ? candidates[0]
           : null;
       const id = match?.id || randomUUID();
@@ -275,7 +285,8 @@ export async function saveExtraction(
         ],
       );
     }
-    for (const r of extraction.relationships)
+    for (const r of extraction.relationships) {
+      if (personIds.get(r.fromKey) === personIds.get(r.toKey)) continue;
       await tx.all(
         "INSERT INTO relationships(id,family_id,person_a,person_b,type,claim_id) VALUES(?,?,?,?,?,?)",
         [
@@ -287,6 +298,7 @@ export async function saveExtraction(
           claimIds.get(r.claimKey),
         ],
       );
+    }
     for (const e of extraction.events) {
       const id = randomUUID();
       let certainty = e.certainty;
@@ -331,8 +343,8 @@ export async function saveExtraction(
         );
     }
     await tx.all(
-      "UPDATE conversations SET status='ready', summary=?, error=NULL, extraction=? WHERE id=?",
-      [extraction.summary, json(extraction), conversationId],
+      "UPDATE conversations SET status='ready', summary=?, error=NULL, extraction=?, title=CASE WHEN title='Una conversación familiar' AND ?<>'' THEN ? ELSE title END WHERE id=?",
+      [extraction.summary, json(extraction), extraction.title?.trim().slice(0, 180) || "", extraction.title?.trim().slice(0, 180) || "", conversationId],
     );
     await tx.all(
       "UPDATE processing_jobs SET status='done', lease_until=NULL, error=NULL WHERE conversation_id=?",

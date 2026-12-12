@@ -676,16 +676,6 @@ function FamilyTreeCanvas({
           </Copy>
         </View>
       </View>
-      {!demo && graph.inferredSiblingParents && (
-        <Copy kind="small">
-          La rama de hermanos incluye parentescos deducidos; comprueba que
-          comparten ambos progenitores.
-        </Copy>
-      )}
-      <Copy kind="small" style={{ textAlign: "center" }}>
-        Pellizca con dos dedos o usa la rueda para ampliar. Toca una persona
-        para abrir su ficha.
-      </Copy>
     </View>
   );
 }

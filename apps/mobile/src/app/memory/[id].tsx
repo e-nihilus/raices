@@ -66,6 +66,7 @@ export default function Memory() {
     [deleting, setDeleting] = useState(false),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(""),
+    [titleChanged, setTitleChanged] = useState(false),
     [correcting, setCorrecting] = useState(false),
     [correctionKind, setCorrectionKind] = useState<
       "transcription" | "interpretation"
@@ -541,6 +542,7 @@ export default function Memory() {
             icon="edit-3"
             onPress={() => {
               setTitle(c.title);
+              setTitleChanged(false);
               setEditing(!editing);
             }}
           />
@@ -559,11 +561,14 @@ export default function Memory() {
                   void lib.run(async () => {
                     await lib.rename(c.id, title);
                     setEditing(false);
+                    setTitleChanged(true);
                   })
                 }
+                disabled={!title.trim()}
               />
             </Card>
           )}
+          {titleChanged && <Copy kind="small" style={{ color: colors.primary }}>Título cambiado</Copy>}
           {Boolean(c.audioUri) && (
             <Button
               secondary

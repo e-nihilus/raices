@@ -17,6 +17,7 @@ export default function Saved() {
   const lib = useLibrary();
   const c = lib.actualData.conversations.find((c) => c.id === id);
   const [title, setTitle] = useState("");
+  const [titleChanged, setTitleChanged] = useState(false);
   if (!c)
     return (
       <Screen>
@@ -58,18 +59,19 @@ export default function Saved() {
         <Copy kind="label">Título de la charla · Opcional</Copy>
         <TextInput
           accessibilityLabel="Título de la conversación"
-          placeholder="Ej.: Tardes de verano en el pueblo"
+          placeholder={c.title === "Una conversación familiar" ? "Se propondrá un título al analizar la charla" : c.title}
           value={title}
-          onChangeText={setTitle}
+          onChangeText={(value) => { setTitle(value); setTitleChanged(false); }}
           style={styles.input}
         />
         <Button
           secondary
           label="Guardar título"
           icon="edit-3"
-          onPress={() => void lib.run(() => lib.rename(c.id, title))}
+          onPress={() => void lib.run(async () => { await lib.rename(c.id, title); setTitleChanged(true); })}
           disabled={!title.trim()}
         />
+        {titleChanged && <Copy kind="small" style={{ color: colors.primary }}>Título cambiado</Copy>}
       </Card>
       <Card style={{ backgroundColor: colors.soft, borderWidth: 0 }}>
         <View style={styles.row}>

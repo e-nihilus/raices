@@ -2,6 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewClaim } from "../src/ai.ts";
 
+test("una respuesta afirmativa inicial confirma el dato mostrado", async () => {
+  for (const answer of ["sí", "si, es correcto", "Sí, es correcto.", "Así es"]) {
+    const result = await reviewClaim({ statement: "Eugenio es su hermano", quote: "Mi hermano es Eugenio", relationshipType: "hermano", answer, history: [] });
+    assert.equal(result.action, "confirm", answer);
+    assert.equal(result.relationshipType, null);
+  }
+});
+
 test("la revisión devuelve una propuesta sin aplicar cambios y conserva el contexto", async () => {
   const oldFetch = globalThis.fetch;
   const oldKey = process.env.OPENAI_API_KEY;

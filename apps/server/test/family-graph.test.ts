@@ -44,3 +44,21 @@ test("no deduce los padres cuando hay conjuntos contradictorios", () => {
   assert.deepEqual([...graph.parentsByChild.get("second")!], ["other"]);
   assert.equal(graph.inferredSiblingParents, false);
 });
+
+test("conecta la abuela materna con la madre identificada", () => {
+  const graph = familyGraph(people, [
+    relation("mother", "first", "madre"),
+    relation("other", "first", "abuela materna"),
+  ]);
+  assert.deepEqual([...graph.parentsByChild.get("mother")!], ["other"]);
+});
+
+test("no asigna la abuela materna si hay varias madres registradas", () => {
+  const graph = familyGraph(people, [
+    relation("mother", "first", "madre"),
+    relation("father", "first", "madre"),
+    relation("other", "first", "abuela materna"),
+  ]);
+  assert.equal(graph.parentsByChild.has("mother"), false);
+  assert.equal(graph.parentsByChild.has("father"), false);
+});

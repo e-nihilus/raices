@@ -137,6 +137,25 @@ test("guarda fuentes y relaciones en una transacción sin duplicar al reintentar
     await db.close();
   }
 });
+test("guarda el título generado solo cuando no se ha puesto uno propio", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "user-title");
+    const generated = await conversation(db, family);
+    const renamed = await conversation(db, family);
+    await db.all("UPDATE conversations SET title=? WHERE id=?", ["Una conversación familiar", generated]);
+    await db.all("UPDATE conversations SET title=? WHERE id=?", ["Mi título", renamed]);
+    const result = { ...extraction, title: "La mudanza a Madrid" };
+    await saveExtraction(db, generated, segments, result);
+    const laterSegments = segments.map((segment) => ({ ...segment, id: randomUUID() }));
+    await saveExtraction(db, renamed, laterSegments, { ...result, claims: result.claims.map((claim) => ({ ...claim, segmentId: laterSegments[0].id })) });
+    const rows = await db.all("SELECT id,title FROM conversations WHERE family_id=?", [family]);
+    assert.equal(rows.find((row) => row.id === generated)?.title, "La mudanza a Madrid");
+    assert.equal(rows.find((row) => row.id === renamed)?.title, "Mi título");
+  } finally {
+    await db.close();
+  }
+});
 test("reutiliza nombres completos y deja nombres cortos pendientes de revisión", async () => {
   const db = createDatabase(":memory:");
   try {
@@ -166,6 +185,30 @@ test("reutiliza nombres completos y deja nombres cortos pendientes de revisión"
     assert.equal(antonios.filter((p) => p.candidateIds.length > 0).length, 1);
     await mergePeople(db, family, antonios[1].id, antonios[0].id);
     assert.equal((await library(db, family)).people.length, 2);
+  } finally {
+    await db.close();
+  }
+});
+test("reutiliza un nombre parcial inequívoco y propone nombres cortos para revisión", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "partial-names");
+    await saveExtraction(db, await conversation(db, family), segments, {
+      ...extraction,
+      people: [
+        { key: "manuel", name: "Manuel Sánchez Rayo", aliases: [] },
+        { key: "antonio", name: "Antonio Sánchez Rayo", aliases: [] },
+      ],
+    });
+    const laterSegments = segments.map((segment) => ({ ...segment, id: randomUUID() }));
+    await saveExtraction(db, await conversation(db, family), laterSegments, {
+      ...extraction,
+      claims: extraction.claims.map((claim) => ({ ...claim, segmentId: laterSegments[0].id })),
+    });
+    const data = await library(db, family);
+    assert.equal(data.people.filter((person) => person.name.startsWith("Manuel")).length, 1);
+    const short = data.people.find((person) => person.name === "Antonio")!;
+    assert.deepEqual(short.candidateIds, [data.people.find((person) => person.name === "Antonio Sánchez Rayo")!.id]);
   } finally {
     await db.close();
   }
