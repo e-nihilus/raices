@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { formatTime, type Conversation } from "@raices/shared";
@@ -16,10 +16,12 @@ export function AudioPlayer({
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
   const { run } = useLibrary();
+  const { id, audioUri, demo } = conversation;
+  const lastSeek = useRef<number | null>(null);
   useEffect(() => {
     let active = true;
     let source: string | undefined;
-    void audioUrl(conversation)
+    void audioUrl({ id, audioUri, demo })
       .then((url) => {
         source = url;
         if (active) setUri(url);
@@ -32,13 +34,15 @@ export function AudioPlayer({
       if (Platform.OS === "web" && source?.startsWith("blob:"))
         URL.revokeObjectURL(source);
     };
-  }, [conversation]);
+  }, [id, audioUri, demo]);
   useEffect(() => {
-    if (seek && status.isLoaded)
-      void run(async () => {
-        await player.seekTo(seek.time);
-        player.play();
-      });
+    // Buffering and library refreshes must not replay an old seek request.
+    if (!seek || !status.isLoaded || lastSeek.current === seek.nonce) return;
+    lastSeek.current = seek.nonce;
+    void run(async () => {
+      await player.seekTo(seek.time);
+      player.play();
+    });
   }, [seek, player, status.isLoaded, run]);
   return (
     <View

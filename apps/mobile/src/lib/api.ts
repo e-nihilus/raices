@@ -162,7 +162,7 @@ export async function uploadConversation(c: Conversation) {
       URL.revokeObjectURL(uri);
   }
 }
-export async function audioUrl(c: Conversation) {
+export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">) {
   if (c.audioUri) return resolveAudio(c.audioUri);
   if (c.demo)
     throw new Error("Este recuerdo de ejemplo no contiene un audio real");
