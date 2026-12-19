@@ -9,6 +9,7 @@
     "@raices/shared": "*",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.117.3",
+    "base64-js": "^1.5.1",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
     "expo": "~57.0.27",
@@ -30,6 +31,7 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
     "react-native-web": "^0.21.2",
     "react-native-worklets": "0.10.1"
   },

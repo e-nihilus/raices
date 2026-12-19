@@ -1,6 +1,7 @@
+import { isPublicProcessingError } from "./ai-evidence.ts";
 import { readAudio } from "./audio.ts";
 import { transcribe, extract } from "./ai.ts";
-import { personFrom, saveExtraction } from "./store.ts";
+import { visibleTreePeople, recordedRelations, saveExtraction } from "./store.ts";
 import type { Sql } from "./db.ts";
 import { processNextDocument } from "./documents.ts";
 export async function processNext(
@@ -49,12 +50,10 @@ export async function processNext(
       await db.all("UPDATE conversations SET status='extracting' WHERE id=?", [
         conversation.id,
       ]);
-      const people = (
-        await db.all("SELECT * FROM people WHERE family_id=?", [
-          conversation.family_id,
-        ])
-      ).map(personFrom);
-      const extraction = await providers.extract(segments, people);
+      const [people, relationships] = await Promise.all([
+        visibleTreePeople(db, conversation.family_id), recordedRelations(db, conversation.family_id),
+      ]);
+      const extraction = await providers.extract(segments, people, relationships);
       stage = "save";
       await saveExtraction(db, conversation.id, segments, extraction);
     } finally {
@@ -80,10 +79,7 @@ export async function processNext(
         : undefined;
     console.error("Error al procesar audio", { stage, status: safeStatus });
     const message =
-      error instanceof Error &&
-      /No se detectó|extracción válida|cita literal|evidencia válida/.test(
-        error.message,
-      )
+      isPublicProcessingError(error)
         ? error.message
         : stage === "audio"
           ? "No se pudo acceder al audio guardado. Revisa el almacenamiento del servidor."

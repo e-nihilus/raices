@@ -63,9 +63,13 @@ SUPABASE_CA_CERT_BASE64=contenido-base64-del-certificado-de-supabase
 OPENAI_API_KEY=tu-clave-privada
 ELEVENLABS_API_KEY=tu-clave-privada-de-elevenlabs
 ELEVENLABS_VOICE_ID=identificador-opcional-de-tu-voz
-INTERVIEW_MODEL=gpt-4.1-mini
-EXTRACTION_MODEL=gpt-4.1-mini
-DOCUMENT_MODEL=gpt-4.1-mini
+INTERVIEW_MODEL=gpt-6-luna
+EXTRACTION_MODEL=gpt-6-luna
+DOCUMENT_MODEL=gpt-6-luna
+VERIFICATION_MODEL=gpt-6-luna
+SUMMARY_MODEL=gpt-6-luna
+REVIEW_MODEL=gpt-6-luna
+SOURCE_SEARCH_MODEL=gpt-6-luna
 ALLOWED_ORIGINS=https://tu-proyecto.vercel.app
 ```
 
@@ -87,6 +91,12 @@ EXPO_PUBLIC_API_URL=https://tu-api.up.railway.app
 5. Ejecuta las migraciones SQL en Supabase, incluida `supabase/migrations/202611080001_documents.sql` **antes de desplegar esta versión**. Actualiza `ALLOWED_ORIGINS` en Railway con tu dominio final de Vercel y vuelve a desplegar ambos proyectos. Crea la cuenta desde la app con un nombre y una contraseña.
 
 Las variables `EXPO_PUBLIC_*` se integran en el JavaScript de la web; sólo deben contener la URL pública del API. `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y las claves de IA permanecen exclusivamente en Railway. `TRANSCRIPTION_MODEL=whisper-1` ya no se utiliza; el servidor envía el audio a Scribe v2 cuando `ELEVENLABS_API_KEY` está configurada.
+
+Las variables de modelo son opcionales. Si faltan o conservan el alias anterior `gpt-4.1-mini`, el servidor usa `gpt-6-luna`. Las demás selecciones explícitas se respetan. Despliega el nuevo backend con una clave `OPENAI_API_KEY` que tenga acceso a Responses y al modelo. El endpoint de salud no comprueba permisos ni saldo. Verifica una grabación de prueba antes de cargar datos reales.
+
+La extracción de audio usa razonamiento medio. La lectura y extracción documental y la revisión independiente de parentescos usan razonamiento alto. Los resúmenes de audio, entrevistas, búsquedas y revisiones interactivas usan razonamiento bajo. Las reglas locales de identidad y ciclos siguen aplicándose al guardar. Si el verificador falla, se reintenta el trabajo. Si falla solo el resumen, se muestran hasta tres afirmaciones conservadas.
+
+Para comparar los modelos con una transcripción y texto documental ficticios, ejecuta `node --env-file=apps/server/.env --import tsx apps/server/compare-ai.ts` desde la raíz. Consume tokens de OpenAI y no accede a la base de datos. El coste estimado usa las tarifas de texto sin caché de diciembre de 2026.
 
 La clave de ElevenLabs debe tener permisos **Speech to Text: Access** y **Text to Speech: Access** para usar ambos modos. Si la creaste en **Shared Variables** de Railway, vincula `ELEVENLABS_API_KEY` al servicio `@raices/server` y aplica el despliegue. `ELEVENLABS_VOICE_ID` es opcional; por defecto se usa la voz Talia de ElevenLabs.
 
@@ -121,9 +131,13 @@ En `apps/server/.env`:
 OPENAI_API_KEY=tu_clave_privada
 ELEVENLABS_API_KEY=tu_clave_privada_de_elevenlabs
 ELEVENLABS_VOICE_ID=identificador_opcional_de_tu_voz
-INTERVIEW_MODEL=gpt-4.1-mini
-EXTRACTION_MODEL=gpt-4.1-mini
-DOCUMENT_MODEL=gpt-4.1-mini
+INTERVIEW_MODEL=gpt-6-luna
+EXTRACTION_MODEL=gpt-6-luna
+DOCUMENT_MODEL=gpt-6-luna
+VERIFICATION_MODEL=gpt-6-luna
+SUMMARY_MODEL=gpt-6-luna
+REVIEW_MODEL=gpt-6-luna
+SOURCE_SEARCH_MODEL=gpt-6-luna
 ```
 
 Reinicia `npm run server`. El worker empezará a consumir los audios pendientes. Las llamadas al proveedor tendrán el coste de tu cuenta. No se han realizado llamadas reales ni se han usado credenciales externas durante el desarrollo.
@@ -189,3 +203,21 @@ El servidor actual usa un solo proceso con un worker. La app debe permanecer abi
 Las fuentes evitan referencias a fragmentos inexistentes; no garantizan que la interpretación de la IA sea correcta. Las afirmaciones siguen pendientes de revisión y sólo el usuario puede marcarlas como confirmadas.
 
 El prototipo implementa controles de acceso y almacenamiento privado, pero aún no representa una revisión jurídica o de producción completa. Los datos locales no llevan cifrado propio; dependen de la protección del dispositivo. Los tokens de sesión móviles se guardan con SecureStore; en web se guardan en el navegador. Revisa `docs/ROADMAP.md` antes de publicar.
+
+### Edición del árbol mediante dictado
+
+Antes de publicar, aplica las migraciones pendientes en orden, incluida `supabase/migrations/202612190001_voice_tree.sql`. Despliega el servidor y la aplicación. Se reutilizan las claves de ElevenLabs y OpenAI. En local, SQLite crea la tabla al iniciar.
+
+En Árbol → Editar árbol con voz, elige quién habla, graba una o varias frases, revisa el texto y pulsa «Preparar vista previa». También se puede escribir. Para empezar un árbol vacío, crea primero tu ficha. Se admiten altas de padres, madres, hijos, hermanos y parejas. Si un vínculo necesita otra generación, identifica al familiar intermedio. Se aplican las mismas restricciones de progenitores que en el alta manual. La grabación admite hasta 10 MB por envío y el dictado completo hasta 12 000 caracteres.
+
+El servidor envía el audio temporal a ElevenLabs y el texto, nombres, alias y vínculos a OpenAI. La propuesta no modifica la biblioteca. Solo al confirmar se guardan las altas y el registro necesario para deshacerlas. No se guarda la transcripción ni se añade un recuerdo. Desde la misma pantalla se puede deshacer la última sesión propia si sus fichas y vínculos no se han modificado ni utilizado después. No hay edición en directo ni eliminación de fichas previas mediante dictado.
+
+Si falta información, Raíces pregunta de una en una hasta ocho veces. Puedes escuchar la pregunta, contestar mediante voz o texto (hasta 2000 caracteres por respuesta), omitir la duda o revisar solo los vínculos claros. «Corregir desde aquí» descarta las respuestas posteriores porque pueden depender de la que se corrige. Al cambiar de hablante se reinician las aclaraciones. Las preguntas sirven como contexto y las citas deben proceder del dictado o de tus respuestas. El diálogo se mantiene en memoria durante la sesión. La lectura opcional envía la pregunta a ElevenLabs y requiere permiso de síntesis de voz. El servidor conserva la lectura en memoria durante un máximo de diez minutos de acceso.
+
+### Árbol en directo
+
+En Árbol → Editar árbol con voz, selecciona al hablante con el dictado vacío y pulsa «Construir árbol en directo» y «Empezar directo». Espera a que aparezca «En directo» antes de hablar. Se admiten sesiones de hasta cinco minutos. Las fichas verdes son altas provisionales y las azules corresponden a personas existentes. Las propuestas se recalculan a partir del dictado acumulado, como máximo una vez cada cuatro segundos, sin solapar solicitudes. La latencia depende del audio, la red y el modelo. Puedes rectificar en voz alta. «Terminar y revisar» inicia una lectura completa con las aclaraciones habituales. Solo «Aplicar cambios» escribe en el árbol.
+
+El servidor genera un token de un solo uso para ElevenLabs Scribe Realtime. La clave privada permanece en el servidor. El audio se transmite directamente a ElevenLabs sin guardar un archivo. Cada actualización envía texto y contexto familiar a OpenAI, lo que puede aumentar el coste frente a la grabación. Si se corta el directo, se conserva en pantalla el texto recibido para corregirlo o continuarlo con el dictado normal. Los segundos de audio que no llegaron a transcribirse no se pueden recuperar.
+
+En web se necesita HTTPS o localhost, permiso de micrófono, AudioWorklet y acceso a WebSocket. En móvil se usa el flujo PCM de expo-audio. La clave de ElevenLabs debe permitir generar tokens de realtime_scribe. La variable opcional LIVE_TREE_MODEL solo cambia las propuestas en directo y por defecto usa gpt-6-luna. No hay migraciones adicionales para esta fase.

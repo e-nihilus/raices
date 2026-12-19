@@ -156,6 +156,22 @@ export default function Memory() {
           <Copy style={{ color: colors.muted }}>
             {c.summary || "Todavía no hay un resumen disponible."}
           </Copy>
+          {!!c.pendingPeople?.length && <Card>
+            <Copy kind="heading">Personas por identificar</Copy>
+            <Copy kind="small">Comprueba las citas de este recuerdo. Estos nombres y sus vínculos no se añaden al árbol hasta que los identifiques.</Copy>
+            {c.pendingPeople.map((person) => <View key={person.id} style={{ gap: 8 }}>
+              <Badge warm>Por confirmar</Badge>
+              <Copy>¿A quién se refiere «{person.name}»?</Copy>
+              {lib.data.people.map((candidate) => <Button key={candidate.id} secondary label={`${person.candidateIds.includes(candidate.id) ? "Posible coincidencia: " : "Vincular con "}${candidate.name}`} onPress={() => void lib.run(async () => {
+                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`, { method: "POST", body: JSON.stringify({ action: "existing", targetId: candidate.id }) });
+                await lib.refresh();
+              })} />)}
+              <Button secondary label="Es una persona nueva" onPress={() => void lib.run(async () => {
+                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`, { method: "POST", body: JSON.stringify({ action: "new" }) });
+                await lib.refresh();
+              })} />
+            </View>)}
+          </Card>}
           {c.events.length > 0 && (
             <Copy kind="heading">Momentos que quedan</Copy>
           )}

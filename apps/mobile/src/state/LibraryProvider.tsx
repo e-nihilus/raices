@@ -29,6 +29,7 @@ import {
 import { persistAudio, removeAudio, shareJson } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
+const refreshError = "No se pudo actualizar la biblioteca. Se muestra la última copia guardada; comprueba la conexión e inténtalo de nuevo.";
 function useLibraryState() {
   const [data, setData] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
@@ -49,6 +50,8 @@ function useLibraryState() {
   const uploading = useRef(new Set<string>());
   const actionLock = useRef(false);
   const scope = useRef(0);
+  const refreshSequence = useRef(0);
+  const latestResponse = useRef(0);
   const commitQueue = useRef(Promise.resolve());
   const loadedIdentity = useRef<string | null | undefined>(undefined);
   const recorder = useAudioRecorder({
@@ -90,8 +93,17 @@ function useLibraryState() {
   const refresh = useCallback(async () => {
     if (!apiUrl) return;
     const generation = scope.current;
-    const remote = await request<Library>("/library");
-    if (generation !== scope.current) return;
+    const sequence = ++refreshSequence.current;
+    const stale = () => generation !== scope.current || sequence < latestResponse.current;
+    let remote: Library;
+    try {
+      remote = await request<Library>("/library");
+    } catch (error) {
+      if (stale()) return;
+      throw error;
+    }
+    if (stale()) return;
+    latestResponse.current = sequence;
     const ids = new Set(remote.conversations.map((c) => c.id));
     await commit((previous) => ({
       ...remote,
@@ -105,6 +117,8 @@ function useLibraryState() {
         ),
       ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     }));
+    if (stale()) return;
+    setError((message) => message === refreshError ? "" : message);
   }, [commit]);
   useEffect(() => {
     let active = true;
@@ -150,9 +164,20 @@ function useLibraryState() {
   }, []);
   useEffect(() => {
     if (!loaded || !apiUrl || !user) return;
-    void refresh().catch((e) =>
-      setError(e instanceof Error ? e.message : "No se pudo actualizar"),
-    );
+    let polling = false;
+    let active = true;
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        await refresh();
+      } catch {
+        if (active) setError((message) => message || refreshError);
+      } finally {
+        polling = false;
+      }
+    };
+    void poll();
     void fetch(`${apiUrl}/health`)
       .then((r) => r.json())
       .then((r) => setAiConfigured(r.aiConfigured))
@@ -166,10 +191,13 @@ function useLibraryState() {
           ["queued", "transcribing", "extracting"].includes(c.status),
         )
       )
-        void run(refresh);
+        void poll();
     }, 5000);
-    return () => clearInterval(timer);
-  }, [loaded, user, refresh, run]);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [loaded, user, refresh]);
   const send = useCallback(
     async (c: Conversation) => {
       if (uploading.current.has(c.id)) return;
@@ -185,6 +213,9 @@ function useLibraryState() {
             method: "PATCH",
             body: JSON.stringify({ title: latest.title }),
           });
+        if (generation !== scope.current) return;
+        // A snapshot taken before the upload may omit the newly queued recording.
+        latestResponse.current = ++refreshSequence.current;
         await commit((previous) => ({
           ...previous,
           conversations: previous.conversations.map((x) =>

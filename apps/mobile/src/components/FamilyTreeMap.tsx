@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   View,
+  useWindowDimensions,
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from "react-native";
@@ -14,13 +15,32 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Person, Relationship } from "@raices/shared";
 import { demoFamilyParents, demoFamilyPartners } from "../lib/demo";
 import { familyGraph, type FamilyGraph } from "./family-graph";
-import { realFamilySegments, realMapLayout } from "./family-layout";
+import { siblingPaths } from "./tree-paths";
+import { MapPerson, TreeLines, TreePaper } from "./FamilyArt";
+import {
+  boundVerticalTranslation,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  realMapLayout,
+} from "./family-layout";
+import { kinshipLabels } from "./family-kinship";
+import { inferFamilySurnames } from "./family-surnames";
 import { Badge, Copy, Icon, colors, styles } from "./ui";
 
 const MAP_WIDTH = 2240;
 const MAP_HEIGHT = 1140;
-const NODE_WIDTH = 142;
-const NODE_HEIGHT = 112;
+const demoGraph: FamilyGraph = {
+  parentsByChild: new Map(
+    Object.entries(demoFamilyParents).map(([id, parents]) => [
+      id,
+      new Set(parents),
+    ]),
+  ),
+  partners: demoFamilyPartners,
+  siblings: [],
+  inferredSiblingParents: false,
+  inconsistentPeople: [],
+};
 const MAX_SCALE = 2;
 
 type Point = { x: number; y: number };
@@ -83,13 +103,9 @@ function bounded(
     width <= size.width
       ? (size.width - width) / 2
       : clamp(view.x, size.width - width - 60, 60);
-  const y =
-    height <= size.height
-      ? (size.height - height) / 2
-      : clamp(view.y, size.height - height - 60, 60);
+  const y = boundVerticalTranslation(view.y, size.height, height);
   return { x, y, scale };
 }
-
 
 function zoomAround(view: MapView, nextScale: number, anchor: Point): MapView {
   const ratio = nextScale / view.scale;
@@ -125,6 +141,9 @@ type FamilyTreeMapProps = {
   people: Person[];
   relationships?: Relationship[];
   demo?: boolean;
+  referencePersonId?: string | null;
+  previewIds?: Set<string>;
+  liveIds?: Set<string>;
   onOpenPerson: (id: string) => void;
 };
 
@@ -198,8 +217,11 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
 function FamilyTreeCanvas({
   people,
   relationships,
+  referencePersonId,
   demo = false,
   onOpenPerson,
+  previewIds,
+  liveIds,
   fullscreen = false,
   onFullscreen,
 }: FamilyTreeMapProps & { fullscreen?: boolean; onFullscreen: () => void }) {
@@ -207,14 +229,41 @@ function FamilyTreeCanvas({
     () => familyGraph(people, relationships || []),
     [people, relationships],
   );
+  const kinship = useMemo(
+    () => kinshipLabels(referencePersonId, relationships || [], graph),
+    [referencePersonId, relationships, graph],
+  );
+  const inferredNames = useMemo(
+    () =>
+      demo
+        ? new Map<string, string>()
+        : inferFamilySurnames(people, relationships || []),
+    [demo, people, relationships],
+  );
+  const windowSize = useWindowDimensions();
+  const compact = windowSize.width < 640;
   const layout = useMemo(
     () =>
       demo
         ? { positions: demoPositions, width: MAP_WIDTH, height: MAP_HEIGHT }
-        : realMapLayout(people, graph),
-    [demo, people, graph],
+        : realMapLayout(people, graph, compact),
+    [demo, people, graph, compact],
   );
   const { positions, width: mapWidth, height: mapHeight } = layout;
+  const siblings = useMemo(
+    () => (demo ? "" : siblingPaths(graph, positions)),
+    [graph, positions, demo],
+  );
+  const bounds = useMemo(() => {
+    const points = Object.values(positions);
+    const top = Math.min(...points.map((p) => p.y));
+    const bottom = Math.max(...points.map((p) => p.y)) + NODE_HEIGHT;
+    const left = Math.min(...points.map((p) => p.x)) - NODE_WIDTH / 2;
+    const right = Math.max(...points.map((p) => p.x)) + NODE_WIDTH / 2;
+    return { top, bottom, left, right };
+  }, [positions]);
+  const reference = demo ? "demo-elena" : referencePersonId;
+  const home = reference ? positions[reference] : undefined;
   const [view, setView] = useState<MapView>({ x: 0, y: 0, scale: 1 });
   const viewRef = useRef(view);
   const sizeRef = useRef<Viewport>({ width: 1, height: 1 });
@@ -235,13 +284,16 @@ function FamilyTreeCanvas({
 
   const fitAll = useCallback(() => {
     const size = sizeRef.current;
-    const scale = fitScale(size, mapWidth, mapHeight);
+    const scale = Math.min(
+      MAX_SCALE,
+      fitScale(size, bounds.right - bounds.left, bounds.bottom - bounds.top),
+    );
     apply({
       scale,
-      x: (size.width - mapWidth * scale) / 2,
-      y: (size.height - mapHeight * scale) / 2,
+      x: size.width / 2 - ((bounds.left + bounds.right) * scale) / 2,
+      y: size.height / 2 - ((bounds.top + bounds.bottom) * scale) / 2,
     });
-  }, [apply, mapWidth, mapHeight]);
+  }, [apply, bounds]);
 
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -251,18 +303,82 @@ function FamilyTreeCanvas({
       if (!initialized.current) {
         initialized.current = true;
         const fit = fitScale(sizeRef.current, mapWidth, mapHeight);
-        const scale = width > 900 ? fit : Math.max(fit, 0.65);
+        const { left, right, top, bottom } = bounds;
+        const across = (width - 32) / (right - left);
+        const down = (height - 36) / (bottom - top);
+        const scale = Math.max(
+          fit,
+          Math.min(
+            1.12,
+            Math.max(
+              compact ? clamp((width - 16) / 474, 0.66, 0.8) : 0.74,
+              Math.min(across, down),
+            ),
+          ),
+        );
+        const tall = scale > down;
+        const targetX = scale > across && home ? home.x : (left + right) / 2;
+        const targetY =
+          tall && home ? home.y + NODE_HEIGHT / 2 : (top + bottom) / 2;
         apply({
           scale,
-          x: width / 2 - (mapWidth / 2) * scale,
-          y: width > 900 ? (height - mapHeight * scale) / 2 : 34 - 100 * scale,
+          x: width / 2 - targetX * scale,
+          y: tall
+            ? clamp(
+                height / 2 - targetY * scale,
+                height - 18 - bottom * scale,
+                18 - top * scale,
+              )
+            : height / 2 - targetY * scale,
         });
       } else {
         apply(viewRef.current);
       }
     },
-    [apply, mapWidth, mapHeight],
+    [apply, mapWidth, mapHeight, home, bounds, compact],
   );
+
+  // Follow the provisional branch without resetting the camera on each audio packet.
+  useEffect(() => {
+    if (!liveIds) return;
+    const points = [...liveIds].map((id) => positions[id]).filter(Boolean);
+    if (!points.length && referencePersonId && positions[referencePersonId])
+      points.push(positions[referencePersonId]);
+    if (!points.length) return;
+    const left = Math.min(...points.map((p) => p.x));
+    const right = Math.max(...points.map((p) => p.x));
+    const top = Math.min(...points.map((p) => p.y));
+    const bottom = Math.max(...points.map((p) => p.y)) + NODE_HEIGHT;
+    const start = Date.now();
+    let frame = requestAnimationFrame(function follow() {
+      if (!initialized.current || dragging.current) return;
+      const { width, height } = sizeRef.current;
+      const scale = Math.min(
+        1,
+        (width - 36) / (right - left + NODE_WIDTH),
+        (height - 46) / (bottom - top),
+      );
+      const target = bounded(
+        {
+          scale,
+          x: (width - (left + right) * scale) / 2,
+          y: (height - (top + bottom) * scale) / 2,
+        },
+        sizeRef.current,
+        mapWidth,
+        mapHeight,
+      );
+      const alpha = Date.now() - start > 350 ? 1 : 0.22;
+      const v = viewRef.current;
+      apply({
+        x: v.x + (target.x - v.x) * alpha,
+        y: v.y + (target.y - v.y) * alpha,
+        scale: v.scale + (target.scale - v.scale) * alpha,
+      });
+      if (alpha < 1) frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [liveIds, positions, referencePersonId, apply, mapWidth, mapHeight]);
 
   const zoom = useCallback(
     (factor: number, anchor?: Point) => {
@@ -282,20 +398,20 @@ function FamilyTreeCanvas({
     [apply, mapWidth, mapHeight],
   );
 
-  const centerElena = useCallback(() => {
+  const centerReference = () => {
+    if (!home) return;
     const size = sizeRef.current;
-    const scale = Math.max(fitScale(size, mapWidth, mapHeight), 0.8);
+    const scale = Math.max(fitScale(size, mapWidth, mapHeight), 1);
     apply({
       scale,
-      x: size.width / 2 - demoPositions["demo-elena"].x * scale,
-      y: size.height / 2 - demoPositions["demo-elena"].y * scale,
+      x: size.width / 2 - home.x * scale,
+      y: size.height / 2 - (home.y + NODE_HEIGHT / 2) * scale,
     });
-  }, [apply, mapWidth, mapHeight]);
+  };
 
   const panResponder = useMemo(
     () =>
       // PanResponder registers these callbacks now; ref values are read only during gestures.
-      // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponderCapture: (_event, gesture) =>
@@ -459,11 +575,16 @@ function FamilyTreeCanvas({
   return (
     <View style={{ gap: 10, ...(fullscreen ? { flex: 1 } : {}) }}>
       <View style={[styles.row, { justifyContent: "space-between" }]}>
-        <Badge warm={demo}>
-          {demo ? "MAPA FAMILIAR · EJEMPLO" : "MAPA FAMILIAR"}
-        </Badge>
-        <View style={[styles.row, { gap: 10 }]}>
-          <Copy kind="small">{people.length} personas</Copy>
+        <View style={[styles.row, { gap: 7, flexShrink: 1 }]}>
+          {(liveIds || demo) && (
+            <Badge warm={demo}>{liveIds ? "BORRADOR" : "EJEMPLO"}</Badge>
+          )}
+          {!liveIds && !demo && <Icon name="users" size={16} />}
+          <Copy kind="small">
+            {people.length} {people.length === 1 ? "persona" : "personas"}
+          </Copy>
+        </View>
+        <View style={[styles.row, { gap: 6 }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
@@ -486,24 +607,61 @@ function FamilyTreeCanvas({
           >
             <Icon name={fullscreen ? "x" : "maximize"} size={18} />
             <Copy kind="small">
-              {fullscreen ? "Cerrar" : "Pantalla completa"}
+              {fullscreen
+                ? "Cerrar"
+                : liveIds || windowSize.width < 430
+                  ? "Ampliar"
+                  : "Pantalla completa"}
             </Copy>
           </Pressable>
         </View>
       </View>
+      {!demo && graph.inconsistentPeople.length > 0 && (
+        <Copy kind="small" style={{ color: colors.terra }}>
+          Hay parentescos incompatibles que se han ocultado del mapa para
+          revisarlos:{" "}
+          {graph.inconsistentPeople
+            .map(
+              (id) =>
+                people.find((person) => person.id === id)?.name || "Persona",
+            )
+            .join(", ")}
+          . Sus recuerdos y citas se conservan.
+        </Copy>
+      )}
+      {!demo && graph.inferredSiblingParents && (
+        <Copy kind="small">
+          Algunos padres se han deducido por relaciones de hermanos; comprueba
+          que correspondan a ambos.
+        </Copy>
+      )}
+      {inferredNames.size > 0 && (
+        <Copy kind="small">
+          * Apellidos deducidos del parentesco; están por confirmar.
+        </Copy>
+      )}
       <View
         ref={containerRef}
         onLayout={onLayout}
         {...(Platform.OS === "web" ? {} : panResponder.panHandlers)}
         style={{
-          ...(fullscreen ? { flex: 1 } : { height: 540 }),
+          ...(fullscreen
+            ? { flex: 1 }
+            : {
+                height: liveIds
+                  ? 330
+                  : windowSize.width < 640
+                    ? clamp(windowSize.height - 422, 320, 520)
+                    : clamp(windowSize.height - 388, 440, 700),
+              }),
           overflow: "hidden",
           borderRadius: 24,
           borderWidth: 1,
           borderColor: colors.line,
-          backgroundColor: "#f3f7f1",
+          backgroundColor: "#f3f6ed",
         }}
       >
+        <TreePaper />
         <View
           style={{
             position: "absolute",
@@ -523,35 +681,13 @@ function FamilyTreeCanvas({
               height: mapHeight,
             }}
           >
-            {demo &&
-              [
-                ["Bisabuelos", 30],
-                ["Abuelos", 325],
-                ["Padres y tíos", 615],
-                ["Hermanos y primos", 935],
-              ].map(([label, y]) => (
-                <View
-                  key={label}
-                  style={{
-                    position: "absolute",
-                    left: 55,
-                    top: Number(y),
-                    gap: 8,
-                  }}
-                >
-                  <Copy kind="heading" style={{ color: colors.primary }}>
-                    {label}
-                  </Copy>
-                  <View
-                    style={{
-                      width: mapWidth - 110,
-                      height: 1,
-                      backgroundColor: "#dbe8db",
-                    }}
-                  />
-                </View>
-              ))}
-            {demo ? demoFamilyLines() : realFamilyLines(graph, positions)}
+            <TreeLines
+              siblings={siblings}
+              graph={demo ? demoGraph : graph}
+              positions={positions}
+              width={mapWidth}
+              height={mapHeight}
+            />
           </View>
           {people.map((person) => {
             const point = positions[person.id];
@@ -560,7 +696,16 @@ function FamilyTreeCanvas({
               <MapPerson
                 key={person.id}
                 person={person}
+                reference={person.id === reference}
+                proposed={previewIds?.has(person.id)}
+                linked={liveIds?.has(person.id)}
                 point={point}
+                inferredName={inferredNames.get(person.id)}
+                subtitle={
+                  demo
+                    ? person.aliases[0]?.replace(" de Elena", "")
+                    : kinship.get(person.id)
+                }
                 onPress={() => {
                   if (!dragging.current) onOpenPerson(person.id);
                   dragging.current = false;
@@ -569,50 +714,80 @@ function FamilyTreeCanvas({
             );
           })}
         </View>
+      </View>
+      <View
+        style={[
+          styles.row,
+          { justifyContent: "space-between", flexWrap: "wrap", gap: 6 },
+        ]}
+      >
         <View
-          style={{
-            position: "absolute",
-            right: 12,
-            top: 12,
-            gap: 8,
-          }}
+          style={[
+            styles.row,
+            {
+              gap: 0,
+              backgroundColor: colors.white,
+              borderWidth: 1,
+              borderColor: "#dce6db",
+              borderRadius: 24,
+            },
+          ]}
         >
-          <MapControl label="Acercar" icon="plus" onPress={() => zoom(1.4)} />
           <MapControl
             label="Alejar"
             icon="minus"
             onPress={() => zoom(1 / 1.4)}
           />
+          <Copy
+            kind="small"
+            style={{
+              minWidth: 46,
+              textAlign: "center",
+              fontFamily: "JakartaSemi",
+              color: colors.primary,
+            }}
+          >
+            {Math.round(view.scale * 100)}%
+          </Copy>
+          <MapControl label="Acercar" icon="plus" onPress={() => zoom(1.4)} />
+        </View>
+        <View style={[styles.row, { gap: 5 }]}>
+          {home && (
+            <MapControl
+              label={demo ? "Centrar en Elena" : "Centrar en mi ficha"}
+              icon="crosshair"
+              onPress={centerReference}
+            />
+          )}
           <MapControl
             label="Ver todo el árbol"
             icon="maximize-2"
             onPress={fitAll}
           />
-          {demo && (
-            <MapControl
-              label="Centrar en Elena"
-              icon="crosshair"
-              onPress={centerElena}
-            />
-          )}
-        </View>
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            left: 12,
-            bottom: 12,
-            backgroundColor: "rgba(255,255,255,0.94)",
-            borderRadius: 12,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
-          }}
-        >
-          <Copy kind="small">
-            {Math.round(view.scale * 100)}% · Arrastra para moverte
-          </Copy>
         </View>
       </View>
+      {!liveIds && (
+        <View
+          style={[
+            styles.row,
+            { justifyContent: "center", flexWrap: "wrap", gap: 18 },
+          ]}
+        >
+          <View style={[styles.row, { gap: 6 }]}>
+            <Icon name="git-branch" color="#527661" size={15} />
+            <Copy kind="small">Descendencia</Copy>
+          </View>
+          <View style={[styles.row, { gap: 6 }]}>
+            <Icon name="heart" color="#b35543" size={15} />
+            <Copy kind="small">Pareja</Copy>
+          </View>
+          {!!siblings && (
+            <Copy kind="small" style={{ color: "#76678e" }}>
+              ┄ Hermanos
+            </Copy>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -636,154 +811,14 @@ function MapControl({
         height: 42,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 13,
+        borderRadius: 22,
         backgroundColor: colors.white,
-        borderWidth: 1,
-        borderColor: colors.line,
+        borderWidth: icon === "plus" || icon === "minus" ? 0 : 1,
+        borderColor: "#dce6db",
         opacity: pressed ? 0.7 : 1,
       })}
     >
       <Icon name={icon} size={19} />
     </Pressable>
   );
-}
-
-function MapPerson({
-  person,
-  point,
-  onPress,
-}: {
-  person: Person;
-  point: Point;
-  onPress: () => void;
-}) {
-  const active = person.id === "demo-elena";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Ver ficha de ${person.name}`}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        position: "absolute",
-        left: point.x - NODE_WIDTH / 2,
-        top: point.y,
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 4,
-        borderRadius: 20,
-        borderWidth: active ? 2 : 1,
-        borderColor: active ? colors.primary : "#d5e2d6",
-        backgroundColor: colors.white,
-        opacity: pressed ? 0.75 : 1,
-      })}
-    >
-      <View
-        style={{
-          width: 50,
-          height: 50,
-          borderRadius: 25,
-          backgroundColor: active ? colors.primary : colors.mint,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Icon
-          name="user"
-          size={26}
-          color={active ? colors.white : colors.primary}
-        />
-      </View>
-      <Copy
-        kind="label"
-        numberOfLines={1}
-        style={{ fontSize: 12, textAlign: "center", width: 130 }}
-      >
-        {person.name}
-      </Copy>
-      <Copy
-        kind="small"
-        numberOfLines={1}
-        style={{ fontSize: 10, textAlign: "center", width: 130 }}
-      >
-        {person.aliases[0]}
-      </Copy>
-    </Pressable>
-  );
-}
-
-function demoFamilyLines() {
-  const lineColor = "#647f69";
-  const childrenByCouple = new Map<string, string[]>();
-  for (const [child, parentIds] of Object.entries(demoFamilyParents)) {
-    const key = [...parentIds].sort().join("|");
-    childrenByCouple.set(key, [...(childrenByCouple.get(key) || []), child]);
-  }
-  return demoFamilyPartners.flatMap(([firstId, secondId]) => {
-    const first = demoPositions[firstId];
-    const second = demoPositions[secondId];
-    const key = [firstId, secondId].sort().join("|");
-    const children = childrenByCouple.get(key) || [];
-    if (!first || !second || !children.length) return [];
-    const parentY = first.y + 46;
-    const midpoint = (first.x + second.x) / 2;
-    const childPoints = children.map((id) => demoPositions[id]).filter(Boolean);
-    const barY = Math.min(...childPoints.map((point) => point.y)) - 70;
-    const leftChild = Math.min(...childPoints.map((point) => point.x));
-    const rightChild = Math.max(...childPoints.map((point) => point.x));
-    const segments = [
-      {
-        x1: Math.min(first.x, second.x) + NODE_WIDTH / 2,
-        y1: parentY,
-        x2: Math.max(first.x, second.x) - NODE_WIDTH / 2,
-        y2: parentY,
-      },
-      { x1: midpoint, y1: parentY, x2: midpoint, y2: barY },
-      {
-        x1: Math.min(midpoint, leftChild),
-        y1: barY,
-        x2: Math.max(midpoint, rightChild),
-        y2: barY,
-      },
-      ...childPoints.map((point) => ({
-        x1: point.x,
-        y1: barY,
-        x2: point.x,
-        y2: point.y,
-      })),
-    ];
-    return segments.map((segment, index) => (
-      <View
-        key={`${key}-${index}`}
-        style={{
-          position: "absolute",
-          left: Math.min(segment.x1, segment.x2),
-          top: Math.min(segment.y1, segment.y2),
-          width: Math.max(2, Math.abs(segment.x2 - segment.x1)),
-          height: Math.max(2, Math.abs(segment.y2 - segment.y1)),
-          backgroundColor: lineColor,
-          borderRadius: 2,
-        }}
-      />
-    ));
-  });
-}
-
-function realFamilyLines(graph: FamilyGraph, positions: Record<string, Point>) {
-  const segments = realFamilySegments(graph, positions);
-  return segments.map((segment, index) => (
-    <View
-      key={index}
-      style={{
-        position: "absolute",
-        left: Math.min(segment.x1, segment.x2),
-        top: Math.min(segment.y1, segment.y2),
-        width: Math.max(2, Math.abs(segment.x2 - segment.x1)),
-        height: Math.max(2, Math.abs(segment.y2 - segment.y1)),
-        backgroundColor: "#647f69",
-        borderRadius: 2,
-      }}
-    />
-  ));
 }

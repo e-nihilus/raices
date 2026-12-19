@@ -1,3 +1,5 @@
+import { liveVoiceToken, proposeVoiceTree, applyVoiceTree, undoVoiceTree } from "./voice-tree.ts";
+import { preserveOtherCitations } from "./audio-links.ts";
 import express, {
   type Request,
   type Response,
@@ -9,15 +11,17 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { z } from "zod";
 import { randomUUID, timingSafeEqual, createHmac } from "node:crypto";
-import { certaintySchema, singleWordCorrection } from "@raices/shared";
+import { voiceHistory, certaintySchema, singleWordCorrection, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
 import { correctFamilyWord } from "./family-correction.ts";
 import { type Sql } from "./db.ts";
 import { sharedTree } from "./shared-tree.ts";
-import { ensureFamily, library, mergePeople, json } from "./store.ts";
+import { ensureFamily, library, visibleTreePeople, lockFamily, recordedRelations, FamilyConflict, mergePeople, json, personFrom } from "./store.ts";
 import { cloud, saveAudio, deleteAudio, readAudio } from "./audio.ts";
 import { aiConfigured, reviewClaim, searchSources, transcribe } from "./ai.ts";
 import { combineInterviewAudio, interviewConfigured, nextInterviewQuestion, speakInterviewQuestion } from "./interview.ts";
 import {
+  confirmDocumentClaim,
+  linkDocumentPerson,
   deleteDocumentFile,
   readDocumentFile,
   saveDocumentFile,
@@ -66,6 +70,54 @@ const interviewHistory = z.array(z.object({
 const safeEquals = (a: string, b: string) =>
   Buffer.byteLength(a) === Buffer.byteLength(b) &&
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
+async function manualGraph(db: Sql, familyId: string): Promise<{ people: Person[]; relationships: Relationship[] }> {
+  const people = (await db.all("SELECT * FROM people WHERE family_id=? AND id NOT IN (SELECT person_id FROM conversation_pending_people)", [familyId])).map(personFrom);
+  return { people, relationships: await recordedRelations(db, familyId) };
+}
+function sharedChildrenError(state: { people: Person[]; relationships: Relationship[] }, anchor: string, partner: string, children: string[], type: string): string | null {
+  if (!children.length) return null;
+  const graph = familyGraph(state.people, state.relationships);
+  const known = [...state.relationships, { fromId: partner, toId: anchor, type: "pareja" }];
+  for (const child of new Set(children)) {
+    const parents = graph.parentsByChild.get(child);
+    if (!parents?.has(anchor) || child === partner) return "Uno de los hijos seleccionados ya no está vinculado a esta persona.";
+    if (parents.size >= 2 && !parents.has(partner)) return "Uno de los hijos ya tiene dos padres registrados. Revisa su ficha antes de añadir otro.";
+    const link = { fromId: partner, toId: child, type };
+    const error = familyLinkError(known, link);
+    if (error) return error;
+    known.push(link);
+  }
+  return null;
+}
+function siblingParentLinks(state: { people: Person[]; relationships: Relationship[] }, anchor: string, sibling: string, type: string, selected?: string[]) {
+  const links: { fromId: string; toId: string; type: string }[] = [];
+  if (!selected) return links; // Older clients only assert the sibling relationship.
+  if (!["hermano", "hermana"].includes(type) || !selected.length)
+    throw new FamilyConflict("Selecciona al menos un padre o una madre en común para añadir un hermano.");
+  const graph = familyGraph(state.people, state.relationships);
+  for (const id of new Set(selected)) {
+    if (!graph.parentsByChild.get(anchor)?.has(id)) throw new FamilyConflict("Ese padre o madre ya no figura en la ficha de origen.");
+    const records = state.relationships.filter((r) => r.fromId === id && r.toId === anchor);
+    const role = records.map((r) => directKind(r.type)).find((k) => k === "mother" || k === "father");
+    const link = { fromId: id, toId: sibling, type: role === "mother" ? "madre" : role === "father" ? "padre" : "progenitor" };
+    const error = familyLinkError([...state.relationships, { fromId: sibling, toId: anchor, type }, ...links], link);
+    if (error) throw new FamilyConflict(error);
+    if (!state.relationships.some((r) => relationshipIdentityKey(r) === relationshipIdentityKey(link))) links.push(link);
+  }
+  return links;
+}
+
+async function saveSiblingParents(tx: Sql, family: string, links: ReturnType<typeof siblingParentLinks>) {
+  for (const link of links)
+    await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)", [randomUUID(), family, link.fromId, link.toId, link.type]);
+}
+
+async function saveSharedChildren(tx: Sql, familyId: string, state: { relationships: Relationship[] }, partner: string, children: string[], type: string) {
+  for (const child of new Set(children)) {
+    if (state.relationships.some((r) => { const edge = parentChildEdge(r.fromId, r.toId, r.type); return edge?.[0] === partner && edge[1] === child; })) continue;
+    await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)", [randomUUID(), familyId, partner, child, type]);
+  }
+}
 export function createApp(db: Sql) {
   const app = express();
   app.set("trust proxy", 1);
@@ -408,7 +460,7 @@ export function createApp(db: Sql) {
       "SELECT id FROM people WHERE id=? AND family_id=?",
       [personId, res.locals.familyId],
     );
-    if (!person) return res.sendStatus(404);
+    if (!person || !(await library(db, res.locals.familyId)).people.some((item) => item.id === personId)) return res.sendStatus(404);
     if (shared)
       await db.all(
         "INSERT INTO shared_tree_people(user_id,person_id) VALUES(?,?) ON CONFLICT(user_id,person_id) DO NOTHING",
@@ -422,11 +474,166 @@ export function createApp(db: Sql) {
     res.json({ ok: true });
   });
   app.get("/library", async (_req, res) =>
-    res.json(await library(db, res.locals.familyId)),
+    res.json(await library(db, res.locals.familyId, res.locals.userId)),
   );
-  const spokenQuestion = async (history: z.infer<typeof interviewHistory>) => {
-    if (!interviewConfigured()) throw new Error("La entrevista con voz no está configurada");
-    const question = await nextInterviewQuestion(history);
+  app.post("/family/voice/live-token", rateLimit({windowMs:60_000,limit:5}), async (_req,res)=>{
+    res.setHeader("Cache-Control","private, no-store");
+    try {
+      res.json(await liveVoiceToken());
+    } catch {
+      res.status(503).json({error:"No se pudo iniciar la voz en directo. Prueba el dictado por grabación."});
+    }
+  });
+  app.post("/family/voice/preview", rateLimit({ windowMs: 60_000, limit: 30 }), async (req, res) => {
+    const { text, speaker, history, live } = z.object({
+      live: z.boolean().default(false),
+      text: z.string().trim().min(1).max(12000),
+      speaker: z.uuid(),
+      history: voiceHistory.default([]),
+    }).parse(req.body);
+    const family = res.locals.familyId;
+    const people = await visibleTreePeople(db, family);
+    if (!people.some(p => p.id === speaker)) return res.status(409).json({ error: "Selecciona la ficha de quien está hablando." });
+    if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: "Falta configurar OpenAI en el servidor." });
+    const relations = await recordedRelations(db, family);
+    try {
+      const draft = await proposeVoiceTree(text, people, relations, speaker, history, live);
+      if (draft.question && process.env.ELEVENLABS_API_KEY) {
+        const expires = String(Date.now() + 10 * 60_000);
+        draft.speech = { expires, sig: signature(`tree:${res.locals.userId}:${draft.question}`, expires) };
+      }
+      res.json(draft);
+    } catch {
+      res.status(502).json({ error: "No se pudo interpretar el dictado. Puedes corregir el texto y volver a intentarlo." });
+    }
+  });
+  app.post("/family/voice/apply", async (req, res) => {
+    res.json(await applyVoiceTree(db, res.locals.familyId, res.locals.userId, req.body));
+  });
+  app.get("/family/voice/latest", async (_req, res) => {
+    const [session] = await db.all("SELECT id,created_at,changes FROM voice_tree_sessions WHERE family_id=? AND user_id=? AND undone=0 ORDER BY created_at DESC LIMIT 1", [res.locals.familyId, res.locals.userId]);
+    res.json(session ? { id: session.id, createdAt: session.created_at, count: JSON.parse(session.changes).links.length } : null);
+  });
+  app.post("/family/voice/:id/undo", async (req, res) => {
+    res.json(await undoVoiceTree(db, res.locals.familyId, res.locals.userId, uuid.parse(req.params.id)));
+  });
+  app.post("/people", async (req, res) => {
+    const input = z.object({ name: z.string().trim().min(1).max(180), aliases: z.array(z.string().trim().min(1).max(100)).max(10).default([]), allowDuplicate: z.boolean().default(false) }).parse(req.body);
+
+    const id = randomUUID();
+    const created = await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      if ((await visibleTreePeople(tx, res.locals.familyId)).length) return false;
+      await tx.all("INSERT INTO people(id,family_id,name,aliases,candidate_ids) VALUES(?,?,?,?,?)", [id, res.locals.familyId, input.name, json(input.aliases), "[]"]);
+      await tx.all("INSERT INTO family_reference_people(family_id,user_id,person_id) VALUES(?,?,?) ON CONFLICT(family_id,user_id) DO UPDATE SET person_id=excluded.person_id", [res.locals.familyId, res.locals.userId, id]);
+      return true;
+    });
+    if (!created) return res.status(409).json({ error: "Añade familiares desde una ficha existente." });
+    res.status(201).json({ id });
+  });
+  app.patch("/people/:id/name", async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const input = z.object({ originalName: z.string().trim().min(1).max(180), name: z.string().trim().min(1).max(180) }).parse(req.body);
+    const result = await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      const [person] = await tx.all("SELECT * FROM people WHERE id=? AND family_id=?", [id, res.locals.familyId]);
+      if (!person) return "missing";
+      if (person.name !== input.originalName) return "changed";
+      const others = await tx.all("SELECT name FROM people WHERE family_id=? AND id<>?", [res.locals.familyId, id]);
+      if (others.some((other) => normalizeName(other.name) === normalizeName(input.name))) return "duplicate";
+      const aliases = [...new Set([...JSON.parse(person.aliases), person.name])];
+      await tx.all("UPDATE people SET name=?,aliases=? WHERE id=? AND family_id=?", [input.name, json(aliases), id, res.locals.familyId]);
+      return "ok";
+    });
+    if (result === "missing") return res.sendStatus(404);
+    if (result === "changed") return res.status(409).json({ error: "El nombre ha cambiado. Actualiza la ficha antes de confirmar." });
+    if (result === "duplicate") return res.status(409).json({ error: "Ya existe una persona con ese nombre. Revisa si corresponde a la misma ficha." });
+    res.json({ ok: true });
+  });
+  const directRelativeType = z.enum(["padre", "madre", "hijo", "hija", "hermano", "hermana", "pareja"]);
+  const sharedChildrenFields = { sharedParents: z.array(z.uuid()).min(1).max(2).optional(), sharedChildren: z.array(z.uuid()).max(50).default([]), sharedParentType: z.enum(["padre", "madre", "progenitor"]).default("progenitor") };
+  app.post("/people/:id/relatives", async (req, res) => {
+    const anchorId = uuid.parse(req.params.id);
+    const input = z.object({ name: z.string().trim().min(1).max(180), aliases: z.array(z.string().trim().min(1).max(100)).max(10).default([]), allowDuplicate: z.boolean().default(false), type: directRelativeType, ...sharedChildrenFields }).parse(req.body);
+    if (input.type !== "pareja" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
+    const visible = new Set((await library(db, res.locals.familyId)).people.map((p) => p.id));
+    if (!visible.has(anchorId)) return res.sendStatus(404);
+    const id = randomUUID();
+    const error = await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      const state = await manualGraph(tx, res.locals.familyId);
+      if (!state.people.some((p) => p.id === anchorId)) return "missing";
+      if (!input.allowDuplicate) {
+        const matches = state.people.filter((p) => normalizeName(p.name) === normalizeName(input.name));
+        const pending = new Set((await tx.all("SELECT d.person_id FROM document_pending_people d JOIN people p ON p.id=d.person_id WHERE p.family_id=?", [res.locals.familyId])).map((p) => p.person_id));
+        if (matches.some((p) => visible.has(p.id) || !pending.has(p.id))) return "Ya existe una persona con ese nombre. Puedes vincular su ficha o indicar que es otra persona.";
+      }
+      const reason = manualRelativeRestrictions(state.people, state.relationships, anchorId)[input.type as "padre" | "madre" | "hermano" | "hermana"];
+      if (reason) return reason;
+      const conflict = familyLinkError(state.relationships, { fromId: id, toId: anchorId, type: input.type });
+      if (conflict) return conflict;
+      const childError = sharedChildrenError(state, anchorId, id, input.sharedChildren, input.sharedParentType);
+      if (childError) return childError;
+      const parentLinks = siblingParentLinks(state, anchorId, id, input.type, input.sharedParents);
+      await tx.all("INSERT INTO people(id,family_id,name,aliases,candidate_ids) VALUES(?,?,?,?,?)", [id, res.locals.familyId, input.name, json(input.aliases), "[]"]);
+      await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)", [randomUUID(), res.locals.familyId, id, anchorId, input.type]);
+      await saveSiblingParents(tx, res.locals.familyId, parentLinks);
+      await saveSharedChildren(tx, res.locals.familyId, state, id, input.sharedChildren, input.sharedParentType);
+      return null;
+    });
+    if (error === "missing") return res.sendStatus(404);
+    if (error) return res.status(409).json({ error });
+    res.status(201).json({ id });
+  });
+  app.put("/family/reference-person", async (req, res) => {
+    const { personId } = z.object({ personId: z.uuid() }).parse(req.body);
+    const visible = (await library(db, res.locals.familyId)).people;
+    if (!visible.some((person) => person.id === personId)) return res.sendStatus(404);
+    await db.all("INSERT INTO family_reference_people(family_id,user_id,person_id) VALUES(?,?,?) ON CONFLICT(family_id,user_id) DO UPDATE SET person_id=excluded.person_id", [res.locals.familyId, res.locals.userId, personId]);
+    res.json({ ok: true });
+  });
+  app.post("/family/relationships", async (req, res) => {
+    const input = z.object({ fromId: z.uuid(), toId: z.uuid(), type: directRelativeType, ...sharedChildrenFields }).parse(req.body);
+    if (input.type !== "pareja" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
+    if (input.fromId === input.toId) return res.status(400).json({ error: "Selecciona dos personas distintas." });
+    const visible = new Set((await library(db, res.locals.familyId)).people.map((person) => person.id));
+    if (!visible.has(input.fromId) || !visible.has(input.toId)) return res.sendStatus(404);
+    const result = await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      const state = await manualGraph(tx, res.locals.familyId);
+      const key = relationshipIdentityKey(input);
+      const existing = state.relationships.some((r) => relationshipIdentityKey(r) === key);
+      const conflict = familyLinkError(state.relationships, input);
+      if (conflict) return { error: conflict };
+      const parentLinks = siblingParentLinks(state, input.toId, input.fromId, input.type, input.sharedParents);
+      if (existing && input.type !== "pareja" && !parentLinks.length) return { existing: true };
+      const restrictions = manualRelativeRestrictions(state.people, state.relationships, input.toId);
+      const reason = restrictions[input.type as keyof typeof restrictions];
+      if (reason) return { error: reason };
+      const graph = familyGraph(state.people, state.relationships);
+      const childError = sharedChildrenError(state, input.toId, input.fromId, input.sharedChildren, input.sharedParentType);
+      if (childError) return { error: childError };
+      if (/^herman[oa]$/.test(input.type)) {
+        const anchorParents = graph.parentsByChild.get(input.toId) || new Set<string>();
+        const candidateParents = graph.parentsByChild.get(input.fromId) || new Set<string>();
+        if (!input.sharedParents && candidateParents.size && ![...candidateParents].some((id) => anchorParents.has(id))) return { error: "Las dos personas ya tienen progenitores distintos. Revisa sus fichas antes de unirlas como hermanos." };
+      }
+      const wanted = parentChildEdge(input.fromId, input.toId, input.type);
+      if (wanted && wanted[1] === input.fromId) {
+        const childRestrictions = manualRelativeRestrictions(state.people, state.relationships, input.fromId);
+        if (childRestrictions.progenitor) return { error: childRestrictions.progenitor };
+      }
+
+      if (!existing) await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)", [randomUUID(),res.locals.familyId,input.fromId,input.toId,input.type]);
+      await saveSiblingParents(tx, res.locals.familyId, parentLinks);
+      await saveSharedChildren(tx, res.locals.familyId, state, input.fromId, input.sharedChildren, input.sharedParentType);
+      return { existing };
+    });
+    if (result.error) return res.status(409).json({ error: result.error });
+    if (result.existing) return res.json({ ok: true, existing: true });
+    res.status(201).json({ ok: true });
+  });
+  const renderQuestion = async (question: string) => {
     const audio = await speakInterviewQuestion(question);
     for (const [key, value] of spokenQuestions)
       if (value.expires < Date.now()) spokenQuestions.delete(key);
@@ -440,6 +647,20 @@ export function createApp(db: Sql) {
       speechUrl: `/interview/speech/${id}?expires=${expires}&sig=${signature(`interview:${id}`, String(expires))}`,
     };
   };
+  const spokenQuestion = async (history: z.infer<typeof interviewHistory>) => {
+    if (!interviewConfigured()) throw new Error("La entrevista con voz no está configurada");
+    return renderQuestion(await nextInterviewQuestion(history));
+  };
+  app.post("/family/voice/speech", rateLimit({ windowMs: 60_000, limit: 10 }), async (req, res) => {
+    const { question, expires, sig } = z.object({
+      question: z.string().min(1).max(300),
+      expires: z.string().regex(/^\d+$/),
+      sig: z.string(),
+    }).parse(req.body);
+    if (Number(expires) < Date.now() || !safeEquals(sig, signature(`tree:${res.locals.userId}:${question}`, expires)))
+      return res.status(403).json({ error: "La lectura ha caducado. Puedes responder a la pregunta escrita." });
+    res.json(await renderQuestion(question));
+  });
   app.post(
     "/interview/question",
     rateLimit({ windowMs: 60_000, limit: 20 }),
@@ -611,20 +832,19 @@ export function createApp(db: Sql) {
     const doc = await document(req.params.id as string, res.locals.familyId);
     if (!doc) return res.sendStatus(404);
     if (doc.status !== "ready") return res.status(409).json({ error: "Espera a que termine el análisis" });
-    const rows = await db.all(
-      "UPDATE document_claims SET certainty='confirmed' WHERE id=? AND document_id=? RETURNING id",
-      [req.params.claimId, doc.id],
-    );
-    if (!rows.length) return res.sendStatus(404);
+    const input = z.object({
+      newPersonIds: z.array(uuid).default([]),
+      reviewedIds: z.array(uuid).optional(),
+    }).parse(req.body ?? {});
+    const found = await confirmDocumentClaim(db, res.locals.familyId, doc.id, uuid.parse(req.params.claimId), input.newPersonIds, input.reviewedIds);
+    if (!found) return res.sendStatus(404);
     res.json({ ok: true });
   });
   app.post("/documents/:id/people/:personId/confirm", async (req, res) => {
-    const doc = await document(req.params.id as string, res.locals.familyId);
-    if (!doc) return res.sendStatus(404);
-    if (doc.status !== "ready") return res.status(409).json({ error: "Espera a que termine el análisis" });
-    const rows = await db.all("SELECT person_id FROM document_people WHERE document_id=? AND person_id=?", [doc.id, req.params.personId]);
-    if (!rows.length) return res.sendStatus(404);
-    await db.all("DELETE FROM document_pending_people WHERE person_id=?", [req.params.personId]);
+    const { targetId } = z.object({ targetId: uuid.optional() }).parse(req.body ?? {});
+    if (!targetId) return res.status(409).json({ error: "Vincula la persona a una ficha o confirma el dato que la conecta con tu árbol." });
+    const found = await linkDocumentPerson(db, res.locals.familyId, uuid.parse(req.params.id), uuid.parse(req.params.personId), targetId);
+    if (!found) return res.sendStatus(404);
     res.json({ ok: true });
   });
   app.delete("/documents/:id", async (req, res) => {
@@ -635,7 +855,11 @@ export function createApp(db: Sql) {
         .status(409)
         .json({ error: "Espera a que termine el procesamiento" });
     await deleteDocumentFile(doc.storage_path);
-    await db.all("DELETE FROM documents WHERE id=?", [doc.id]);
+    await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      await preserveOtherCitations(tx, res.locals.familyId, doc.id, "document");
+      await tx.all("DELETE FROM documents WHERE id=?", [doc.id]);
+    });
     res.json({ ok: true });
   });
   app.get("/export", async (_req, res) => {
@@ -791,7 +1015,12 @@ export function createApp(db: Sql) {
         error: "Espera a que termine el procesamiento para eliminarlo",
       });
     await deleteAudio(c.audio_path);
-    await db.all("DELETE FROM conversations WHERE id=?", [c.id]);
+    await db.transaction(async (tx) => {
+      await lockFamily(tx, res.locals.familyId);
+      await preserveOtherCitations(tx, res.locals.familyId, c.id, "audio");
+      await tx.all("DELETE FROM people WHERE family_id=? AND id IN (SELECT person_id FROM conversation_pending_people WHERE conversation_id=?)", [res.locals.familyId, c.id]);
+      await tx.all("DELETE FROM conversations WHERE id=?", [c.id]);
+    });
     res.json({ ok: true });
   });
   app.get("/people/:id/sources", async (req, res) => {
@@ -951,6 +1180,7 @@ export function createApp(db: Sql) {
           "family_id=? AND claim_id IN (SELECT id FROM claims WHERE conversation_id=?)",
           [family, id],
         );
+        await replace("audio_relationship_citations", "type", "claim_id IN (SELECT id FROM claims WHERE conversation_id=?)", [id]);
       }
     });
     res.json({ ok: true });
@@ -964,7 +1194,7 @@ export function createApp(db: Sql) {
     async (req, res) => {
       if (!req.file)
         return res.status(400).json({ error: "Falta la grabación" });
-      if (!["audio/webm", "audio/mp4", "audio/m4a"].includes(req.file.mimetype))
+      if (!["audio/webm", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg"].includes(req.file.mimetype))
         return res
           .status(400)
           .json({ error: "Formato de audio no compatible" });
@@ -992,7 +1222,7 @@ export function createApp(db: Sql) {
     );
     if (!claim) return res.sendStatus(404);
     const relations = await db.all(
-      "SELECT id,type FROM relationships WHERE family_id=? AND claim_id=?",
+      "SELECT id,type FROM audio_relationship_assertions WHERE family_id=? AND claim_id=?",
       [res.locals.familyId, claim.id],
     );
     const relation = relations.length === 1 ? relations[0] : null;
@@ -1020,6 +1250,7 @@ export function createApp(db: Sql) {
     const claimId = uuid.parse(req.params.id);
     const family = res.locals.familyId;
     const result = await db.transaction(async (tx) => {
+      await lockFamily(tx, family);
       const [claim] = await tx.all(
         "SELECT cl.* FROM claims cl JOIN conversations c ON c.id=cl.conversation_id WHERE cl.id=? AND c.family_id=?",
         [claimId, family],
@@ -1033,14 +1264,16 @@ export function createApp(db: Sql) {
       if (input.relationshipType) {
         if (!input.relationshipId) return "changed";
         const relations = await tx.all(
-          "SELECT id FROM relationships WHERE id=? AND claim_id=? AND family_id=?",
+          "SELECT id,anchor_id,person_a,person_b FROM audio_relationship_assertions WHERE id=? AND claim_id=? AND family_id=?",
           [input.relationshipId, claimId, family],
         );
         if (relations.length !== 1) return "changed";
-        await tx.all(
-          "UPDATE relationships SET type=? WHERE id=? AND family_id=?",
-          [input.relationshipType, input.relationshipId, family],
-        );
+        const known = (await recordedRelations(tx, family)).filter((r) => r.id !== input.relationshipId);
+        const reason = familyLinkError(known, { fromId: relations[0].person_a, toId: relations[0].person_b, type: input.relationshipType });
+        if (reason) return { reason };
+        const table = relations[0].id === relations[0].anchor_id ? "relationships" : "audio_relationship_citations";
+        await tx.all(`UPDATE ${table} SET type=? WHERE id=? AND claim_id=?`,
+          [input.relationshipType, input.relationshipId, claimId]);
       }
       await tx.all(
         "UPDATE claims SET statement=?,certainty='confirmed' WHERE id=?",
@@ -1048,6 +1281,7 @@ export function createApp(db: Sql) {
       );
       return "ok";
     });
+    if (typeof result === "object") return res.status(409).json({ error: result.reason });
     if (result === "missing") return res.sendStatus(404);
     if (result === "changed")
       return res
@@ -1198,6 +1432,33 @@ export function createApp(db: Sql) {
     );
     res.json({ ok: true });
   });
+  app.post("/conversations/:id/pending-people/:personId/resolve", async (req, res) => {
+    const conversationId = uuid.parse(req.params.id);
+    const personId = uuid.parse(req.params.personId);
+    const input = z.discriminatedUnion("action", [z.object({ action: z.literal("existing"), targetId: z.uuid() }), z.object({ action: z.literal("new") })]).parse(req.body);
+    const [pending] = await db.all("SELECT p.id FROM conversation_pending_people cpp JOIN people p ON p.id=cpp.person_id JOIN conversations c ON c.id=cpp.conversation_id WHERE cpp.person_id=? AND cpp.conversation_id=? AND c.family_id=? AND p.family_id=?", [personId, conversationId, res.locals.familyId, res.locals.familyId]);
+    if (!pending) return res.sendStatus(404);
+    if (input.action === "new") {
+      await db.transaction(async (tx) => {
+        await lockFamily(tx, res.locals.familyId);
+        const known = await recordedRelations(tx, res.locals.familyId);
+        for (const link of await recordedRelations(tx, res.locals.familyId, true)) {
+          if (link.fromId !== personId && link.toId !== personId) continue;
+          const reason = familyLinkError(known, link);
+          if (reason) throw new FamilyConflict(reason);
+          known.push(link);
+        }
+        await tx.all("UPDATE people SET candidate_ids='[]' WHERE id=? AND family_id=?", [personId, res.locals.familyId]);
+        await tx.all("DELETE FROM conversation_pending_people WHERE person_id=? AND conversation_id=?", [personId, conversationId]);
+      });
+    } else {
+      const target = (await library(db, res.locals.familyId)).people.find((person) => person.id === input.targetId);
+      if (!target || target.id === personId) return res.sendStatus(404);
+      try { await mergePeople(db, res.locals.familyId, personId, input.targetId); }
+      catch (error) { if (error instanceof FamilyConflict) return res.status(409).json({ error: error.message }); throw error; }
+    }
+    res.json({ ok: true });
+  });
   app.post("/people/:id/distinct", async (req, res) => {
     const result = await db.all(
       "UPDATE people SET candidate_ids='[]' WHERE id=? AND family_id=? RETURNING id",
@@ -1208,6 +1469,7 @@ export function createApp(db: Sql) {
   });
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      if (error instanceof FamilyConflict) return res.status(409).json({ error: error.message });
       if (error instanceof z.ZodError || error instanceof SyntaxError)
         return res
           .status(400)

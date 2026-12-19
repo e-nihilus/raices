@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Platform, TextInput, View } from "react-native";
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { router } from "expo-router";
 import { Badge, Button, Card, Copy, Screen, colors, styles } from "../components/ui";
 import { request } from "../lib/api";
+import type { Claim } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";
 
 type Turn = { role: "user" | "assistant"; text: string };
@@ -12,6 +13,25 @@ type Proposal = { message: string; action: "clarify" | "confirm" | "correct" | "
 export default function Review() {
   const lib = useLibrary();
   const [skipped, setSkipped] = useState<string[]>([]);
+  const claims = lib.data.conversations.flatMap((conversation) => conversation.claims.map((claim) => ({ claim, title: conversation.title }))).filter(({ claim }) => claim.certainty !== "confirmed" && !skipped.includes(claim.id));
+  const current = claims[0];
+  return <Screen back title="Revisar recuerdos">
+    {!current ? <Card><Copy kind="heading">No quedan datos por revisar</Copy><Copy>Los datos que hayas dejado para más tarde seguirán pendientes en Recuerdos.</Copy><Button label="Volver a recuerdos" onPress={() => router.back()} /></Card> :
+      <ClaimReview
+        key={current.claim.id}
+        current={current}
+        count={claims.length}
+        skip={() => setSkipped((previous) => [...previous, current.claim.id])}
+      />}
+  </Screen>;
+}
+
+function ClaimReview({ current, count, skip }: {
+  current: { claim: Claim; title: string };
+  count: number;
+  skip: () => void;
+}) {
+  const lib = useLibrary();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [answer, setAnswer] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -19,9 +39,6 @@ export default function Review() {
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const claims = lib.data.conversations.flatMap((conversation) => conversation.claims.map((claim) => ({ claim, title: conversation.title }))).filter(({ claim }) => claim.certainty !== "confirmed" && !skipped.includes(claim.id));
-  const current = claims[0];
-  useEffect(() => { setTurns([]); setAnswer(""); setProposal(null); setError(""); }, [current?.claim.id]);
   const record = async () => {
     setError("");
     try {
@@ -45,9 +62,8 @@ export default function Review() {
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo grabar"); }
     finally { setBusy(false); }
   };
-  return <Screen back title="Revisar recuerdos">
-    {!current ? <Card><Copy kind="heading">No quedan datos por revisar</Copy><Copy>Los datos que hayas dejado para más tarde seguirán pendientes en Recuerdos.</Copy><Button label="Volver a recuerdos" onPress={() => router.back()} /></Card> : <>
-      <Badge>{claims.length} pendientes en esta revisión</Badge>
+  return <>
+      <Badge>{count} pendientes en esta revisión</Badge>
       <Card>
         <Copy kind="small">Del recuerdo: {current.title}</Copy>
         <Copy kind="heading">¿Es correcto este dato?</Copy>
@@ -81,13 +97,12 @@ export default function Review() {
             setTurns((previous) => [...previous, { role: "user", text: answer }, { role: "assistant", text: result.message }]);
             setAnswer("");
             if (result.action === "confirm" || (result.action === "correct" && result.statement)) setProposal(result);
-            else if (result.action === "skip") setSkipped((previous) => [...previous, current.claim.id]);
+            else if (result.action === "skip") skip();
           } catch (e) { setError(e instanceof Error ? e.message : "No se pudo enviar"); }
           finally { setBusy(false); }
         })()} />
       </>}
       {!!error && <Copy style={{ color: colors.terra }}>{error}</Copy>}
-      <View><Button secondary label="Dejar para más tarde" disabled={busy || recording} onPress={() => setSkipped((previous) => [...previous, current.claim.id])} /></View>
-    </>}
-  </Screen>;
+      <View><Button secondary label="Dejar para más tarde" disabled={busy || recording} onPress={skip} /></View>
+  </>;
 }

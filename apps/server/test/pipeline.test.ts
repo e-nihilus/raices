@@ -8,6 +8,7 @@ import {
   saveExtraction,
   mergePeople,
 } from "../src/store.ts";
+import { preserveOtherCitations } from "../src/audio-links.ts";
 import { processNext } from "../src/worker.ts";
 import { validateConversationEvidence } from "../src/ai.ts";
 import {
@@ -146,13 +147,39 @@ test("guarda fuentes y relaciones en una transacción sin duplicar al reintentar
     await saveExtraction(db, id, segments, extraction);
     await saveExtraction(db, id, segments, extraction);
     const data = await library(db, family);
-    assert.equal(data.people.length, 2);
+    assert.equal(data.people.length, 1);
+    assert.equal(data.conversations[0].pendingPeople?.[0].name, "Antonio");
+    assert.equal(data.relationships!.length, 0);
     assert.equal(data.conversations[0].claims.length, 1);
     assert.equal(data.conversations[0].segments[0].start, 32);
     assert.equal(data.conversations[0].segments[0].speaker, "Hablante 1");
     assert.equal(data.conversations[0].events[0].personIds.length, 2);
     assert.equal((await db.all("SELECT * FROM relationships")).length, 1);
     assert.equal(data.conversations[0].status, "ready");
+  } finally {
+    await db.close();
+  }
+});
+test("conserva la cita y señala una relación nueva que crearía un ciclo", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "cycle-user");
+    const first = structuredClone(extraction);
+    first.people[1].name = "Antonio Sánchez";
+    first.relationships = [{ fromKey: "manuel", toKey: "antonio", type: "padre", claimKey: "c1" }];
+    await saveExtraction(db, await conversation(db, family), segments, first);
+    const laterSegments = segments.map((segment) => ({ ...segment, id: randomUUID() }));
+    const later = structuredClone(first);
+    later.claims[0].segmentId = laterSegments[0].id;
+    later.relationships = [{ fromKey: "antonio", toKey: "manuel", type: "padre", claimKey: "c1" }];
+    const id = await conversation(db, family);
+    await saveExtraction(db, id, laterSegments, later);
+    const data = await library(db, family);
+    assert.equal(data.relationships!.length, 1);
+    const saved = data.conversations.find((item) => item.id === id)!;
+    assert.equal(saved.claims[0].certainty, "contradictory");
+    assert.equal(saved.claims[0].quote, segments[0].text);
+    assert.match(saved.summary, /no se añadieron al árbol/);
   } finally {
     await db.close();
   }
@@ -186,6 +213,8 @@ test("reutiliza nombres completos y deja nombres cortos pendientes de revisión"
       segments,
       extraction,
     );
+    const pending = (await library(db, family)).conversations[0].pendingPeople![0];
+    await db.all("DELETE FROM conversation_pending_people WHERE person_id=?", [pending.id]);
     const laterSegments = segments.map((s) => ({ ...s, id: randomUUID() }));
     const later = structuredClone(extraction);
     later.claims[0].segmentId = laterSegments[0].id;
@@ -200,16 +229,16 @@ test("reutiliza nombres completos y deja nombres cortos pendientes de revisión"
       data.people.filter((p) => p.name === "Manuel Sánchez").length,
       1,
     );
-    const antonios = data.people.filter((p) => p.name === "Antonio");
-    assert.equal(antonios.length, 2);
-    assert.equal(antonios.filter((p) => p.candidateIds.length > 0).length, 1);
-    await mergePeople(db, family, antonios[1].id, antonios[0].id);
+    const existing = data.people.find((p) => p.name === "Antonio")!;
+    const proposed = data.conversations.flatMap((c) => c.pendingPeople || []).find((p) => p.name === "Antonio")!;
+    assert.deepEqual(proposed.candidateIds, [existing.id]);
+    await mergePeople(db, family, proposed.id, existing.id);
     assert.equal((await library(db, family)).people.length, 2);
   } finally {
     await db.close();
   }
 });
-test("reutiliza un nombre parcial inequívoco y propone nombres cortos para revisión", async () => {
+test("deja los nombres parciales y cortos para revisión", async () => {
   const db = createDatabase(":memory:");
   try {
     const family = await ensureFamily(db, "partial-names");
@@ -227,8 +256,10 @@ test("reutiliza un nombre parcial inequívoco y propone nombres cortos para revi
     });
     const data = await library(db, family);
     assert.equal(data.people.filter((person) => person.name.startsWith("Manuel")).length, 1);
-    const short = data.people.find((person) => person.name === "Antonio")!;
+    const pending = data.conversations.flatMap((conversation) => conversation.pendingPeople || []);
+    const short = pending.find((person) => person.name === "Antonio")!;
     assert.deepEqual(short.candidateIds, [data.people.find((person) => person.name === "Antonio Sánchez Rayo")!.id]);
+    assert.equal(pending.find((person) => person.name === "Manuel Sánchez")!.candidateIds.length, 1);
   } finally {
     await db.close();
   }
@@ -242,7 +273,7 @@ test("aísla familias y rechaza fusiones entre ellas", async () => {
     assert.equal((await library(db, b)).conversations.length, 0);
     const data = await library(db, a);
     await assert.rejects(
-      () => mergePeople(db, b, data.people[0].id, data.people[1].id),
+      () => mergePeople(db, b, data.people[0].id, data.conversations[0].pendingPeople![0].id),
       /inexistente/,
     );
   } finally {
@@ -283,7 +314,7 @@ test("los fallos conservan el audio y reprograman el trabajo", async () => {
     await processNext(db, {
       readAudio: async () => Buffer.from(""),
       transcribe: async () => {
-        throw new Error("provider error");
+        throw new Error("Error de cita literal: contenido privado");
       },
       extract: async () => extraction,
     });
@@ -292,6 +323,7 @@ test("los fallos conservan el audio y reprograman el trabajo", async () => {
     assert.equal(job.attempts, 1);
     assert.equal((await library(db, family)).conversations[0].status, "queued");
     assert.match(job.error, /transcribir/);
+    assert.doesNotMatch(job.error, /contenido privado/);
   } finally {
     await db.close();
   }
@@ -351,4 +383,144 @@ test("conserva y señala versiones de fechas diferentes sin elegir una", async (
   } finally {
     await db.close();
   }
+});
+
+test("dos padres incompatibles en un audio quedan para revisión en cualquier orden", async () => {
+  for (const reverse of [false, true]) {
+    const db = createDatabase(":memory:");
+    try {
+      const family = await ensureFamily(db, "dos-padres");
+      const batch = structuredClone(extraction);
+      batch.people[1].name = "Antonio Sánchez";
+      batch.people.push({ key: "otro", name: "Pedro Pérez", aliases: [] });
+      batch.claims.push({ ...batch.claims[0], key: "otro-padre" });
+      batch.relationships = [
+        { fromKey: "antonio", toKey: "manuel", type: "padre", claimKey: "c1" },
+        { fromKey: "otro", toKey: "manuel", type: "padre", claimKey: "otro-padre" },
+      ];
+      if (reverse) batch.relationships.reverse();
+      await saveExtraction(db, await conversation(db, family), segments, batch);
+      const data = await library(db, family);
+      assert.equal(data.relationships!.length, 0);
+      assert.ok(data.conversations[0].claims.every((c) => c.certainty === "contradictory" && c.quote === batch.claims[0].quote));
+    } finally { await db.close(); }
+  }
+});
+
+test("dos audios reutilizan el vínculo incluso en sentido inverso y sobreviven al borrado del primero", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "dos-audios");
+    const save = async (inverse: boolean) => {
+      const id = await conversation(db, family), segmentId = randomUUID();
+      const quote = inverse ? "Germán Pardo Rayo es hijo de María del Mar." : "María del Mar es madre de Germán Pardo Rayo.";
+      await saveExtraction(db, id, [{ ...segments[0], id: segmentId, text: quote }], {
+        summary: quote, events: [],
+        people: [{ key: "g", name: "Germán Pardo Rayo", aliases: [] }, { key: "m", name: "María del Mar", aliases: [] }],
+        claims: [{ key: "dato", personKey: "g", segmentId, quote, statement: quote, certainty: "pending" }],
+        relationships: [inverse ? { fromKey: "g", toKey: "m", type: "hijo", claimKey: "dato" } : { fromKey: "m", toKey: "g", type: "madre", claimKey: "dato" }],
+      });
+      return id;
+    };
+    const first = await save(false);
+    await Promise.all([save(true), save(false)]);
+    const before = await library(db, family);
+    assert.equal(before.people.length, 2);
+    assert.equal(before.relationships?.length, 1);
+    assert.equal((await db.all("SELECT id FROM relationships")).length, 1);
+    assert.equal((await db.all("SELECT id FROM audio_relationship_citations")).length, 2);
+    assert.equal(before.conversations.flatMap((c) => c.claims).length, 3);
+    await db.transaction(async (tx) => {
+      await preserveOtherCitations(tx, family, first, "audio");
+      await tx.all("DELETE FROM conversations WHERE id=?", [first]);
+    });
+    const after = await library(db, family);
+    assert.equal(after.relationships?.length, 1);
+    assert.equal(after.relationships![0].type, "madre");
+    assert.equal((await db.all("SELECT id FROM audio_relationship_assertions")).length, 2);
+  } finally { await db.close(); }
+});
+
+test("el worker consulta el árbol y vuelve a cotejar altas manuales hechas durante la extracción", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "manual-y-audio");
+    const me = randomUUID(), brother = randomUUID(), mother = randomUUID();
+    await db.all("INSERT INTO people(id,family_id,name) VALUES(?,?,?),(?,?,?)", [me,family,"Germán Pardo Rayo",brother,family,"Eugenio Pardo Rayo"]);
+    await db.all("UPDATE people SET aliases=? WHERE id=?", [JSON.stringify(["Uge"]),brother]);
+    await db.all("INSERT INTO manual_relationships VALUES(?,?,?,?,?)", [randomUUID(),family,brother,me,"hermano"]);
+    await conversation(db, family);
+    const quote = "Uge es hermano de Germán Pardo Rayo. María del Mar Rayo Matas es su madre.";
+    await processNext(db, {
+      readAudio: async () => Buffer.from("fixture"),
+      transcribe: async () => [{ ...segments[0], text: quote }],
+      extract: async (_segments, people, links) => {
+        assert.equal(people.length, 2);
+        assert.equal(links[0].fromId, brother);
+        await db.all("INSERT INTO people(id,family_id,name) VALUES(?,?,?)", [mother, family, "María del Mar Rayo Matas"]);
+        await db.all("INSERT INTO manual_relationships VALUES(?,?,?,?,?)", [randomUUID(),family,mother,me,"madre"]);
+        return { summary: quote, events: [], people: [
+          {key:"g",name:"Germán Pardo Rayo",aliases:[]}, {key:"u",name:"Uge",aliases:[]}, {key:"m",name:"María del Mar Rayo Matas",aliases:[]},
+        ], claims: [{...extraction.claims[0],personKey:"u",quote}], relationships: [
+          {fromKey:"u",toKey:"g",type:"hermano",claimKey:"c1"}, {fromKey:"m",toKey:"g",type:"madre",claimKey:"c1"},
+        ] };
+      },
+    });
+    const result = await library(db, family);
+    assert.equal(result.people.length, 3);
+    assert.equal(result.conversations[0].pendingPeople?.length, 0);
+    assert.equal(result.conversations[0].claims[0].personId, brother);
+    assert.equal(result.relationships?.length, 2);
+    assert.equal((await db.all("SELECT id FROM relationships")).length, 0);
+    assert.equal((await db.all("SELECT id FROM audio_relationship_citations")).length, 2);
+  } finally { await db.close(); }
+});
+
+test("un apellido omitido, una transcripción parecida y un rol ocupado quedan por identificar", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "nombres-parecidos");
+    const son = randomUUID(), mother = randomUUID();
+    await db.all("INSERT INTO people(id,family_id,name) VALUES(?,?,?),(?,?,?)", [son, family, "Germán Pardo Rayo", mother, family, "María del Mar Rayo Matas"]);
+    await db.all("INSERT INTO manual_relationships VALUES(?,?,?,?,?)", [randomUUID(), family, mother, son, "madre"]);
+    for (const name of ["Germán Rayo", "Germán Pardo Raya", "Marta García Sanz"]) {
+      const segment = { ...segments[0], id: randomUUID(), text: name };
+      const relation = name.startsWith("Marta");
+      await saveExtraction(db, await conversation(db, family), [segment], {
+        summary: name, events: [], people: [{key:"p",name,aliases:[]}, ...(relation ? [{key:"h",name:"Germán Pardo Rayo",aliases:[]}] : [])],
+        claims: [{ ...extraction.claims[0], personKey:"p", segmentId: segment.id, quote:name }],
+        relationships: relation ? [{fromKey:"p",toKey:"h",type:"madre",claimKey:"c1"}] : [],
+      });
+    }
+    const result = await library(db, family);
+    assert.equal(result.people.length, 2);
+    const pending = result.conversations.flatMap((c) => c.pendingPeople || []);
+    assert.equal(pending.length, 3);
+    for (const p of pending) assert.deepEqual(p.candidateIds, [p.name.startsWith("Marta") ? mother : son]);
+    assert.equal(result.relationships?.length, 1);
+  } finally { await db.close(); }
+});
+
+test("aísla claves ambiguas y referencias rotas sin perder hechos independientes", () => {
+  const data = structuredClone(extraction);
+  data.people.push(data.people[1]);
+  data.claims.push({ ...data.claims[0], key: "c2", personKey: "antonio" });
+  data.claims.push({ ...data.claims[0], key: "c3", statement: " " });
+  data.summary = "Resumen con información descartada";
+  const result = validateConversationEvidence(data, segments);
+  assert.deepEqual(result.people.map((p) => p.key), ["manuel"]);
+  assert.deepEqual(result.claims.map((c) => c.key), ["c1"]);
+  assert.deepEqual(result.relationships, []);
+  assert.deepEqual(result.events, []);
+  assert.doesNotMatch(result.summary, /información descartada/);
+});
+
+test("no conserva un evento con una cita ausente aunque las demás sean válidas", () => {
+  const data = structuredClone(extraction);
+  data.events[0].claimKeys.push("ausente");
+  data.relationships[0].claimKey = "ausente";
+  const result = validateConversationEvidence(data, segments);
+  assert.deepEqual(result.claims, extraction.claims);
+  assert.deepEqual(result.events, []);
+  assert.deepEqual(result.relationships, []);
 });

@@ -1,11 +1,19 @@
+import { documentCandidates, documentClaimError } from "./document-review.ts";
 import { randomUUID } from "node:crypto";
 import {
   normalizeName,
+  directKind,
+  familyLinkError,
+  type Relationship,
+  relationshipIdentityKey,
+  uniqueFamilyLinks,
   type Library,
   type Person,
   type Segment,
   type Extraction,
 } from "@raices/shared";
+import { saveAudioLink, consolidateMergedAudioLinks } from "./audio-links.ts";
+import { matchPersonName, corroboratedIdentity } from "./person-identity.ts";
 import type { Sql, Row } from "./db.ts";
 export const json = (value: unknown) => JSON.stringify(value);
 const parse = (value: string) => JSON.parse(value);
@@ -15,6 +23,47 @@ export const personFrom = (p: Row): Person => ({
   aliases: parse(p.aliases),
   candidateIds: parse(p.candidate_ids),
 });
+export class FamilyConflict extends Error {}
+export async function lockFamily(db: Sql, familyId: string) {
+  if (process.env.DATABASE_URL) await db.all("SELECT pg_advisory_xact_lock(hashtext(?))", [`manual-family:${familyId}`]);
+}
+export async function recordedRelations(db: Sql, familyId: string, includePendingPeople = false): Promise<Relationship[]> {
+  const peopleFilter = includePendingPeople ? "" : "AND person_a NOT IN (SELECT person_id FROM conversation_pending_people) AND person_b NOT IN (SELECT person_id FROM conversation_pending_people)";
+  const rows = await db.all(`SELECT id,person_a,person_b,type,claim_id FROM audio_relationship_assertions WHERE family_id=? ${peopleFilter}
+    UNION ALL SELECT id,person_a,person_b,type,'' AS claim_id FROM manual_relationships WHERE family_id=?
+    UNION ALL SELECT r.id,r.person_a,r.person_b,r.type,r.claim_id FROM document_relationships r JOIN document_claims c ON c.id=r.claim_id WHERE r.family_id=? AND c.certainty='confirmed'`, [familyId, familyId, familyId]);
+  return rows.map((r) => ({ id: r.id, fromId: r.person_a, toId: r.person_b, type: r.type, claimId: r.claim_id }));
+}
+export async function visibleTreePeople(db: Sql, family: string): Promise<Person[]> {
+  const rows = await db.all(`SELECT p.* FROM people p WHERE p.family_id=?
+    AND NOT EXISTS (SELECT 1 FROM conversation_pending_people q WHERE q.person_id=p.id)
+    AND (NOT EXISTS (SELECT 1 FROM document_pending_people d WHERE d.person_id=p.id)
+      OR EXISTS (SELECT 1 FROM document_claims c WHERE c.person_id=p.id AND c.certainty='confirmed')
+      OR EXISTS (SELECT 1 FROM document_relationships r JOIN document_claims c ON c.id=r.claim_id WHERE c.certainty='confirmed' AND (r.person_a=p.id OR r.person_b=p.id))
+      OR EXISTS (SELECT 1 FROM manual_relationships r WHERE r.person_a=p.id OR r.person_b=p.id)
+      OR EXISTS (SELECT 1 FROM claims c WHERE c.person_id=p.id)
+      OR EXISTS (SELECT 1 FROM event_people e WHERE e.person_id=p.id)
+      OR EXISTS (SELECT 1 FROM audio_relationship_assertions r WHERE (r.person_a=p.id OR r.person_b=p.id)
+        AND NOT EXISTS (SELECT 1 FROM conversation_pending_people q WHERE q.person_id IN (r.person_a,r.person_b))))`, [family]);
+  return rows.map(personFrom);
+}
+
+export function resolveReferencePerson(people: Person[], profileName: string | null, username: string | null): string | null {
+  if (profileName) {
+    const matches = people.filter((person) => normalizeName(person.name) === normalizeName(profileName));
+    if (matches.length === 1) return matches[0].id;
+    return null;
+  }
+  const usernameKey = normalizeName(username || "").replace(/[^\p{L}\p{N}]/gu, "");
+  if (usernameKey.length < 5) return null;
+  const matches = people.filter((person) => {
+    const parts = normalizeName(person.name).split(" ").filter(Boolean);
+    if (parts.length < 2) return false;
+    const compact = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, "");
+    return compact(parts.join("")) === usernameKey || compact(parts.slice(0, 2).join("")) === usernameKey;
+  });
+  return matches.length === 1 ? matches[0].id : null;
+}
 export async function ensureFamily(
   db: Sql,
   userId: string,
@@ -44,7 +93,7 @@ export async function ensureFamily(
     return id;
   });
 }
-export async function library(db: Sql, familyId: string): Promise<Library> {
+export async function library(db: Sql, familyId: string, userId?: string): Promise<Library> {
   // Restore archived proposals only when the review-aware server is running.
   await db.transaction(async (tx) => {
     const archives = await tx.all(
@@ -72,15 +121,19 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       familyId,
     ])
   ).map(personFrom);
-  const relationships = (
-    await db.all("SELECT * FROM relationships WHERE family_id=?", [familyId])
-  ).map((r) => ({
+  const pendingRows = await db.all("SELECT cpp.person_id,cpp.conversation_id FROM conversation_pending_people cpp JOIN people p ON p.id=cpp.person_id WHERE p.family_id=?", [familyId]);
+  const pendingIds = new Set(pendingRows.map((row) => row.person_id));
+  const audioRows = await db.all("SELECT * FROM audio_relationship_assertions WHERE family_id=?", [familyId]);
+  const citationIds = new Set(audioRows.filter((r) => r.id !== r.anchor_id).map((r) => r.id));
+  const relationships = audioRows.map((r) => ({
     id: r.id,
     fromId: r.person_a,
     toId: r.person_b,
     type: r.type,
     claimId: r.claim_id,
-  }));
+  })).filter((r) => !pendingIds.has(r.fromId) && !pendingIds.has(r.toId));
+  const manualRelationships = (await db.all("SELECT * FROM manual_relationships WHERE family_id=?", [familyId])).map((r) => ({ id: r.id, fromId: r.person_a, toId: r.person_b, type: r.type, claimId: "" }));
+  relationships.push(...manualRelationships);
   const documentPersonRows = await db.all(
     "SELECT dp.person_id FROM document_pending_people dp JOIN people p ON p.id=dp.person_id WHERE p.family_id=?",
     [familyId],
@@ -94,6 +147,7 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
   for (const row of await db.all("SELECT c.person_id FROM claims c JOIN conversations v ON v.id=c.conversation_id WHERE v.family_id=? AND c.person_id IS NOT NULL", [familyId])) visibleIds.add(row.person_id);
   for (const row of await db.all("SELECT ep.person_id FROM event_people ep JOIN events e ON e.id=ep.event_id JOIN conversations c ON c.id=e.conversation_id WHERE c.family_id=?", [familyId])) visibleIds.add(row.person_id);
   const result: Library = { people: [], conversations: [], relationships };
+  const explicitReference = userId ? (await db.all("SELECT person_id FROM family_reference_people WHERE family_id=? AND user_id=?", [familyId, userId]))[0]?.person_id : null;
   result.documents = [];
   for (const d of await db.all(
     "SELECT * FROM documents WHERE family_id=? ORDER BY created_at DESC",
@@ -116,7 +170,7 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       return row.id;
     }));
     for (const relation of documentRelationships) {
-      if (!confirmedClaims.has(relation.claimId)) continue;
+      if (!confirmedClaims.has(relation.claimId) || pendingIds.has(relation.fromId) || pendingIds.has(relation.toId)) continue;
       result.relationships!.push(relation);
       visibleIds.add(relation.fromId);
       visibleIds.add(relation.toId);
@@ -179,7 +233,26 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       events: documentEvents,
     });
   }
-  result.people = people.filter((person) => visibleIds.has(person.id));
+  result.relationships = uniqueFamilyLinks(result.relationships!.sort((a, b) => Number(citationIds.has(a.id)) - Number(citationIds.has(b.id))));
+  result.people = people.filter((person) => visibleIds.has(person.id) && !pendingIds.has(person.id));
+  const visible = new Set(result.people.map((p) => p.id));
+  for (const doc of result.documents) {
+    for (const person of doc.people || []) {
+      if (visible.has(person.id)) continue;
+      person.matches = documentCandidates(person, doc.relationships, result.people, result.relationships);
+      person.candidateIds = person.matches.map((m) => m.id);
+    }
+    for (const claim of doc.claims) {
+      if (claim.certainty === "confirmed") continue;
+      const links = doc.relationships.filter((r) => r.claimId === claim.id);
+      claim.reviewReason = documentClaimError(claim.personId, links, result.people, result.relationships, claim.certainty);
+    }
+  }
+  if (userId) {
+    const [account] = await db.all("SELECT u.username,p.first_name,p.surname1,p.surname2 FROM app_users u LEFT JOIN account_profiles p ON p.user_id=u.id WHERE u.id=?", [userId]);
+    const profileName = account?.first_name && account?.surname1 && account?.surname2 ? `${account.first_name} ${account.surname1} ${account.surname2}` : null;
+    result.referencePersonId = result.people.some((person) => person.id === explicitReference) ? explicitReference : resolveReferencePerson(result.people, profileName, account?.username || null);
+  }
   for (const c of conversations) {
     const segments = (
       await db.all(
@@ -242,6 +315,7 @@ export async function library(db: Sql, familyId: string): Promise<Library> {
       segments,
       claims,
       events,
+      pendingPeople: people.filter((person) => pendingRows.some((row) => row.person_id === person.id && row.conversation_id === c.id)),
     });
   }
   return result;
@@ -258,34 +332,47 @@ export async function saveExtraction(
       [conversationId],
     );
     if (!conversation || conversation.status === "ready") return;
-    const people = (
-      await tx.all("SELECT * FROM people WHERE family_id=?", [
-        conversation.family_id,
-      ])
-    ).map(personFrom);
+    await lockFamily(tx, conversation.family_id);
+    if ((await tx.all("SELECT status FROM conversations WHERE id=?", [conversationId]))[0]?.status === "ready") return;
+    const people = await visibleTreePeople(tx, conversation.family_id);
+    const known = await recordedRelations(tx, conversation.family_id);
     const personIds = new Map<string, string>();
-    for (const item of extraction.people) {
-      const name = normalizeName(item.name);
-      const candidates = people.filter((person) =>
-        [person.name, ...person.aliases].some((alias) => {
-          const known = normalizeName(alias);
-          return known === name || known.startsWith(`${name} `) || name.startsWith(`${known} `);
-        }),
-      );
-      // Partial multiword names may identify an existing person only when unique.
-      // Single names remain candidates for review, since relatives often share them.
-      const match =
-        candidates.length === 1 &&
-        name.split(" ").length >= 2 &&
-        [candidates[0].name, ...candidates[0].aliases].some((alias) => {
-          const known = normalizeName(alias);
-          return known === name || known.startsWith(`${name} `);
-        })
-          ? candidates[0]
-          : null;
+    const initial = new Map(extraction.people.map((item) => [item.key, matchPersonName(item, people).match]));
+    const knownParent = new Map<string, Set<string>>();
+    for (const r of known) {
+      const role = directKind(r.type);
+      if (role !== "father" && role !== "mother") continue;
+      const slot = r.toId + "|" + role;
+      const parents = knownParent.get(slot) || new Set<string>();
+      parents.add(r.fromId);
+      knownParent.set(slot, parents);
+    }
+    const proposedIds = new Set<string>();
+    const createdIds = new Set<string>();
+    const mentions = [...extraction.people].sort((a, b) => b.name.trim().length - a.name.trim().length || a.key.localeCompare(b.key));
+    for (const item of mentions) {
+      const { short, candidates, match: exact } = matchPersonName(item, people);
+      // A person who already occupies the named parental role is also a review
+      // candidate, even when the transcription spelled their name differently.
+      const parents = new Set<string>();
+      for (const r of extraction.relationships) {
+        if (r.fromKey !== item.key) continue;
+        const child = initial.get(r.toKey);
+        const role = directKind(r.type);
+        if (!child || (role !== "father" && role !== "mother")) continue;
+        for (const id of knownParent.get(child.id + "|" + role) || []) parents.add(id);
+      }
+      const established = exact || corroboratedIdentity(item, candidates, extraction, initial, known);
+      const collapsesLink = established && extraction.relationships.some((r) =>
+        (r.fromKey === item.key && personIds.get(r.toKey) === established.id) ||
+        (r.toKey === item.key && personIds.get(r.fromKey) === established.id));
+      const match = established && !collapsesLink && !proposedIds.has(established.id) ? established : undefined;
+      const candidateIds = new Set(candidates.filter((p) => !proposedIds.has(p.id)).map((p) => p.id));
+      for (const parent of parents) candidateIds.add(parent);
       const id = match?.id || randomUUID();
       personIds.set(item.key, id);
       if (!match) {
+        createdIds.add(id);
         await tx.all(
           "INSERT INTO people(id,family_id,name,aliases,candidate_ids) VALUES(?,?,?,?,?)",
           [
@@ -293,14 +380,21 @@ export async function saveExtraction(
             conversation.family_id,
             item.name,
             json(item.aliases),
-            json(candidates.map((p) => p.id)),
+            json([...candidateIds]),
           ],
         );
+        if (candidateIds.size || short || candidates.length) {
+          proposedIds.add(id);
+          await tx.all(
+            "INSERT INTO conversation_pending_people(person_id,conversation_id) VALUES(?,?)",
+            [id, conversationId],
+          );
+        }
         people.push({
           id,
           name: item.name,
           aliases: item.aliases,
-          candidateIds: candidates.map((p) => p.id),
+          candidateIds: [...candidateIds],
         });
       }
     }
@@ -326,20 +420,40 @@ export async function saveExtraction(
         ],
       );
     }
-    for (const r of extraction.relationships) {
-      if (personIds.get(r.fromKey) === personIds.get(r.toKey)) continue;
-      await tx.all(
-        "INSERT INTO relationships(id,family_id,person_a,person_b,type,claim_id) VALUES(?,?,?,?,?,?)",
-        [
-          randomUUID(),
-          conversation.family_id,
-          personIds.get(r.fromKey),
-          personIds.get(r.toKey),
-          r.type,
-          claimIds.get(r.claimKey),
-        ],
-      );
+    const byKey = new Map(known.map((r) => [relationshipIdentityKey(r), r]));
+    const conflictedClaims = new Set<string>();
+    const proposals = extraction.relationships.map((r) => ({
+      fromId: personIds.get(r.fromKey)!, toId: personIds.get(r.toKey)!, type: r.type, claimKey: r.claimKey,
+    }));
+    const eligible = proposals.filter((link) => {
+      if (!familyLinkError(known, link)) return true;
+      conflictedClaims.add(link.claimKey);
+      return false;
+    });
+    const linked = new Set<string>();
+    for (const link of eligible) {
+      // Evaluate proposals in this batch against the same snapshot. When two
+      // proposals contradict each other, their order must not select a winner.
+      if (familyLinkError([...known, ...eligible.filter((other) => other !== link)], link)) {
+        conflictedClaims.add(link.claimKey);
+        continue;
+      }
+      linked.add(link.fromId);
+      linked.add(link.toId);
+      await saveAudioLink(tx, conversation.family_id, { ...link, id: randomUUID(), claimId: claimIds.get(link.claimKey)! }, byKey);
     }
+    for (const link of proposals.filter((r) => conflictedClaims.has(r.claimKey))) {
+      for (const id of [link.fromId, link.toId]) {
+        if (createdIds.has(id) && !linked.has(id) && !proposedIds.has(id)) {
+          await tx.all("INSERT INTO conversation_pending_people(person_id,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING", [id, conversationId]);
+          proposedIds.add(id);
+        }
+      }
+    }
+    for (const key of conflictedClaims) await tx.all(
+      "UPDATE claims SET certainty='contradictory' WHERE id=?",
+      [claimIds.get(key)],
+    );
     for (const e of extraction.events) {
       const id = randomUUID();
       let certainty = e.certainty;
@@ -372,10 +486,10 @@ export async function saveExtraction(
         "INSERT INTO events(id,conversation_id,description,type,year,place,certainty) VALUES(?,?,?,?,?,?,?)",
         [id, conversationId, e.description, e.type, e.year, e.place, certainty],
       );
-      for (const key of new Set(e.personKeys))
+      for (const personId of new Set(e.personKeys.map((key) => personIds.get(key))))
         await tx.all(
           "INSERT INTO event_people(event_id,person_id) VALUES(?,?)",
-          [id, personIds.get(key)],
+          [id, personId],
         );
       for (const key of new Set(e.claimKeys))
         await tx.all(
@@ -385,7 +499,7 @@ export async function saveExtraction(
     }
     await tx.all(
       "UPDATE conversations SET status='ready', summary=?, error=NULL, extraction=?, title=CASE WHEN title='Una conversación familiar' AND ?<>'' THEN ? ELSE title END WHERE id=?",
-      [extraction.summary, json(extraction), extraction.title?.trim().slice(0, 180) || "", extraction.title?.trim().slice(0, 180) || "", conversationId],
+      [extraction.summary + (conflictedClaims.size ? "\n\nAlgunos parentescos no se añadieron al árbol porque son incompatibles con los vínculos registrados. Revisa los datos marcados como versiones diferentes." : ""), json(extraction), extraction.title?.trim().slice(0, 180) || "", extraction.title?.trim().slice(0, 180) || "", conversationId],
     );
     await tx.all(
       "UPDATE processing_jobs SET status='done', lease_until=NULL, error=NULL WHERE conversation_id=?",
@@ -402,6 +516,7 @@ export async function mergePeople(
   if (sourceId === targetId)
     throw new Error("No puedes fusionar una persona consigo misma");
   await db.transaction(async (tx) => {
+    await lockFamily(tx, familyId);
     const rows = await tx.all(
       "SELECT * FROM people WHERE family_id=? AND id IN (?,?)",
       [familyId, sourceId, targetId],
@@ -409,6 +524,20 @@ export async function mergePeople(
     const source = rows.find((x) => x.id === sourceId),
       target = rows.find((x) => x.id === targetId);
     if (!source || !target) throw new Error("Persona inexistente");
+    const records = await recordedRelations(tx, familyId, true);
+    const remaining = records.filter((r) => r.fromId !== sourceId && r.toId !== sourceId);
+    for (const row of records.filter((r) => r.fromId === sourceId || r.toId === sourceId)) {
+      if (row.fromId === targetId || row.toId === targetId)
+        throw new FamilyConflict("No se pueden unir personas vinculadas entre sí. Revisa el parentesco.");
+      const link = { ...row, fromId: row.fromId === sourceId ? targetId : row.fromId, toId: row.toId === sourceId ? targetId : row.toId };
+      const reason = familyLinkError(remaining, link);
+      if (reason) throw new FamilyConflict(reason);
+      remaining.push(link);
+    }
+    await tx.all("UPDATE family_reference_people SET person_id=? WHERE person_id=? AND family_id=?", [targetId, sourceId, familyId]);
+    await tx.all("UPDATE manual_relationships SET person_a=? WHERE person_a=? AND family_id=?", [targetId, sourceId, familyId]);
+    await tx.all("UPDATE manual_relationships SET person_b=? WHERE person_b=? AND family_id=?", [targetId, sourceId, familyId]);
+    await tx.all("DELETE FROM manual_relationships WHERE person_a=person_b AND family_id=?", [familyId]);
     await tx.all("UPDATE person_source_searches SET person_id=? WHERE person_id=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE claims SET person_id=? WHERE person_id=?", [
       targetId,
@@ -483,6 +612,7 @@ export async function mergePeople(
       targetId,
     ]);
     await tx.all("DELETE FROM people WHERE id=?", [sourceId]);
+    await consolidateMergedAudioLinks(tx, familyId, targetId, await recordedRelations(tx, familyId, true));
     for (const row of await tx.all("SELECT * FROM people WHERE family_id=?", [
       familyId,
     ]))

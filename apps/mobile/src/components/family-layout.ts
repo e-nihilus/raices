@@ -1,38 +1,67 @@
-import type { Person } from "@raices/shared";
+import { createsAncestryCycle, type Person } from "@raices/shared";
 import type { FamilyGraph } from "./family-graph";
 
 type Point = { x: number; y: number };
 
-export function realMapLayout(people: Person[], graph: FamilyGraph) {
-  const level = new Map(people.map((person) => [person.id, 0]));
-  // Keep known co-parents and partners together on the same generation.
-  const pairs = [...graph.partners];
+/** Keep part of a short map visible while allowing it to move vertically. */
+export function boundVerticalTranslation(y: number, viewportHeight: number, contentHeight: number): number {
+  if (contentHeight > viewportHeight) return Math.min(60, Math.max(viewportHeight - contentHeight - 60, y));
+  const visible = Math.min(80, viewportHeight, contentHeight);
+  return Math.min(viewportHeight - visible, Math.max(visible - contentHeight, y));
+}
+
+export function realMapLayout(people: Person[], graph: FamilyGraph, compact = false) {
+  const pairsByKey = new Map<string, [string, string]>();
+  const addPair = (a: string, b: string) => {
+    const pair = [a, b].sort() as [string, string];
+    pairsByKey.set(JSON.stringify(pair), pair);
+  };
+  for (const [a, b] of graph.partners) addPair(a, b);
   for (const parents of graph.parentsByChild.values()) {
-    const ids = [...parents];
-    if (ids.length === 2) pairs.push([ids[0], ids[1]]);
+    const [a, b] = parents;
+    if (parents.size === 2 && !createsAncestryCycle(graph.parentsByChild, a, b) && !createsAncestryCycle(graph.parentsByChild, b, a)) addPair(a, b);
   }
-  for (let pass = 0; pass < people.length; pass++) {
-    let changed = false;
-    for (const [a, b] of pairs) {
-      const rank = Math.max(level.get(a) || 0, level.get(b) || 0);
-      if (level.get(a) !== rank || level.get(b) !== rank) changed = true;
-      level.set(a, rank);
-      level.set(b, rank);
+  const pairs = [...pairsByKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, pair]) => pair);
+  // Collapse same-generation groups only when the parent/child constraints
+  // still form a DAG. Parentage takes priority over visual alignment.
+  const groupOf = new Map(people.map((p) => [p.id, p.id]));
+  const ancestors = new Map<string, Set<string>>();
+  for (const [child, parents] of graph.parentsByChild) ancestors.set(child, new Set(parents));
+  const siblings = graph.siblings.map(([a, b]) => [a, b].sort()).sort(([a,b], [c,d]) => a.localeCompare(c) || b.localeCompare(d));
+  for (const [a, b] of [...pairs, ...siblings]) {
+    const first = groupOf.get(a)!, second = groupOf.get(b)!;
+    if (first === second || createsAncestryCycle(ancestors, first, second) || createsAncestryCycle(ancestors, second, first)) continue;
+    const merged = new Set([...(ancestors.get(first) || []), ...(ancestors.get(second) || [])]);
+    ancestors.delete(second);
+    ancestors.set(first, merged);
+    for (const parents of ancestors.values()) if (parents.delete(second)) parents.add(first);
+    for (const [id, group] of groupOf) if (group === second) groupOf.set(id, first);
+  }
+  const ranks = new Map<string, number>();
+  const children = new Map<string, string[]>();
+  const pending = new Map<string, number>();
+  const ready: string[] = [];
+  for (const group of new Set(groupOf.values())) {
+    const parents = ancestors.get(group) || new Set<string>();
+    pending.set(group, parents.size);
+    if (!parents.size) ready.push(group);
+    for (const parent of parents) {
+      const list = children.get(parent) || [];
+      list.push(group);
+      children.set(parent, list);
     }
-    for (const [child, parents] of graph.parentsByChild) {
-      for (const parent of parents) {
-        const next = Math.min(people.length, (level.get(parent) || 0) + 1);
-        if (next > (level.get(child) || 0)) {
-          level.set(child, next);
-          changed = true;
-        }
-      }
+  }
+  while (ready.length) {
+    const group = ready.pop()!;
+    for (const child of children.get(group) || []) {
+      ranks.set(child, Math.max(ranks.get(child) || 0, (ranks.get(group) || 0) + 1));
+      pending.set(child, pending.get(child)! - 1);
+      if (!pending.get(child)) ready.push(child);
     }
-    if (!changed) break;
   }
   const rows = new Map<number, Person[]>();
   for (const person of people) {
-    const rank = level.get(person.id) || 0;
+    const rank = ranks.get(groupOf.get(person.id)!) || 0;
     rows.set(rank, [...(rows.get(rank) || []), person]);
   }
   // Keep siblings in one block; put partners from adjacent blocks at their shared edge.
@@ -44,8 +73,8 @@ export function realMapLayout(people: Person[], graph: FamilyGraph) {
       groups.set(key, [...(groups.get(key) || []), person]);
     }
     const blocks = [...groups.values()];
-    for (const block of blocks) block.sort((a, b) => a.name.localeCompare(b.name, "es"));
-    blocks.sort((a, b) => a[0].name.localeCompare(b[0].name, "es"));
+    for (const block of blocks) block.sort((a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id));
+    blocks.sort((a, b) => a[0].name.localeCompare(b[0].name, "es") || a[0].id.localeCompare(b[0].id));
     for (const [a, b] of pairs) {
       const left = blocks.findIndex((block) => block.some((p) => p.id === a));
       const right = blocks.findIndex((block) => block.some((p) => p.id === b));
@@ -92,41 +121,95 @@ export function realMapLayout(people: Person[], graph: FamilyGraph) {
     ordered.sort((a, b) => score(a) - score(b));
     rows.set(rank, ordered.flat());
   }
+  // Alignment can change which side a partner is on. Reorient sibling blocks
+  // after sorting so a sibling cannot end up between the parents of a child.
+  for (const [rank, row] of rows) {
+    const blocks = new Map<string, Person[]>();
+    for (const person of row) {
+      const parents = [...(graph.parentsByChild.get(person.id) || [])].sort();
+      const key = parents.length ? parents.join("|") : `person:${person.id}`;
+      blocks.set(key, [...(blocks.get(key) || []), person]);
+    }
+    const ordered = [...blocks.values()];
+    for (const [a, b] of pairs) {
+      const ai = ordered.findIndex((block) => block.some((person) => person.id === a));
+      const bi = ordered.findIndex((block) => block.some((person) => person.id === b));
+      if (ai < 0 || bi < 0 || Math.abs(ai - bi) !== 1) continue;
+      const move = (block: Person[], id: string, last: boolean) => {
+        const [person] = block.splice(block.findIndex((item) => item.id === id), 1);
+        if (last) block.push(person); else block.unshift(person);
+      };
+      move(ordered[ai], a, ai < bi);
+      move(ordered[bi], b, bi < ai);
+    }
+    rows.set(rank, ordered.flat());
+  }
   const widest = Math.max(1, ...[...rows.values()].map((row) => row.length));
   const width = Math.max(720, widest * 190 + 120);
-  const height = Math.max(430, (Math.max(0, ...rows.keys()) + 1) * 240 + 110);
+  const step = compact ? 200 : 240;
+  const height = Math.max(430, Math.max(0, ...rows.keys()) * step + 350);
   const positions: Record<string, Point> = {};
   for (const [rank, row] of rows) {
-    const spacing = width / (row.length + 1);
+    const spacing = compact && row.length === 3 ? 166 : width / (row.length + 1);
     row.forEach((person, index) => {
-      positions[person.id] = { x: spacing * (index + 1), y: 100 + rank * 240 };
+      positions[person.id] = { x: width/2 + spacing * (index - (row.length - 1) / 2), y: 100 + rank * step };
     });
   }
   return { positions, width, height };
 }
 
 
-const NODE_WIDTH = 142;
-const NODE_HEIGHT = 112;
+export const NODE_WIDTH = 142;
+export const NODE_HEIGHT = 112;
 
 export function realFamilySegments(graph: FamilyGraph, positions: Record<string, Point>) {
-  type Segment = { x1: number; y1: number; x2: number; y2: number };
+  type Segment = { x1: number; y1: number; x2: number; y2: number; partner?: boolean; heart?: boolean };
   const segments: Segment[] = [];
   const couples = new Set<string>();
-  const addCouple = (a: string, b: string) => {
+  const pairLineY = (a: string, b: string) => {
+    const first = positions[a], second = positions[b];
+    if (!first || !second || first.y !== second.y) return null;
+    const left = Math.min(first.x, second.x), right = Math.max(first.x, second.x);
+    const obstructed = Object.entries(positions).some(([id, point]) => id !== a && id !== b && point.y === first.y && point.x > left && point.x < right);
+    return first.y + (obstructed ? NODE_HEIGHT + 16 : NODE_HEIGHT / 2);
+  };
+  const addCouple = (a: string, b: string, partner = false) => {
     const key = [a, b].sort().join("|");
     const first = positions[a];
     const second = positions[b];
-    if (couples.has(key) || !first || !second || first.y !== second.y) return;
+    const y = pairLineY(a, b);
+    if (y === null || !first || !second) return null;
+    if (couples.has(key)) return y;
     couples.add(key);
+    const routedBelow = y > first.y + NODE_HEIGHT;
+    if (routedBelow) {
+      segments.push({ partner, x1: first.x, y1: first.y + NODE_HEIGHT, x2: first.x, y2: y });
+      segments.push({ partner, x1: second.x, y1: second.y + NODE_HEIGHT, x2: second.x, y2: y });
+    }
     segments.push({
-      x1: Math.min(first.x, second.x) + NODE_WIDTH / 2,
-      y1: first.y + NODE_HEIGHT / 2,
-      x2: Math.max(first.x, second.x) - NODE_WIDTH / 2,
-      y2: first.y + NODE_HEIGHT / 2,
+      partner, heart: partner,
+      x1: Math.min(first.x, second.x) + (routedBelow ? 0 : NODE_WIDTH / 2),
+      y1: y,
+      x2: Math.max(first.x, second.x) - (routedBelow ? 0 : NODE_WIDTH / 2),
+      y2: y,
     });
+    return y;
   };
-  graph.partners.forEach(([a, b]) => addCouple(a, b));
+  // For a cross-generation couple, use the outer margin, clear of the cards.
+  const margin = Math.min(...Object.values(positions).map((p) => p.x)) - NODE_WIDTH / 2 - 20;
+  graph.partners.forEach(([a, b]) => {
+    if (addCouple(a, b, true) !== null) return;
+    const first = positions[a], second = positions[b];
+    if (!first || !second) return;
+    const y1 = first.y - 18, y2 = second.y - 18;
+    segments.push(
+      { partner: true, x1: first.x, y1: first.y, x2: first.x, y2: y1 },
+      { partner: true, x1: margin, y1, x2: first.x, y2: y1 },
+      { partner: true, heart: true, x1: margin, y1, x2: margin, y2 },
+      { partner: true, x1: margin, y1: y2, x2: second.x, y2 },
+      { partner: true, x1: second.x, y1: y2, x2: second.x, y2: second.y },
+    );
+  });
   const families = new Map<string, { parents: string[]; children: string[] }>();
   for (const [child, parentIds] of graph.parentsByChild) {
     const parents = [...parentIds].sort();
@@ -135,32 +218,76 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
     family.children.push(child);
     families.set(key, family);
   }
+  const bars: { x: number; left: number; right: number; top: number; bottom: number; startY: number; childPoints: Point[] }[] = [];
   for (const { parents, children } of families.values()) {
     const parentPoints = parents.map((id) => positions[id]).filter(Boolean);
     const childPoints = children.map((id) => positions[id]).filter(Boolean);
     if (!parentPoints.length || !childPoints.length) continue;
-    if (parents.length === 2) addCouple(parents[0], parents[1]);
-    const x =
-      parentPoints.reduce((sum, point) => sum + point.x, 0) /
-      parentPoints.length;
-    const startY =
-      parents.length === 2 && parentPoints[0].y === parentPoints[1].y
-        ? parentPoints[0].y + NODE_HEIGHT / 2
-        : Math.max(...parentPoints.map((point) => point.y)) + NODE_HEIGHT;
-    const barY =
-      (Math.max(...parentPoints.map((point) => point.y + NODE_HEIGHT)) +
-        Math.min(...childPoints.map((point) => point.y))) /
-      2;
-    segments.push({ x1: x, y1: startY, x2: x, y2: barY });
-    segments.push({
-      x1: Math.min(x, ...childPoints.map((point) => point.x)),
-      y1: barY,
-      x2: Math.max(x, ...childPoints.map((point) => point.x)),
-      y2: barY,
-    });
-    childPoints.forEach((point) =>
-      segments.push({ x1: point.x, y1: barY, x2: point.x, y2: point.y }),
-    );
+    const coupleY = parents.length === 2 ? addCouple(parents[0], parents[1]) : null;
+    const origins = coupleY === null
+      ? parentPoints.map((p) => ({ x: p.x, y: p.y + NODE_HEIGHT }))
+      : [{ x: (parentPoints[0].x + parentPoints[1].x) / 2, y: coupleY }];
+    for (const { x, y: startY } of origins) {
+      bars.push({
+        x, startY, childPoints,
+        left: Math.min(x, ...childPoints.map((point) => point.x)),
+        right: Math.max(x, ...childPoints.map((point) => point.x)),
+        top: Math.max(...parentPoints.map((point) => point.y + NODE_HEIGHT), startY),
+        bottom: Math.min(...childPoints.map((point) => point.y)),
+      });
+    }
   }
-  return segments;
+  const gaps = new Map<number, typeof bars>();
+  for (const bar of bars) {
+    const group = gaps.get(bar.bottom) || [];
+    group.push(bar);
+    gaps.set(bar.bottom, group);
+  }
+  for (const group of gaps.values()) {
+    const lanes: number[] = [];
+    const assignments = group.sort((a, b) => a.left - b.left || a.right - b.right || a.x - b.x).map((bar) => {
+      let lane = lanes.findIndex((end) => end + 4 < bar.left);
+      if (lane < 0) lane = lanes.length;
+      lanes[lane] = bar.right;
+      return { bar, lane };
+    });
+    const bottom = group[0].bottom;
+    const precedingRows = Object.values(positions).filter((p) => p.y < bottom);
+    const top = Math.max(...group.map((bar) => bar.top), ...precedingRows.map((p) => p.y + NODE_HEIGHT));
+    for (const { bar, lane } of assignments) {
+      const { x, startY, childPoints } = bar;
+      const barY = top + (bar.bottom - top) * (lane + 1) / (lanes.length + 1);
+      segments.push({ x1: x, y1: startY, x2: x, y2: barY });
+      segments.push({
+        x1: bar.left,
+        y1: barY,
+        x2: bar.right,
+        y2: barY,
+      });
+      childPoints.forEach((point) =>
+        segments.push({ x1: point.x, y1: barY, x2: point.x, y2: point.y }),
+      );
+    }
+  }
+  // A child may be several rows below a parent (for example after adding a
+  // deeper branch on the other side). Route long drops around intervening cards.
+  const nodes = Object.values(positions).sort((a, b) => a.y - b.y);
+  return segments.flatMap((s) => {
+    if (s.x1 !== s.x2 || s.y2 - s.y1 <= NODE_HEIGHT) return [s];
+    const path: Segment[] = [];
+    let y = s.y1;
+    for (const point of nodes) {
+      if (point.y <= s.y1 || point.y + NODE_HEIGHT >= s.y2 || Math.abs(point.x - s.x1) > NODE_WIDTH / 2) continue;
+      const side = point.x + (s.x1 < point.x ? -1 : 1) * (NODE_WIDTH / 2 + 8);
+      const above = point.y - 8, below = point.y + NODE_HEIGHT + 8;
+      path.push(
+        { x1: s.x1, y1: y, x2: s.x1, y2: above },
+        { x1: Math.min(s.x1, side), y1: above, x2: Math.max(s.x1, side), y2: above },
+        { x1: side, y1: above, x2: side, y2: below },
+        { x1: Math.min(s.x1, side), y1: below, x2: Math.max(s.x1, side), y2: below },
+      );
+      y = below;
+    }
+    return [...path, { ...s, y1: y }];
+  });
 }

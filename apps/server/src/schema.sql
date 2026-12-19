@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, family_id TEXT NOT NULL 
 CREATE TABLE IF NOT EXISTS segments (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, start_time REAL NOT NULL, end_time REAL NOT NULL, text TEXT NOT NULL, speaker TEXT);
 CREATE TABLE IF NOT EXISTS claims (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, person_id TEXT REFERENCES people(id) ON DELETE SET NULL, segment_id TEXT NOT NULL REFERENCES segments(id) ON DELETE CASCADE, quote TEXT NOT NULL, statement TEXT NOT NULL, certainty TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS relationships (id TEXT PRIMARY KEY, family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE, person_a TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, person_b TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, type TEXT NOT NULL, claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS manual_relationships (id TEXT PRIMARY KEY, family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE, person_a TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, person_b TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, type TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS family_reference_people (family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE, user_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(family_id,user_id));
+CREATE TABLE IF NOT EXISTS conversation_pending_people (person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, description TEXT NOT NULL, type TEXT NOT NULL, year INTEGER, place TEXT, certainty TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS event_people (event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(event_id,person_id));
 CREATE TABLE IF NOT EXISTS event_claims (event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE, PRIMARY KEY(event_id,claim_id));
@@ -36,3 +39,35 @@ CREATE INDEX IF NOT EXISTS person_source_searches_person ON person_source_search
 CREATE TABLE IF NOT EXISTS account_profiles (user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE, first_name TEXT NOT NULL, surname1 TEXT NOT NULL, surname2 TEXT NOT NULL, discoverable INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS family_link_requests (id TEXT PRIMARY KEY, sender_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE, recipient_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, relationship TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS shared_tree_people (user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(user_id,person_id));
+
+CREATE TABLE IF NOT EXISTS audio_relationship_citations (
+  id TEXT PRIMARY KEY,
+  claim_id TEXT NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+  anchor_id TEXT NOT NULL,
+  reversed INTEGER NOT NULL CHECK (reversed IN (0,1)),
+  type TEXT NOT NULL,
+  UNIQUE (claim_id, anchor_id, reversed, type)
+);
+CREATE INDEX IF NOT EXISTS audio_relationship_citations_anchor ON audio_relationship_citations(anchor_id);
+CREATE VIEW IF NOT EXISTS audio_relationship_assertions AS
+SELECT id,family_id,person_a,person_b,type,claim_id,id AS anchor_id FROM relationships
+UNION ALL
+SELECT c.id,a.family_id,
+  CASE WHEN c.reversed=1 THEN a.person_b ELSE a.person_a END,
+  CASE WHEN c.reversed=1 THEN a.person_a ELSE a.person_b END,
+  c.type,c.claim_id,c.anchor_id
+FROM audio_relationship_citations c
+JOIN (
+  SELECT id,family_id,person_a,person_b FROM relationships
+  UNION ALL SELECT id,family_id,person_a,person_b FROM manual_relationships
+  UNION ALL SELECT id,family_id,person_a,person_b FROM document_relationships
+) a ON a.id=c.anchor_id;
+CREATE TABLE IF NOT EXISTS voice_tree_sessions (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  changes TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  undone INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS voice_tree_owner ON voice_tree_sessions(family_id,user_id,created_at);

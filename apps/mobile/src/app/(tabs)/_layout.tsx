@@ -1,5 +1,26 @@
-import { Tabs } from "expo-router";
+import { useEffect, useState } from "react";
+import { Animated, Easing, View } from "react-native";
+import { Tabs, usePathname } from "expo-router";
 import { Icon, colors } from "../../components/ui";
+
+function ActiveTabBackground() {
+  const pathname = usePathname();
+  const index = pathname.startsWith("/memories") ? 1 : pathname.startsWith("/family") ? 2 : pathname.startsWith("/archive") ? 3 : 0;
+  const [position] = useState(() => new Animated.Value(index));
+  const [width, setWidth] = useState(0);
+  const highlightWidth = Math.min(100, Math.max(0, width / 4 - 8));
+
+  useEffect(() => {
+    const animation = Animated.timing(position, { toValue: index, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [index, position]);
+
+  return <View pointerEvents="none" onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1 }}>
+    {width > 0 && <Animated.View style={{ position: "absolute", top: 5, left: (width / 4 - highlightWidth) / 2, width: highlightWidth, height: 58, borderRadius: 20, backgroundColor: "#dcebe0", transform: [{ translateX: Animated.multiply(position, width / 4) }] }} />}
+  </View>;
+}
+
 export default function TabLayout() {
   return (
     <Tabs
@@ -7,6 +28,7 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
+        tabBarBackground: () => <ActiveTabBackground />,
         tabBarStyle: {
           backgroundColor: colors.bg,
           borderTopColor: "#edf2ed",

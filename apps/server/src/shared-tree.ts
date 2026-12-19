@@ -1,3 +1,4 @@
+import { uniqueFamilyLinks } from "@raices/shared";
 import type { Sql } from "./db.ts";
 import { personFrom } from "./store.ts";
 
@@ -28,7 +29,7 @@ export async function connectedAccounts(db: Sql, userId: string) {
 export async function sharedTree(db: Sql, userId: string) {
   const connected = await connectedAccounts(db, userId);
   const shared = await db.all(
-    "SELECT s.user_id,p.*,u.username FROM shared_tree_people s JOIN people p ON p.id=s.person_id JOIN app_users u ON u.id=s.user_id JOIN app_family_members m ON m.user_id=s.user_id AND m.family_id=p.family_id",
+    "SELECT s.user_id,p.*,u.username FROM shared_tree_people s JOIN people p ON p.id=s.person_id JOIN app_users u ON u.id=s.user_id JOIN app_family_members m ON m.user_id=s.user_id AND m.family_id=p.family_id WHERE p.id NOT IN (SELECT person_id FROM conversation_pending_people)",
   );
   const visible = shared.filter(
     (row) => row.user_id !== userId && connected.has(row.user_id),
@@ -42,7 +43,7 @@ export async function sharedTree(db: Sql, userId: string) {
   }));
   const ids = new Set(people.map((p) => p.id));
   const relations = await db.all(
-    "SELECT id,person_a,person_b,type,claim_id FROM relationships UNION ALL SELECT r.id,r.person_a,r.person_b,r.type,r.claim_id FROM document_relationships r JOIN document_claims c ON c.id=r.claim_id WHERE c.certainty='confirmed'",
+    "SELECT id,person_a,person_b,type,claim_id,CASE WHEN id=anchor_id THEN 0 ELSE 1 END AS citation FROM audio_relationship_assertions UNION ALL SELECT r.id,r.person_a,r.person_b,r.type,r.claim_id,0 FROM document_relationships r JOIN document_claims c ON c.id=r.claim_id WHERE c.certainty='confirmed' UNION ALL SELECT id,person_a,person_b,type,'' AS claim_id,0 FROM manual_relationships ORDER BY citation",
   );
   const relationships = relations
     .filter((r) => ids.has(r.person_a) && ids.has(r.person_b))
@@ -53,5 +54,5 @@ export async function sharedTree(db: Sql, userId: string) {
       type: r.type,
       claimId: r.claim_id,
     }));
-  return { people, relationships };
+  return { people, relationships: uniqueFamilyLinks(relationships) };
 }

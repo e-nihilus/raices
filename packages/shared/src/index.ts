@@ -1,4 +1,6 @@
 import { z } from "zod";
+export { familyLinkError } from "./family-rules.ts";
+export { familyGraph, manualRelativeRestrictions, type FamilyGraph } from "./family-graph.ts";
 export const certaintySchema = z.enum([
   "pending",
   "approximate",
@@ -99,6 +101,7 @@ export type Conversation = {
   events: FamilyEvent[];
   bookmarks: number[];
   demo?: boolean;
+  pendingPeople?: Person[];
 };
 export type Relationship = {
   id: string;
@@ -108,6 +111,60 @@ export type Relationship = {
   claimId: string;
   sourceDocumentId?: string;
 };
+export type FamilyLink = Pick<Relationship, "fromId" | "toId" | "type">;
+
+export function directKind(type: string) {
+  const kind = normalizeName(type).replace(/[_-]+/g, " ").replace(/^(?:es |su )+/, "").replace(/ (?:de|of)$/, "");
+  if (["padre", "father"].includes(kind)) return "father";
+  if (["madre", "mother"].includes(kind)) return "mother";
+  if (["progenitor", "progenitora", "parent"].includes(kind)) return "parent";
+  if (["hijo", "hija", "son", "daughter", "child"].includes(kind)) return "child";
+  if (["hermano", "hermana", "brother", "sister", "sibling"].includes(kind)) return "sibling";
+  if (["pareja", "novio", "novia", "conyuge", "esposo", "esposa", "marido", "mujer", "casado", "casada", "partner", "spouse", "husband", "wife", "casado con", "casada con"].includes(kind)) return "partner";
+  return null;
+}
+
+export function parentChildEdge(fromId: string, toId: string, type: string): [string, string] | null {
+  const kind = directKind(type);
+  if (kind === "father" || kind === "mother" || kind === "parent") return [fromId, toId];
+  return kind === "child" ? [toId, fromId] : null;
+}
+
+export function relationshipIdentityKey(relation: FamilyLink): string {
+  const edge = parentChildEdge(relation.fromId, relation.toId, relation.type);
+  if (edge) return JSON.stringify(["parent", ...edge]);
+  const kind = directKind(relation.type);
+  if (kind === "partner" || kind === "sibling") return JSON.stringify([kind, ...[relation.fromId, relation.toId].sort()]);
+  return JSON.stringify([normalizeName(relation.type), relation.fromId, relation.toId]);
+}
+
+/** Show a family link once, retaining a recorded father/mother role when available. */
+export function uniqueFamilyLinks(links: Relationship[]): Relationship[] {
+  const unique = new Map<string, Relationship>();
+  const specific = (type: string) => ["father", "mother"].includes(directKind(type) || "");
+  for (const link of links) {
+    const key = relationshipIdentityKey(link);
+    const previous = unique.get(key);
+    if (!previous) unique.set(key, link);
+    else if (specific(link.type) && !specific(previous.type)) unique.set(key, { ...link, id: previous.id });
+  }
+  return [...unique.values()];
+}
+
+/** True when adding parent → child would make someone their own ancestor. */
+export function createsAncestryCycle(parentsByChild: Map<string, Set<string>>, parent: string, child: string): boolean {
+  if (parent === child) return true;
+  const pending = [parent];
+  const seen = new Set<string>();
+  while (pending.length) {
+    const current = pending.pop()!;
+    if (current === child) return true;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    for (const ancestor of parentsByChild.get(current) || []) pending.push(ancestor);
+  }
+  return false;
+}
 export type FamilyDocument = {
   id: string;
   title: string;
@@ -120,8 +177,9 @@ export type FamilyDocument = {
   text: string;
   error: string | null;
   personIds: string[];
-  people?: Person[];
+  people?: (Person & { matches?: { id: string; reason: string }[] })[];
   claims: {
+    reviewReason?: string;
     id: string;
     personId: string | null;
     quote: string;
@@ -145,6 +203,7 @@ export type Library = {
   conversations: Conversation[];
   people: Person[];
   documents?: FamilyDocument[];
+  referencePersonId?: string | null;
 };
 export const normalizeName = (name: string) =>
   name
@@ -230,3 +289,4 @@ export function singleWordCorrection(before: string, after: string) {
   const index = differences[0];
   return { from: oldWords[index], to: newWords[index] };
 }
+export * from "./voice-tree.ts";

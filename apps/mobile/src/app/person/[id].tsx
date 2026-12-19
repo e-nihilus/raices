@@ -15,6 +15,8 @@ import {
 import { PersonSharing } from "../../components/SharedTree";
 import { FindRelative } from "../../components/AccountLinks";
 import { MemoryCard } from "../../components/MemoryCard";
+import { AddRelative } from "../../components/ManualFamily";
+import { inferFamilySurnames } from "../../components/family-surnames";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
 import {
@@ -47,9 +49,6 @@ function SourceResearch({
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    setQuery(name);
-    setSearches([]);
-    setError("");
     request<SourceSearch[]>(`/people/${personId}/sources`)
       .then((results) => {
         if (active) setSearches(results);
@@ -195,19 +194,26 @@ export default function Person() {
         <Copy>No se encuentra la persona.</Copy>
       </Screen>
     );
+  const inferredName = !lib.demo ? inferFamilySurnames(lib.data.people, lib.data.relationships || []).get(person.id) : undefined;
   const conversations = lib.data.conversations.filter(
     (c) =>
       c.claims.some((cl) => cl.personId === id) ||
       c.events.some((e) => e.personIds.includes(id)),
   );
-  const documents =
-    lib.data.documents?.filter((d) => d.personIds.includes(id)) || [];
+  const documents = (lib.data.documents || []).filter((doc) =>
+    doc.claims.some((claim) => claim.certainty === "confirmed" && (
+      claim.personId === id ||
+      doc.relationships.some((r) => r.claimId === claim.id && (r.fromId === id || r.toId === id)) ||
+      doc.events.some((event) => event.personIds.includes(id) && event.claimIds.includes(claim.id))
+    )),
+  );
   const events = conversations
     .flatMap((c) => c.events.filter((e) => e.personIds.includes(id)))
     .sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity));
   const documentEvents = documents.flatMap((doc) =>
     doc.events
-      .filter((event) => event.personIds.includes(id))
+      .filter((event) => event.personIds.includes(id) && event.claimIds.length > 0 &&
+        event.claimIds.every((key) => doc.claims.some((c) => c.id === key && c.certainty === "confirmed")))
       .map((event) => ({ doc, event })),
   );
   const sameParents = (first: string, second: string) => {
@@ -249,6 +255,16 @@ export default function Person() {
   ].filter((group) => group.ids.length > 0);
   return (
     <Screen back title="Ficha biográfica">
+      {inferredName && <Card>
+        <Badge warm>Apellidos por confirmar</Badge>
+        <Copy>Posible nombre: {inferredName}</Copy>
+        <Copy kind="small">Deducido de los parentescos. El nombre registrado sigue siendo {person.name}.</Copy>
+        <Button secondary label="Confirmar este nombre" onPress={() => void lib.run(async () => {
+          await request(`/people/${person.id}/name`, { method: "PATCH", body: JSON.stringify({ originalName: person.name, name: inferredName }) });
+          await lib.refresh();
+        })} />
+      </Card>}
+      {!lib.demo && <AddRelative person={person} />}
       {lib.user && !lib.demo && <PersonSharing personId={person.id} />}
       {lib.user && !lib.demo && (
         <FindRelative personId={person.id} name={person.name} />
@@ -287,6 +303,7 @@ export default function Person() {
       </View>
       {!lib.demo && (
         <SourceResearch
+          key={person.id}
           personId={person.id}
           name={person.name}
           suggestions={conversations.flatMap((conversation) =>
@@ -337,6 +354,14 @@ export default function Person() {
           ))}
         </Card>
       )}
+      {!lib.demo && (lib.data.relationships || []).some((r) => r.fromId === id || r.toId === id) && <Card>
+        <Copy kind="heading">Vínculos registrados</Copy>
+        {(lib.data.relationships || []).filter((r) => r.fromId === id || r.toId === id).map((r) => {
+          const first = lib.data.people.find((p) => p.id === r.fromId)?.name;
+          const second = lib.data.people.find((p) => p.id === r.toId)?.name;
+          return first && second ? <Copy key={r.id} kind="small">{first} — {r.type} de — {second}</Copy> : null;
+        })}
+      </Card>}
       <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
         <View style={[styles.row, { justifyContent: "space-between" }]}>
           <View>
@@ -452,7 +477,7 @@ export default function Person() {
           <Badge>{event.year || "Fecha por conocer"}</Badge>
           <Copy kind="heading">{event.description}</Copy>
           {event.place && <Copy kind="small">{event.place}</Copy>}
-          <Badge warm>Por confirmar</Badge>
+          <Badge>Citas confirmadas</Badge>
           <Button
             secondary
             label="Ver documento y cita"

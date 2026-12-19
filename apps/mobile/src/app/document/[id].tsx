@@ -1,7 +1,16 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Badge, Button, Card, Copy, Screen, colors } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Copy,
+  Screen,
+  colors,
+  styles,
+} from "../../components/ui";
+import { normalizeName, relationshipIdentityKey } from "@raices/shared";
 import { documentUrl, request } from "../../lib/api";
 import { useLibrary } from "../../state/LibraryProvider";
 
@@ -9,6 +18,9 @@ export default function DocumentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lib = useLibrary();
   const [deleting, setDeleting] = useState(false);
+  const [searchId, setSearchId] = useState("");
+  const [query, setQuery] = useState("");
+  const [distinct, setDistinct] = useState<string[]>([]);
   const doc = lib.data.documents?.find((x) => x.id === id);
   if (!doc)
     return (
@@ -16,8 +28,30 @@ export default function DocumentDetail() {
         <Copy>No se encuentra el documento.</Copy>
       </Screen>
     );
+  const tree = new Map(lib.data.people.map((p) => [p.id, p]));
+  const known = new Set(
+    (lib.data.relationships || []).map(relationshipIdentityKey),
+  );
+  const people = new Map(doc.people?.map((p) => [p.id, p]));
   const name = (personId: string) =>
-    doc.people?.find((p) => p.id === personId)?.name || lib.data.people.find((p) => p.id === personId)?.name || "Persona";
+    people.get(personId)?.name || tree.get(personId)?.name || "Persona";
+  const link = (personId: string, targetId: string) =>
+    void lib.run(async () => {
+      await request(`/documents/${doc.id}/people/${personId}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ targetId }),
+      });
+      setSearchId("");
+      setQuery("");
+      await lib.refresh();
+    });
+  const pending = doc.personIds.filter((personId) => !tree.has(personId));
+  const identified = doc.personIds.filter((personId) => tree.has(personId));
+  const claims = [...doc.claims].sort((a, b) => {
+    const order = (c: typeof a) =>
+      c.certainty === "confirmed" ? 2 : c.reviewReason ? 1 : 0;
+    return order(a) - order(b);
+  });
   return (
     <Screen back title="Fuente documental">
       <Badge warm>{doc.kind}</Badge>
@@ -74,73 +108,203 @@ export default function DocumentDetail() {
           <Copy>{doc.summary}</Copy>
         </Card>
       )}
-      {doc.status === "ready" && (
+      {doc.status === "ready" && !!identified.length && (
         <Card>
-          <Copy kind="heading">Personas mencionadas</Copy>
-          {doc.personIds.length ? (
-            doc.personIds.map((personId) => lib.data.people.some((p) => p.id === personId) ? (
-              <Button
-                key={personId}
-                secondary
-                label={name(personId)}
-                onPress={() =>
-                  router.push({
-                    pathname: "/person/[id]",
-                    params: { id: personId },
-                  })
-                }
-              />
-            ) : <View key={personId} style={{ gap: 4 }}>
-              <Copy>{name(personId)} · Por confirmar</Copy>
-              <Button secondary label="Confirmar persona" onPress={() => void lib.run(async () => {
-                await request(`/documents/${doc.id}/people/${personId}/confirm`, { method: "POST" });
-                await lib.refresh();
-              })} />
-            </View>)
-          ) : (
-            <Copy>No se identificaron personas con seguridad.</Copy>
-          )}
+          <Copy kind="heading">Fichas del árbol</Copy>
+          {identified.map((personId) => (
+            <Button
+              key={personId}
+              secondary
+              label={name(personId)}
+              onPress={() =>
+                router.push({
+                  pathname: "/person/[id]",
+                  params: { id: personId },
+                })
+              }
+            />
+          ))}
         </Card>
       )}
-      {!!doc.relationships.length && (
+      {!!pending.length && (
         <Card>
-          <Copy kind="heading">Parentescos propuestos</Copy>
+          <Copy kind="heading">Personas por identificar</Copy>
           <Copy kind="small">
-            Solo aparecen en el árbol después de confirmar el dato y todos los parentescos asociados.
+            Vincula cada mención a su ficha. Las personas nuevas se incorporan
+            al confirmar el parentesco que las conecta con el árbol.
           </Copy>
-          {doc.relationships.map((relation) => {
-            const claim = doc.claims.find((c) => c.id === relation.claimId);
+          {pending.map((personId) => {
+            const matches = people.get(personId)?.matches || [];
+            const isNew = distinct.includes(personId);
+            const search = normalizeName(query);
+            const context = doc.relationships.find(
+              (r) => r.fromId === personId || r.toId === personId,
+            );
             return (
-              <View key={relation.id} style={{ gap: 5 }}>
-                <Copy kind="label">
-                  {name(relation.fromId)} — {relation.type} de —{" "}
-                  {name(relation.toId)}
-                </Copy>
-                {claim && <Copy kind="small">“{claim.quote}”</Copy>}
-                <Badge warm>{claim?.certainty === "confirmed" ? "Confirmado" : "Por confirmar"}</Badge>
+              <View key={personId} style={{ gap: 8, marginTop: 10 }}>
+                <Copy kind="label">{name(personId)}</Copy>
+                {context && (
+                  <Copy kind="small">
+                    {name(context.fromId)} · {context.type} de{" "}
+                    {name(context.toId)}
+                  </Copy>
+                )}
+                {matches.map((match) => (
+                  <View key={match.id} style={{ gap: 4 }}>
+                    <Copy kind="small">{match.reason}</Copy>
+                    <Button
+                      secondary
+                      label={`Ver ficha de ${name(match.id)}`}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/person/[id]",
+                          params: { id: match.id },
+                        })
+                      }
+                    />
+                    <Button
+                      secondary
+                      label={`Vincular con ${name(match.id)}`}
+                      onPress={() => link(personId, match.id)}
+                    />
+                  </View>
+                ))}
+                {!!tree.size && (
+                  <Button
+                    secondary
+                    icon="search"
+                    label={
+                      searchId === personId
+                        ? "Cerrar búsqueda"
+                        : "Buscar otra ficha"
+                    }
+                    onPress={() => {
+                      setSearchId(searchId === personId ? "" : personId);
+                      setQuery("");
+                    }}
+                  />
+                )}
+                {searchId === personId && (
+                  <>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Nombre o apodo"
+                      accessibilityLabel="Buscar en el árbol"
+                      placeholderTextColor={colors.muted}
+                      value={query}
+                      onChangeText={setQuery}
+                    />
+                    {!!search &&
+                      lib.data.people
+                        .filter((p) =>
+                          [p.name, ...p.aliases].some((alias) =>
+                            normalizeName(alias).includes(search),
+                          ),
+                        )
+                        .map((p) => (
+                          <Button
+                            key={p.id}
+                            secondary
+                            label={`Vincular con ${p.name}`}
+                            onPress={() => link(personId, p.id)}
+                          />
+                        ))}
+                  </>
+                )}
+                {!!matches.length && (
+                  <Button
+                    secondary={!isNew}
+                    label={
+                      isNew
+                        ? "Persona distinta · Deshacer"
+                        : "Es una persona distinta"
+                    }
+                    onPress={() =>
+                      setDistinct((ids) =>
+                        isNew
+                          ? ids.filter((id) => id !== personId)
+                          : [...ids, personId],
+                      )
+                    }
+                  />
+                )}
               </View>
             );
           })}
         </Card>
       )}
-      {!!doc.claims.length && (
+      {!!claims.length && (
         <Card>
-          <Copy kind="heading">Datos extraídos y citas</Copy>
-          {doc.claims.map((claim) => (
-            <View key={claim.id} style={{ gap: 4 }}>
-              <Copy>{claim.statement}</Copy>
-              <Copy kind="small">“{claim.quote}”</Copy>
-              {doc.relationships.filter((r) => r.claimId === claim.id).map((r) => (
-                <Copy key={r.id} kind="small">{name(r.fromId)} — {r.type} de — {name(r.toId)}</Copy>
-              ))}
-              {claim.certainty === "confirmed" ? <Badge>Confirmado</Badge> : (
-                <Button secondary label="Confirmar dato y parentescos indicados" onPress={() => void lib.run(async () => {
-                  await request(`/documents/${doc.id}/claims/${claim.id}/confirm`, { method: "POST" });
-                  await lib.refresh();
-                })} />
-              )}
-            </View>
-          ))}
+          <Copy kind="heading">Datos y parentescos</Copy>
+          {claims.map((claim) => {
+            const links = doc.relationships.filter(
+              (r) => r.claimId === claim.id,
+            );
+            const involved = new Set(links.flatMap((r) => [r.fromId, r.toId]));
+            if (claim.personId) involved.add(claim.personId);
+            const additions = [...involved].filter((id) => !tree.has(id));
+            const unresolved = additions.filter(
+              (id) => people.get(id)?.matches?.length && !distinct.includes(id),
+            );
+            const reason = unresolved.length
+              ? `Revisa las coincidencias de ${unresolved.map(name).join(", ")} en Personas por identificar.`
+              : claim.reviewReason;
+            return (
+              <View key={claim.id} style={{ gap: 6, marginTop: 8 }}>
+                <Copy>{claim.statement}</Copy>
+                <Copy kind="small">“{claim.quote}”</Copy>
+                {links.map((r) => (
+                  <Copy key={r.id} kind="label">
+                    {name(r.fromId)} · {r.type} de {name(r.toId)}
+                    {known.has(relationshipIdentityKey(r))
+                      ? " · Ya en el árbol"
+                      : ""}
+                  </Copy>
+                ))}
+                {claim.certainty === "confirmed" ? (
+                  <Badge>Confirmado</Badge>
+                ) : reason ? (
+                  <Copy kind="small" style={{ color: colors.terra }}>
+                    {reason}
+                  </Copy>
+                ) : (
+                  <>
+                    {!!additions.length && (
+                      <Copy kind="small">
+                        {additions.length === 1 ? "Se añadirá" : "Se añadirán"}{" "}
+                        al árbol {additions.map(name).join(", ")}.
+                      </Copy>
+                    )}
+                    <Button
+                      secondary
+                      label={
+                        links.length
+                          ? "Confirmar dato y parentescos"
+                          : "Confirmar dato"
+                      }
+                      onPress={() =>
+                        void lib.run(async () => {
+                          await request(
+                            `/documents/${doc.id}/claims/${claim.id}/confirm`,
+                            {
+                              method: "POST",
+                              body: JSON.stringify({
+                                reviewedIds: [...involved],
+                                newPersonIds: additions.filter((id) =>
+                                  distinct.includes(id),
+                                ),
+                              }),
+                            },
+                          );
+                          await lib.refresh();
+                        })
+                      }
+                    />
+                  </>
+                )}
+              </View>
+            );
+          })}
         </Card>
       )}
       {!!doc.events.length && (
@@ -160,7 +324,16 @@ export default function DocumentDetail() {
                   </Copy>
                 ) : null;
               })}
-              <Badge warm>Por confirmar</Badge>
+              {event.claimIds.length > 0 &&
+              event.claimIds.every((id) =>
+                doc.claims.some(
+                  (c) => c.id === id && c.certainty === "confirmed",
+                ),
+              ) ? (
+                <Badge>Confirmado</Badge>
+              ) : (
+                <Badge warm>Por confirmar</Badge>
+              )}
             </View>
           ))}
         </Card>

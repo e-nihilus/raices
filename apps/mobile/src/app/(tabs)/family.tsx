@@ -1,12 +1,8 @@
-import { router } from "expo-router";
-import {
-  Badge,
-  Copy,
-  Empty,
-  Screen,
-  colors,
-} from "../../components/ui";
+import { View, useWindowDimensions } from "react-native";
+import { router, type Href } from "expo-router";
+import { Button, Copy, Empty, Screen } from "../../components/ui";
 import { FamilyTreeMap } from "../../components/FamilyTreeMap";
+import { ReferencePerson } from "../../components/ManualFamily";
 import { useLibrary } from "../../state/LibraryProvider";
 
 function openPerson(id: string) {
@@ -14,21 +10,55 @@ function openPerson(id: string) {
 }
 
 export default function Family() {
+  const compact = useWindowDimensions().width < 560;
   const { data, demo } = useLibrary();
 
   return (
     <Screen wide={data.people.length > 0}>
-      <Badge>♧ RECONSTRUCCIÓN CON IA GENEALÓGICA</Badge>
-      <Copy kind="title">Árbol Genealógico Vivo</Copy>
-      <Copy style={{ color: colors.muted }}>
-        {demo
-          ? "Una familia ficticia de cuatro generaciones para explorar cómo puede crecer tu árbol."
-          : "Construido a partir de vuestras grabaciones, documentos y correcciones familiares."}
-      </Copy>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 8,
+        }}
+      >
+        <Copy
+          kind="title"
+          style={{
+            color: "#244938",
+            fontSize: compact ? 26 : 34,
+            lineHeight: compact ? 34 : 41,
+          }}
+        >
+          Árbol familiar
+        </Copy>
+        {!demo && data.people.length > 0 && (
+          <Button
+            label={compact ? "Editar con voz" : "Editar árbol con voz"}
+            icon="mic"
+            style={{
+              minHeight: 44,
+              paddingVertical: 9,
+              paddingHorizontal: compact ? 13 : 22,
+            }}
+            onPress={() => router.push("/voice-tree" as Href)}
+          />
+        )}
+      </View>
+      {!demo && !data.people.length && <ReferencePerson />}
+      {!demo && data.people.length > 0 && !data.referencePersonId && (
+        <Copy kind="small">
+          No se ha podido identificar tu ficha de forma inequívoca. Completa tu
+          nombre y apellidos en Ajustes para mostrar los parentescos.
+        </Copy>
+      )}
       {data.people.length > 0 && (
         <FamilyTreeMap
           people={data.people}
           relationships={data.relationships}
+          referencePersonId={data.referencePersonId}
           demo={demo}
           onOpenPerson={openPerson}
         />
@@ -48,4 +78,3 @@ export default function Family() {
     </Screen>
   );
 }
-
