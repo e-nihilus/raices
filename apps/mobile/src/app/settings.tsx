@@ -56,7 +56,7 @@ export default function Settings() {
               : "Desarrollo local"}
         </Badge>
         <Copy style={{ color: colors.muted }}>
-          {apiUrl
+          {lib.user ? "Tu sesión está iniciada. Puedes consultar tus recuerdos en el archivo." : apiUrl
             ? "Crea tu cuenta con un nombre de usuario y contraseña para guardar tus recuerdos en tu perfil."
             : "Puedes grabar sin cuenta. El modo local está pensado para probar la aplicación en tu propio dispositivo."}
         </Copy>

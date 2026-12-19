@@ -16,6 +16,9 @@ import { demoUser } from "../../lib/demo";
 import { useLibrary } from "../../state/LibraryProvider";
 export default function Home() {
   const lib = useLibrary();
+  const pending = lib.data.conversations.flatMap(c => c.pendingPeople || []);
+  const [day] = useState(() => Math.floor(Date.now() / 86400000));
+  const mention = pending[day % Math.max(1, pending.length)];
   const [mode, setMode] = useState<"listen" | "interview">("listen");
   const [modeOpen, setModeOpen] = useState(false);
   const [modePosition, setModePosition] = useState({ top: 0, left: 0 });
@@ -50,7 +53,7 @@ export default function Home() {
           <Pressable
             ref={modeButton}
             accessibilityRole="button"
-            accessibilityLabel={`Modo de grabación: ${mode === "listen" ? "Conversación" : "Entrevista"}`}
+            accessibilityLabel={`Modo de grabación: ${mode === "listen" ? "Escuchar" : "Entrevistar"}`}
             accessibilityState={{ expanded: modeOpen }}
             onPress={openModePicker}
             style={({ pressed }) => ({
@@ -64,7 +67,7 @@ export default function Home() {
             })}
           >
             <Copy kind="small" style={{ color: colors.primary }}>
-              Modo: {mode === "listen" ? "Conversación" : "Entrevista"}
+              Modo: {mode === "listen" ? "Escuchar" : "Entrevistar"}
             </Copy>
             <Icon name={modeOpen ? "chevron-up" : "chevron-down"} size={16} />
           </Pressable>
@@ -105,13 +108,13 @@ export default function Home() {
                 [
                   {
                     value: "listen",
-                    label: "Conversación",
+                    label: "Escuchar",
                     icon: "headphones",
                     detail: "Escuchar sin interrumpir",
                   },
                   {
                     value: "interview",
-                    label: "Entrevista",
+                    label: "Entrevistar",
                     icon: "star",
                     detail: "Preguntas en voz alta",
                   },
@@ -280,7 +283,7 @@ export default function Home() {
               PREGUNTA DE HOY
             </Copy>
             <Copy style={{ fontFamily: "NewsreaderItalic", fontSize: 21 }}>
-              “¿Cómo era una tarde cualquiera en tu barrio de la infancia?”
+              {mention ? `“¿Quién es ${mention.name} y qué recuerdas de esa persona?”` : "“¿Cómo era una tarde cualquiera en tu barrio de la infancia?”"}
             </Copy>
           </View>
         </View>

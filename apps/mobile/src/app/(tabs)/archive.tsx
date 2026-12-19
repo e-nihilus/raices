@@ -5,6 +5,9 @@ import { Badge, Card, Copy, Icon, Screen, colors, styles } from "../../component
 import { SharedFamilyTree } from "../../components/SharedTree";
 import { useLibrary } from "../../state/LibraryProvider";
 
+import { answerQuestions } from "../../lib/archive-answer";
+import { formatTime } from "@raices/shared";
+
 export default function Archive() {
   const { data, demo, user } = useLibrary();
   const [query, setQuery] = useState("");
@@ -12,15 +15,10 @@ export default function Archive() {
   const hasQuery = normalizedQuery.length > 0;
   const matches = data.people.filter((person) => `${person.name} ${person.aliases.join(" ")}`.toLowerCase().includes(normalizedQuery));
   const [question, setQuestion] = useState("");
-  const answer = useMemo(() => {
-    const text = question.toLowerCase();
-    const person = data.people.find((p) => text.includes(p.name.toLowerCase().split(" ")[0]));
-    const conversation = person
-      ? data.conversations.find((c) => c.claims.some((claim) => claim.personId === person.id) || c.events.some((event) => event.personIds.includes(person.id)))
-      : data.conversations.find((c) => c.summary);
-    return { person, conversation };
-  }, [data, question]);
-  const ask = (value: string) => setQuestion(value);
+  const [draft, setDraft] = useState("");
+  const answers = useMemo(() => answerQuestions(data, question), [data, question]);
+  const [limit, setLimit] = useState(6);
+  const ask = (value: string) => { setLimit(6); setDraft(value); setQuestion(value.trim()); };
   return (
     <Screen>
       <Badge warm>▤ MEMORIA VIVA Y CONTRASTADA</Badge>
@@ -40,27 +38,34 @@ export default function Archive() {
           <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
             <View style={styles.row}><View style={styles.logo}><Icon name="zap" /></View><Copy kind="label">Archivo Raíces</Copy></View>
             <Copy kind="small" style={{ color: colors.terra }}>SEGÚN LOS RECUERDOS GUARDADOS</Copy>
-            <Copy>
-              {answer.conversation?.summary || "Aún no hay suficiente información en el archivo para responder con rigor. Graba o incorpora documentos para ampliar esta historia."}
-            </Copy>
-            {answer.person && <Badge>{answer.person.name}</Badge>}
-            {answer.conversation && (
-              <Pressable onPress={() => router.push({ pathname: "/memory/[id]", params: { id: answer.conversation!.id } })} style={{ paddingTop: 4 }}>
-                <Copy kind="label" style={{ color: colors.primary }}>Ver fuente: {answer.conversation.title} →</Copy>
+            {answers.map(({text, sources}, index) => <View key={index} style={{ gap: 8 }}>
+            <Copy>{text}</Copy>
+            {sources.slice(0, limit).map((source, i) => (
+              <Pressable key={i} accessibilityRole="button" onPress={() => source.document
+                ? router.push({ pathname: "/document/[id]", params: { id: source.id, citation: source.citation } })
+                : router.push({ pathname: "/memory/[id]", params: { id: source.id, segment: source.segment } })} style={{ gap: 6, paddingVertical: 8 }}>
+                <Copy>«{source.quote}»</Copy>
+                {source.document && source.citation && <Badge warm={!source.confirmed}>{source.confirmed ? "Documento confirmado" : "Documento pendiente"}</Badge>}
+                {source.baseline && <Copy kind="small">Versión conservada al migrar</Copy>}
+                {source.revised && <Copy kind="small">Existe una corrección posterior</Copy>}
+                {source.disputed && <Badge warm>En contradicción</Badge>}
+                <Copy kind="label" style={{ color: colors.primary }}>{[source.title, source.speaker, source.start != null && formatTime(source.start)].filter(Boolean).join(" · ")} →</Copy>
               </Pressable>
-            )}
+            ))}
+            {sources.length > limit && <Pressable accessibilityRole="button" onPress={() => setLimit(limit + 6)}><Copy kind="label">Ver más fuentes</Copy></Pressable>}
+            </View>)}
             <Copy kind="small">Esta respuesta no completa huecos ni convierte testimonios en hechos documentados.</Copy>
           </Card>
         </>
       ) : (
         <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
           <Copy kind="heading">Un archivo que crece contigo</Copy>
-          <Copy>Cuando haya conversaciones procesadas, podrás preguntar por personas, lugares y fuentes sin salir de la aplicación.</Copy>
+          <Copy>Pregunta por una persona o un lugar para consultar las fuentes disponibles.</Copy>
         </Card>
       )}
       <View style={[styles.row, { backgroundColor: colors.white, borderRadius: 28, padding: 8, borderWidth: 1, borderColor: colors.line }]}>
-        <TextInput value={question} onChangeText={setQuestion} placeholder="Escribe tu pregunta…" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1, borderWidth: 0, paddingVertical: 8 }]} />
-        <Pressable accessibilityLabel="Enviar pregunta" onPress={() => setQuestion(question.trim())} style={{ width: 46, height: 46, borderRadius: 24, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}><Icon name="arrow-up" color="white" /></Pressable>
+        <TextInput value={draft} onChangeText={value => { setDraft(value); setQuestion(""); }} onSubmitEditing={() => ask(draft)} placeholder="Escribe tu pregunta…" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1, borderWidth: 0, paddingVertical: 8 }]} />
+        <Pressable accessibilityLabel="Enviar pregunta" onPress={() => ask(draft)} style={{ width: 46, height: 46, borderRadius: 24, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}><Icon name="arrow-up" color="white" /></Pressable>
       </View>
       {user && !demo && <SharedFamilyTree />}
       <TextInput

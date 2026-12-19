@@ -151,6 +151,7 @@ export function createApp(db: Sql) {
   app.get("/health", (_req, res) =>
     res.json({
       ok: true,
+      release: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) || "sources-speakers-v1",
       aiConfigured: aiConfigured(),
       interviewConfigured: interviewConfigured(),
       storage: cloud ? "supabase" : "local",
@@ -966,6 +967,35 @@ export function createApp(db: Sql) {
         family,
       ])
     )[0];
+  app.put("/conversations/:id/speaker", async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const family = res.locals.familyId;
+    const { label, personId, revision } = z.object({
+      label: z.string().min(1).max(120),
+      personId: uuid.nullable(),
+      revision: z.number().int().nonnegative(),
+    }).parse(req.body);
+    const status = await db.transaction(async tx => {
+      await lockFamily(tx, family);
+      const [voice] = await tx.all(
+        `SELECT c.id FROM conversations c JOIN segments s ON s.conversation_id=c.id
+         WHERE c.id=? AND c.family_id=? AND c.status='ready' AND s.speaker=? LIMIT 1`,
+        [id, family, label],
+      );
+      if (!voice) return 404;
+      if (personId && !(await visibleTreePeople(tx, family)).some(p => p.id === personId)) return 404;
+      const params = [personId, res.locals.userId, id, label];
+      const saved = revision === 0
+        ? await tx.all(`INSERT INTO conversation_speakers(person_id,changed_by,conversation_id,speaker,revision)
+            VALUES(?,?,?,?,1) ON CONFLICT DO NOTHING RETURNING revision`, params)
+        : await tx.all(`UPDATE conversation_speakers SET person_id=?,changed_by=?,revision=revision+1
+            WHERE conversation_id=? AND speaker=? AND revision=? RETURNING revision`, [...params, revision]);
+      return saved.length ? 200 : 409;
+    });
+    if (status === 404) return res.status(404).json({ error: "Voz o persona no disponible." });
+    if (status === 409) return res.status(409).json({ error: "Esta voz ha cambiado. Actualiza la biblioteca y revisa la asignación." });
+    res.json({ ok: true });
+  });
   app.patch("/conversations/:id", async (req, res) => {
     const c = await conversation(req.params.id as string, res.locals.familyId);
     if (!c) return res.sendStatus(404);

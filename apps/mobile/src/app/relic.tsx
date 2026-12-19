@@ -72,6 +72,7 @@ export default function Relic() {
           "Fotografía antigua",
           "Documento oficial",
           "Carta",
+          "Objeto familiar",
         ].map((item) => (
           <Pressable
             key={item}

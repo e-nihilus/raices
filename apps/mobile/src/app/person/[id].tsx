@@ -197,6 +197,7 @@ export default function Person() {
   const inferredName = !lib.demo ? inferFamilySurnames(lib.data.people, lib.data.relationships || []).get(person.id) : undefined;
   const conversations = lib.data.conversations.filter(
     (c) =>
+      c.speakers?.some(voice => voice.personId === id) ||
       c.claims.some((cl) => cl.personId === id) ||
       c.events.some((e) => e.personIds.includes(id)),
   );

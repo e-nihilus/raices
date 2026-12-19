@@ -150,7 +150,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   const explicitReference = userId ? (await db.all("SELECT person_id FROM family_reference_people WHERE family_id=? AND user_id=?", [familyId, userId]))[0]?.person_id : null;
   result.documents = [];
   for (const d of await db.all(
-    "SELECT * FROM documents WHERE family_id=? ORDER BY created_at DESC",
+    "SELECT d.*, o.extracted_text AS original, o.origin FROM documents d LEFT JOIN source_documents o ON o.id=d.id WHERE d.family_id=? ORDER BY d.created_at DESC",
     [familyId],
   )) {
     const documentRelationships = (
@@ -210,6 +210,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       status: d.status,
       summary: d.summary,
       text: d.extracted_text,
+      originalText: d.original !== d.extracted_text ? d.original : undefined,
+      origin: d.origin ?? undefined,
       error: d.error,
       personIds: (
         await db.all(
@@ -219,13 +221,15 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       ).map((p) => p.person_id),
       people: (await db.all("SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id WHERE dp.document_id=? ORDER BY p.name", [d.id])).map(personFrom),
       claims: (
-        await db.all("SELECT * FROM document_claims WHERE document_id=?", [
+        await db.all("SELECT c.*, (SELECT o.quote FROM source_document_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_document_claims o WHERE o.id=c.id) AS original_statement FROM document_claims c WHERE c.document_id=?", [
           d.id,
         ])
       ).map((c) => ({
         id: c.id,
         personId: c.person_id,
         quote: c.quote,
+        originalQuote: c.original_quote !== c.quote ? c.original_quote : undefined,
+        originalStatement: c.original_statement !== c.statement ? c.original_statement : undefined,
         statement: c.statement,
         certainty: c.certainty,
       })),
@@ -256,7 +260,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   for (const c of conversations) {
     const segments = (
       await db.all(
-        "SELECT * FROM segments WHERE conversation_id=? ORDER BY start_time",
+        "SELECT s.*, o.text AS original, o.origin FROM segments s LEFT JOIN source_segments o ON o.id=s.id WHERE s.conversation_id=? ORDER BY s.start_time",
         [c.id],
       )
     ).map((s) => ({
@@ -264,16 +268,20 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       start: s.start_time,
       end: s.end_time,
       text: s.text,
+      originalText: s.original !== s.text ? s.original : undefined,
+      origin: s.origin ?? undefined,
       speaker: s.speaker,
     }));
     const claims = (
-      await db.all("SELECT * FROM claims WHERE conversation_id=?", [c.id])
+      await db.all("SELECT c.*, (SELECT o.quote FROM source_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_claims o WHERE o.id=c.id) AS original_statement FROM claims c WHERE c.conversation_id=?", [c.id])
     ).map((x) => ({
       id: x.id,
       conversationId: c.id,
       personId: x.person_id,
       segmentId: x.segment_id,
       quote: x.quote,
+      originalQuote: x.original_quote !== x.quote ? x.original_quote : undefined,
+      originalStatement: x.original_statement !== x.statement ? x.original_statement : undefined,
       statement: x.statement,
       certainty: x.certainty,
     }));
@@ -302,7 +310,11 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
         ).map((x) => x.claim_id),
       });
     }
+    const claimIds = new Set(claims.map(claim => claim.id));
+    const speakers = await db.all("SELECT speaker, person_id, revision FROM conversation_speakers WHERE conversation_id=?", [c.id]);
     result.conversations.push({
+      speakers: speakers.map(row => ({ label: row.speaker, personId: visible.has(row.person_id) ? row.person_id : null, revision: row.revision })),
+      evidenceLinks: relationships.filter(link => claimIds.has(link.claimId)),
       id: c.id,
       title: c.title,
       createdAt: c.created_at,
@@ -534,6 +546,7 @@ export async function mergePeople(
       if (reason) throw new FamilyConflict(reason);
       remaining.push(link);
     }
+    await tx.all("UPDATE conversation_speakers SET person_id=?, revision=revision+1 WHERE person_id=? AND conversation_id IN (SELECT id FROM conversations WHERE family_id=?)", [targetId, sourceId, familyId]);
     await tx.all("UPDATE family_reference_people SET person_id=? WHERE person_id=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE manual_relationships SET person_a=? WHERE person_a=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE manual_relationships SET person_b=? WHERE person_b=? AND family_id=?", [targetId, sourceId, familyId]);

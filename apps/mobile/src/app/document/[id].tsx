@@ -15,7 +15,7 @@ import { documentUrl, request } from "../../lib/api";
 import { useLibrary } from "../../state/LibraryProvider";
 
 export default function DocumentDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, citation } = useLocalSearchParams<{ id: string; citation?: string }>();
   const lib = useLibrary();
   const [deleting, setDeleting] = useState(false);
   const [searchId, setSearchId] = useState("");
@@ -28,6 +28,7 @@ export default function DocumentDetail() {
         <Copy>No se encuentra el documento.</Copy>
       </Screen>
     );
+  const source = doc.claims.find(claim => claim.id === citation);
   const tree = new Map(lib.data.people.map((p) => [p.id, p]));
   const known = new Set(
     (lib.data.relationships || []).map(relationshipIdentityKey),
@@ -56,6 +57,7 @@ export default function DocumentDetail() {
     <Screen back title="Fuente documental">
       <Badge warm>{doc.kind}</Badge>
       <Copy kind="title">{doc.title}</Copy>
+      {source && <Card><Copy kind="label">Cita del archivo</Copy><Copy>{source.originalQuote ?? source.quote}</Copy></Card>}
       <Copy kind="small">
         {doc.fileName} · {new Date(doc.createdAt).toLocaleDateString("es-ES")}
       </Copy>
@@ -253,6 +255,7 @@ export default function DocumentDetail() {
               <View key={claim.id} style={{ gap: 6, marginTop: 8 }}>
                 <Copy>{claim.statement}</Copy>
                 <Copy kind="small">“{claim.quote}”</Copy>
+                {claim.originalQuote && <Copy kind="small">Cita conservada · “{claim.originalQuote}”</Copy>}
                 {links.map((r) => (
                   <Copy key={r.id} kind="label">
                     {name(r.fromId)} · {r.type} de {name(r.toId)}
@@ -345,6 +348,10 @@ export default function DocumentDetail() {
             Comprueba posibles errores de lectura en el original.
           </Copy>
           <Copy>{doc.text}</Copy>
+          {doc.originalText != null && <>
+            <Copy kind="label">{doc.origin === "baseline" ? "Texto conservado al migrar" : "Lectura inicial"}</Copy>
+            <Copy>{doc.originalText}</Copy>
+          </>}
         </Card>
       )}
       {doc.status === "ready" && !doc.text && (

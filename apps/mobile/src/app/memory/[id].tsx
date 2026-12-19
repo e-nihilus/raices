@@ -20,6 +20,9 @@ import { AudioPlayer } from "../../components/AudioPlayer";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
 import { shareAudio } from "../../lib/audio-files";
+import { SpeakerReview } from "../../components/SpeakerReview";
+import { speakerContext } from "../../lib/speaker-review";
+import { candidatesFor } from "../../lib/archive-search";
 function ClaimAction({
   label,
   icon,
@@ -58,7 +61,8 @@ function ClaimAction({
   );
 }
 export default function Memory() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, segment } = useLocalSearchParams<{ id: string; segment?: string }>();
+  const [searches, setSearches] = useState<Record<string,string>>({});
   const lib = useLibrary();
   const c = lib.data.conversations.find((c) => c.id === id);
   const [tab, setTab] = useState("summary"),
@@ -77,6 +81,9 @@ export default function Memory() {
     [claimText, setClaimText] = useState(""),
     [quoteText, setQuoteText] = useState(""),
     [replaceThroughout, setReplaceThroughout] = useState(true);
+  const assignments = new Map((c?.speakers || []).flatMap(row => row.personId ? [[row.label, row.personId] as const] : []));
+  const voices = [...new Set(c?.segments.flatMap(s => s.speaker ? [s.speaker] : []))];
+  const source = c?.segments.find(s => s.id === segment);
   if (!c)
     return (
       <Screen back>
@@ -95,6 +102,12 @@ export default function Memory() {
         · {new Date(c.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
         {" · "}{c.duration ? `Duración: ${formatTime(c.duration)}` : "Audio importado"}
       </Copy>
+      {source && <Card>
+        <Copy kind="small">{speakerContext(source, assignments, lib.data.people)}</Copy>
+        <Copy>{source.originalText ?? source.text}</Copy>
+        {source.originalText != null && <Copy kind="small">Versión corregida · {source.text}</Copy>}
+        <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />
+      </Card>}
       <AudioPlayer conversation={c} seek={seek} />
       <View style={styles.row}>
         {[
@@ -162,7 +175,9 @@ export default function Memory() {
             {c.pendingPeople.map((person) => <View key={person.id} style={{ gap: 8 }}>
               <Badge warm>Por confirmar</Badge>
               <Copy>¿A quién se refiere «{person.name}»?</Copy>
-              {lib.data.people.map((candidate) => <Button key={candidate.id} secondary label={`${person.candidateIds.includes(candidate.id) ? "Posible coincidencia: " : "Vincular con "}${candidate.name}`} onPress={() => void lib.run(async () => {
+              <TextInput accessibilityLabel={`Buscar otra coincidencia para ${person.name}`} placeholder="Buscar por nombre o apodo" style={styles.input} value={searches[person.id] || ""} onChangeText={text => setSearches(prev => ({...prev, [person.id]: text}))} />
+              <Copy kind="small">Puedes dejar esta identificación pendiente. Para acotar la búsqueda, añade el apellido.</Copy>
+              {candidatesFor(person, lib.data.people, searches[person.id] || "").map((candidate) => <Button key={candidate.id} secondary label={`${person.candidateIds.includes(candidate.id) ? "Posible coincidencia: " : "Vincular con "}${candidate.name}`} onPress={() => void lib.run(async () => {
                 await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`, { method: "POST", body: JSON.stringify({ action: "existing", targetId: candidate.id }) });
                 await lib.refresh();
               })} />)}
@@ -203,7 +218,7 @@ export default function Memory() {
                     </Copy>
                     <Copy kind="small">
                       Fuente: esta conversación ·{" "}
-                      {segment?.speaker || "Hablante sin identificar"} ·{" "}
+                      {segment ? speakerContext(segment, assignments, lib.data.people) : "Hablante sin identificar"} ·{" "}
                       {formatTime(segment?.start || 0)}
                     </Copy>
                     {segment && (
@@ -384,6 +399,8 @@ export default function Memory() {
                       <Copy kind="small">
                         Cita de la transcripción: “{cl.quote}”
                       </Copy>
+                      {cl.originalQuote && <Copy kind="small">Cita conservada · “{cl.originalQuote}”</Copy>}
+                      {cl.originalStatement && <Copy kind="small">Interpretación anterior a las correcciones · {cl.originalStatement}</Copy>}
                       {!c.demo && (
                         <View
                           style={{
@@ -433,6 +450,22 @@ export default function Memory() {
         </>
       ) : (
         <>
+          {!c.demo && !!voices.length && !!lib.data.people.length && <>
+            <Copy kind="heading">¿Quién habla?</Copy>
+            <Copy kind="small">Cada asignación se guarda en este recuerdo. Puedes cambiarla o quitarla. La lectura de los parentescos es orientativa y no modifica el árbol.</Copy>
+            {voices.map(label => <SpeakerReview key={c.id + label} label={label} people={lib.data.people} selected={assignments.get(label)} assign={personId => {
+              void lib.run(async () => {
+                try {
+                  await request(`/conversations/${c.id}/speaker`, {
+                    method: "PUT",
+                    body: JSON.stringify({ label, personId: personId ?? null, revision: c.speakers?.find(row => row.label === label)?.revision ?? 0 }),
+                  });
+                } finally {
+                  await lib.refresh();
+                }
+              });
+            }} />)}
+          </>}
           {c.segments.length ? (
             c.segments.map((s) => (
               <Pressable
@@ -445,9 +478,10 @@ export default function Memory() {
                 <Card>
                   <Copy kind="small" style={{ color: colors.primary }}>
                     {formatTime(s.start)} ·{" "}
-                    {s.speaker || "Hablante sin identificar"}
+                    {speakerContext(s, assignments, lib.data.people)}
                   </Copy>
                   <Copy>{s.text}</Copy>
+                  {s.originalText != null && <Copy kind="small">{s.origin === "baseline" ? "Texto conservado al migrar" : "Transcripción inicial"} · {s.originalText}</Copy>}
                 </Card>
               </Pressable>
             ))

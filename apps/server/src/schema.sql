@@ -71,3 +71,87 @@ CREATE TABLE IF NOT EXISTS voice_tree_sessions (
   undone INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS voice_tree_owner ON voice_tree_sessions(family_id,user_id,created_at);
+
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS conversation_speakers (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  speaker TEXT NOT NULL,
+  person_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+  revision INTEGER NOT NULL,
+  changed_by TEXT NOT NULL,
+  PRIMARY KEY(conversation_id,speaker)
+);
+CREATE INDEX IF NOT EXISTS speaker_person ON conversation_speakers(person_id);
+
+CREATE TABLE IF NOT EXISTS source_segments (
+  id TEXT PRIMARY KEY REFERENCES segments(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, speaker TEXT, start_time REAL NOT NULL, end_time REAL NOT NULL,
+  origin TEXT NOT NULL CHECK(origin IN ('baseline','capture'))
+);
+INSERT INTO source_segments (id, text, speaker, start_time, end_time, origin)
+SELECT id, text, speaker, start_time, end_time, 'baseline' FROM segments WHERE 1=1
+ON CONFLICT(id) DO NOTHING;
+CREATE TRIGGER IF NOT EXISTS capture_segments_0 AFTER INSERT ON segments
+BEGIN
+  INSERT INTO source_segments (id, text, speaker, start_time, end_time, origin) VALUES (NEW.id, NEW.text, NEW.speaker, NEW.start_time, NEW.end_time, 'capture') ON CONFLICT(id) DO NOTHING;
+END;
+CREATE TRIGGER IF NOT EXISTS protect_source_segments BEFORE UPDATE ON source_segments
+BEGIN
+  SELECT RAISE(ABORT, 'Fuente protegida');
+END;
+
+CREATE TABLE IF NOT EXISTS source_claims (
+  id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,
+  quote TEXT NOT NULL, statement TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK(origin IN ('baseline','capture'))
+);
+INSERT INTO source_claims (id, quote, statement, origin)
+SELECT id, quote, statement, 'baseline' FROM claims WHERE 1=1
+ON CONFLICT(id) DO NOTHING;
+CREATE TRIGGER IF NOT EXISTS capture_claims_0 AFTER INSERT ON claims
+BEGIN
+  INSERT INTO source_claims (id, quote, statement, origin) VALUES (NEW.id, NEW.quote, NEW.statement, 'capture') ON CONFLICT(id) DO NOTHING;
+END;
+CREATE TRIGGER IF NOT EXISTS protect_source_claims BEFORE UPDATE ON source_claims
+BEGIN
+  SELECT RAISE(ABORT, 'Fuente protegida');
+END;
+
+CREATE TABLE IF NOT EXISTS source_document_claims (
+  id TEXT PRIMARY KEY REFERENCES document_claims(id) ON DELETE CASCADE,
+  quote TEXT NOT NULL, statement TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK(origin IN ('baseline','capture'))
+);
+INSERT INTO source_document_claims (id, quote, statement, origin)
+SELECT id, quote, statement, 'baseline' FROM document_claims WHERE 1=1
+ON CONFLICT(id) DO NOTHING;
+CREATE TRIGGER IF NOT EXISTS capture_document_claims_0 AFTER INSERT ON document_claims
+BEGIN
+  INSERT INTO source_document_claims (id, quote, statement, origin) VALUES (NEW.id, NEW.quote, NEW.statement, 'capture') ON CONFLICT(id) DO NOTHING;
+END;
+CREATE TRIGGER IF NOT EXISTS protect_source_document_claims BEFORE UPDATE ON source_document_claims
+BEGIN
+  SELECT RAISE(ABORT, 'Fuente protegida');
+END;
+
+CREATE TABLE IF NOT EXISTS source_documents (
+  id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  extracted_text TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK(origin IN ('baseline','capture'))
+);
+INSERT INTO source_documents (id, extracted_text, origin)
+SELECT id, extracted_text, 'baseline' FROM documents WHERE extracted_text <> ''
+ON CONFLICT(id) DO NOTHING;
+CREATE TRIGGER IF NOT EXISTS capture_documents_0 AFTER INSERT ON documents WHEN (NEW.extracted_text <> '')
+BEGIN
+  INSERT INTO source_documents (id, extracted_text, origin) VALUES (NEW.id, NEW.extracted_text, 'capture') ON CONFLICT(id) DO NOTHING;
+END;
+CREATE TRIGGER IF NOT EXISTS capture_documents_1 AFTER UPDATE OF extracted_text ON documents WHEN (NEW.extracted_text <> '')
+BEGIN
+  INSERT INTO source_documents (id, extracted_text, origin) VALUES (NEW.id, NEW.extracted_text, 'capture') ON CONFLICT(id) DO NOTHING;
+END;
+CREATE TRIGGER IF NOT EXISTS protect_source_documents BEFORE UPDATE ON source_documents
+BEGIN
+  SELECT RAISE(ABORT, 'Fuente protegida');
+END;
+COMMIT;

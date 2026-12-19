@@ -1,5 +1,7 @@
 # Siguientes etapas
 
+Véase la [auditoría funcional V1 y el orden de entregas](AUDITORIA-FUNCIONAL-V1.md).
+
 ## Entregado
 
 - Monorepo, React Native/Expo, backend Node y esquema compartido.

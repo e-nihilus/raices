@@ -15,6 +15,8 @@ export const segmentSchema = z.object({
   end: z.number().nonnegative(),
   text: z.string(),
   speaker: z.string().nullable(),
+  originalText: z.string().optional(),
+  origin: z.enum(["baseline", "capture"]).optional(),
 });
 export type Segment = z.infer<typeof segmentSchema>;
 export const extractionSchema = z.object({
@@ -70,6 +72,8 @@ export type Claim = {
   personId: string | null;
   segmentId: string;
   quote: string;
+  originalQuote?: string;
+  originalStatement?: string;
   statement: string;
   certainty: Certainty;
 };
@@ -102,6 +106,8 @@ export type Conversation = {
   bookmarks: number[];
   demo?: boolean;
   pendingPeople?: Person[];
+  speakers?: { label: string; personId: string | null; revision: number }[];
+  evidenceLinks?: Relationship[];
 };
 export type Relationship = {
   id: string;
@@ -175,6 +181,8 @@ export type FamilyDocument = {
   status: "queued" | "reading" | "extracting" | "ready" | "failed";
   summary: string;
   text: string;
+  originalText?: string;
+  origin?: "baseline" | "capture";
   error: string | null;
   personIds: string[];
   people?: (Person & { matches?: { id: string; reason: string }[] })[];
@@ -183,6 +191,8 @@ export type FamilyDocument = {
     id: string;
     personId: string | null;
     quote: string;
+    originalQuote?: string;
+    originalStatement?: string;
     statement: string;
     certainty: Certainty;
   }[];
