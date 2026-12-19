@@ -37,13 +37,16 @@ export function AudioPlayer({
   }, [id, audioUri, demo]);
   useEffect(() => {
     // Buffering and library refreshes must not replay an old seek request.
-    if (!seek || !status.isLoaded || lastSeek.current === seek.nonce) return;
+    if (!uri || !seek || lastSeek.current === seek.nonce) return;
+    // Expo Web initially reports a loaded status even before the signed
+    // audio URL has arrived. Wait for the actual media's loadeddata event.
+    if (!status.isLoaded || (Platform.OS === "web" && !player.isLoaded)) return;
     lastSeek.current = seek.nonce;
     void run(async () => {
       await player.seekTo(seek.time);
       player.play();
     });
-  }, [seek, player, status.isLoaded, run]);
+  }, [uri, seek, player, status, run]);
   return (
     <View
       style={{
@@ -59,7 +62,7 @@ export function AudioPlayer({
           accessibilityLabel={
             status.playing ? "Pausar audio" : "Escuchar audio"
           }
-          disabled={!uri || !status.isLoaded}
+          disabled={!uri || !status.isLoaded || (Platform.OS === "web" && !player.isLoaded)}
           onPress={() =>
             void run(async () => {
               if (status.playing) player.pause();
