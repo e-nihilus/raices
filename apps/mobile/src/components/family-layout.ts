@@ -1,4 +1,4 @@
-import { createsAncestryCycle, type Person } from "@raices/shared";
+import { coupleKey, createsAncestryCycle, type Person } from "@raices/shared";
 import type { FamilyGraph } from "./family-graph";
 
 type Point = { x: number; y: number };
@@ -16,7 +16,7 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
     const pair = [a, b].sort() as [string, string];
     pairsByKey.set(JSON.stringify(pair), pair);
   };
-  for (const [a, b] of graph.partners) addPair(a, b);
+  for (const [a, b] of [...graph.partners,...(graph.formerPartners??[])]) addPair(a, b);
   for (const parents of graph.parentsByChild.values()) {
     const [a, b] = parents;
     if (parents.size === 2 && !createsAncestryCycle(graph.parentsByChild, a, b) && !createsAncestryCycle(graph.parentsByChild, b, a)) addPair(a, b);
@@ -131,6 +131,31 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
       blocks.set(key, [...(blocks.get(key) || []), person]);
     }
     const ordered = [...blocks.values()];
+    // Compact connected blocks after centering. Keep unrelated names outside
+    // a couple and put the shared parent in the middle of a blended family.
+    const active=new Set(graph.partners.map(pair=>[...pair].sort().join("|")));
+    const neighbours=new Map<string,Set<string>>();
+    for(const [a,b] of pairs){
+      if(!neighbours.has(a))neighbours.set(a,new Set());
+      if(!neighbours.has(b))neighbours.set(b,new Set());
+      neighbours.get(a)!.add(b);neighbours.get(b)!.add(a);
+    }
+    const hubs=ordered.filter(block=>block.length===1&&neighbours.has(block[0].id))
+      .sort((a,b)=>neighbours.get(b[0].id)!.size-neighbours.get(a[0].id)!.size);
+    const placed=new Set<string>();
+    for(const hub of hubs){
+      const id=hub[0].id;
+      if(placed.has(id))continue;
+      const adjacent=ordered.filter(block=>block.length===1&&!placed.has(block[0].id)&&neighbours.get(id)!.has(block[0].id));
+      if(!adjacent.length)continue;
+      const priority=(block:Person[])=>Number(active.has([id,block[0].id].sort().join("|")));
+      adjacent.sort((a,b)=>priority(a)-priority(b));
+      const first=adjacent.pop()!;
+      const near=[...adjacent,hub,first];
+      const index=Math.max(0,Math.round(near.reduce((sum,b)=>sum+ordered.indexOf(b),0)/near.length-(near.length-1)/2));
+      for(const block of near){placed.add(block[0].id);ordered.splice(ordered.indexOf(block),1)}
+      ordered.splice(index,0,...near);
+    }
     for (const [a, b] of pairs) {
       const ai = ordered.findIndex((block) => block.some((person) => person.id === a));
       const bi = ordered.findIndex((block) => block.some((person) => person.id === b));
@@ -163,7 +188,7 @@ export const NODE_WIDTH = 142;
 export const NODE_HEIGHT = 112;
 
 export function realFamilySegments(graph: FamilyGraph, positions: Record<string, Point>) {
-  type Segment = { x1: number; y1: number; x2: number; y2: number; partner?: boolean; heart?: boolean };
+  type Segment = { x1: number; y1: number; x2: number; y2: number; partner?: boolean; former?:boolean; marker?: "heart" | "rings" | "broken" };
   const segments: Segment[] = [];
   const couples = new Set<string>();
   const pairLineY = (a: string, b: string) => {
@@ -173,7 +198,9 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
     const obstructed = Object.entries(positions).some(([id, point]) => id !== a && id !== b && point.y === first.y && point.x > left && point.x < right);
     return first.y + (obstructed ? NODE_HEIGHT + 16 : NODE_HEIGHT / 2);
   };
-  const addCouple = (a: string, b: string, partner = false) => {
+  const marker = (a:string, b:string, former:boolean) =>
+    former ? "broken" : graph.marriages?.has(coupleKey(a,b)) ? "rings" : "heart";
+  const addCouple = (a: string, b: string, partner = false, former=false) => {
     const key = [a, b].sort().join("|");
     const first = positions[a];
     const second = positions[b];
@@ -183,11 +210,11 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
     couples.add(key);
     const routedBelow = y > first.y + NODE_HEIGHT;
     if (routedBelow) {
-      segments.push({ partner, x1: first.x, y1: first.y + NODE_HEIGHT, x2: first.x, y2: y });
-      segments.push({ partner, x1: second.x, y1: second.y + NODE_HEIGHT, x2: second.x, y2: y });
+      segments.push({ partner, former, x1: first.x, y1: first.y + NODE_HEIGHT, x2: first.x, y2: y });
+      segments.push({ partner, former, x1: second.x, y1: second.y + NODE_HEIGHT, x2: second.x, y2: y });
     }
     segments.push({
-      partner, heart: partner,
+      partner, former, marker: partner ? marker(a,b,former) : undefined,
       x1: Math.min(first.x, second.x) + (routedBelow ? 0 : NODE_WIDTH / 2),
       y1: y,
       x2: Math.max(first.x, second.x) - (routedBelow ? 0 : NODE_WIDTH / 2),
@@ -197,17 +224,18 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
   };
   // For a cross-generation couple, use the outer margin, clear of the cards.
   const margin = Math.min(...Object.values(positions).map((p) => p.x)) - NODE_WIDTH / 2 - 20;
-  graph.partners.forEach(([a, b]) => {
-    if (addCouple(a, b, true) !== null) return;
+  [...graph.partners,...(graph.formerPartners??[])].forEach(([a, b],i) => {
+    const former=i>=graph.partners.length;
+    if (addCouple(a, b, true,former) !== null) return;
     const first = positions[a], second = positions[b];
     if (!first || !second) return;
     const y1 = first.y - 18, y2 = second.y - 18;
     segments.push(
-      { partner: true, x1: first.x, y1: first.y, x2: first.x, y2: y1 },
-      { partner: true, x1: margin, y1, x2: first.x, y2: y1 },
-      { partner: true, heart: true, x1: margin, y1, x2: margin, y2 },
-      { partner: true, x1: margin, y1: y2, x2: second.x, y2 },
-      { partner: true, x1: second.x, y1: y2, x2: second.x, y2: second.y },
+      { partner: true, former, x1: first.x, y1: first.y, x2: first.x, y2: y1 },
+      { partner: true, former, x1: margin, y1, x2: first.x, y2: y1 },
+      { partner: true, former, marker: marker(a,b,former), x1: margin, y1, x2: margin, y2 },
+      { partner: true, former, x1: margin, y1: y2, x2: second.x, y2 },
+      { partner: true, former, x1: second.x, y1: y2, x2: second.x, y2: second.y },
     );
   });
   const families = new Map<string, { parents: string[]; children: string[] }>();

@@ -7,9 +7,11 @@ import { Copy, Icon, colors, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 export function AudioPlayer({
   conversation,
+  position,
   seek,
 }: {
   conversation: Conversation;
+  position?:number;
   seek?: { time: number; nonce: number };
 }) {
   const [uri, setUri] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function AudioPlayer({
   useEffect(() => {
     let active = true;
     let source: string | undefined;
-    void audioUrl({ id, audioUri, demo })
+    void audioUrl({ id, audioUri, demo },position)
       .then((url) => {
         source = url;
         if (active) setUri(url);
@@ -34,7 +36,7 @@ export function AudioPlayer({
       if (Platform.OS === "web" && source?.startsWith("blob:"))
         URL.revokeObjectURL(source);
     };
-  }, [id, audioUri, demo]);
+  }, [id, audioUri, demo,position]);
   useEffect(() => {
     // Buffering and library refreshes must not replay an old seek request.
     if (!uri || !seek || lastSeek.current === seek.nonce) return;
@@ -85,7 +87,7 @@ export function AudioPlayer({
           <Icon name={status.playing ? "pause" : "play"} color="white" />
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
-          <Copy kind="label">La voz original</Copy>
+          <Copy kind="label">{position?"Respuesta "+position:conversation.originalCount?"Entrevista completa":"La voz original"}</Copy>
           <Copy kind="small">
             {uri
               ? `${formatTime(status.currentTime)} / ${formatTime(status.duration || conversation.duration)}`

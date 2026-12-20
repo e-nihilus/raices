@@ -1,6 +1,8 @@
 {
   "expo": {
-    "name": "Raíces",
+    "name": "Origins",
+    "description": "Origins reúne tus conversaciones, documentos e historias familiares.",
+    "icon": "./assets/origins.png",
     "slug": "raices-memoria-familiar",
     "scheme": "raices",
     "version": "0.1.0",
@@ -14,22 +16,26 @@
       "package": "com.raices.memoria"
     },
     "web": {
+      "lang": "es",
+      "themeColor": "#385645",
+      "description": "Guarda recuerdos, explora tu árbol familiar y consulta las fuentes de cada historia en Origins.",
+      "favicon": "./assets/origins.png",
       "bundler": "metro",
       "output": "single",
-      "name": "Raíces"
+      "name": "Origins"
     },
     "plugins": [
       "expo-router",
       [
         "expo-audio",
         {
-          "microphonePermission": "Raíces necesita el micrófono para conservar tus conversaciones familiares.",
+          "microphonePermission": "Origins necesita el micrófono para conservar tus conversaciones familiares.",
           "enableBackgroundRecording": true
         }
       ],
       "expo-font",
       "expo-sharing",
-      "expo-splash-screen",
+      ["expo-splash-screen", { "image": "./assets/origins.png", "imageWidth": 144, "backgroundColor": "#f6fbf5" }],
       "expo-secure-store"
     ],
     "experiments": {

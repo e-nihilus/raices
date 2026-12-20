@@ -70,7 +70,7 @@ function ClaimReview({ current, count, skip }: {
         <Copy>{current.claim.statement}</Copy>
         <Copy kind="small">Cita original: “{current.claim.quote}”</Copy>
       </Card>
-      {turns.map((turn, i) => <Card key={i} style={{ backgroundColor: turn.role === "assistant" ? colors.soft : colors.white }}><Copy kind="small">{turn.role === "assistant" ? "Raíces" : "Tú"}</Copy><Copy>{turn.text}</Copy></Card>)}
+      {turns.map((turn, i) => <Card key={i} style={{ backgroundColor: turn.role === "assistant" ? colors.soft : colors.white }}><Copy kind="small">{turn.role === "assistant" ? "Origins" : "Tú"}</Copy><Copy>{turn.text}</Copy></Card>)}
       {proposal && (proposal.action === "confirm" || (proposal.action === "correct" && proposal.statement)) && <Card>
         <Copy kind="heading">Comprueba antes de guardar</Copy>
         <Copy>{proposal.action === "confirm" ? proposal.originalStatement : proposal.statement}</Copy>

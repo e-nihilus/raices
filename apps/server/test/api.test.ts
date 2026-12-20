@@ -23,11 +23,18 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
     assert.equal(account.status, 201);
     const headers = { Authorization: `Bearer ${(await account.json()).token}` };
     const id = randomUUID();
+    const participant = randomUUID();
+    await db.all(
+      "INSERT INTO people(id,name,family_id) SELECT ?, 'Ivo', id FROM families",
+      [participant],
+    );
     const form = () => {
       const body = new FormData();
       body.append("id", id);
+      body.append("participantIds", JSON.stringify([participant, participant]));
       body.append("title", "La infancia");
       body.append("duration", "12");
+      body.append("bookmarks", "[]");
       body.append("createdAt", "2026-12-12T16:18:00.000Z");
       body.append(
         "audio",
@@ -57,8 +64,13 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       200,
     );
     const library = await (await fetch(`${url}/library`, { headers })).json();
+    assert.deepEqual(library.conversations[0].participantIds, [participant]);
+    assert.deepEqual(library.conversations[0].speakers, []);
     assert.equal(library.conversations.length, 1);
-    assert.equal(library.conversations[0].createdAt, "2026-12-12T16:18:00.000Z");
+    assert.equal(
+      library.conversations[0].createdAt,
+      "2026-12-12T16:18:00.000Z",
+    );
     const documentForm = new FormData();
     documentForm.append("title", "Partida familiar");
     documentForm.append("kind", "Documento oficial");
@@ -109,6 +121,63 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       ).status,
       404,
     );
+    const duplicate = await fetch(url + "/documents", {
+      method: "POST",
+      headers,
+      body: documentForm,
+    });
+    assert.equal(duplicate.status, 201);
+    const copy = (await duplicate.json()).id;
+    const claim = randomUUID(),
+      quote = "Una línea. Otra línea.";
+    await db.all(
+      "UPDATE documents SET status='ready',extracted_text=? WHERE id=?",
+      [quote, documentId],
+    );
+    await db.all("INSERT INTO document_claims VALUES(?,?,NULL,?,?,'pending')", [
+      claim,
+      documentId,
+      quote,
+      quote,
+    ]);
+    const passages = [
+      { page: 1, zone: "Margen", quote: "Una línea." },
+      { page: 2, zone: "Pie", quote: "Otra línea." },
+    ];
+    const locate = async (
+      rows = passages,
+      revision = 0,
+      auth = headers,
+      doc = documentId,
+    ) =>
+      (
+        await fetch(
+          url + "/documents/" + doc + "/claims/" + claim + "/passages",
+          {
+            method: "POST",
+            headers: { ...auth, "Content-Type": "application/json" },
+            body: JSON.stringify({ revision, passages: rows }),
+          },
+        )
+      ).status;
+    assert.equal(await locate(passages, 0, strangerHeaders), 404);
+    assert.equal(await locate(passages, 0, headers, copy), 404);
+    assert.equal(await locate([{ ...passages[0], quote: "Inventada" }]), 422);
+    assert.equal(await locate(), 200);
+    assert.equal(await locate(), 200);
+    assert.equal(await locate([]), 409);
+    const reviewed = (
+      await (await fetch(url + "/library", { headers })).json()
+    ).documents.find((d: { id: string }) => d.id === documentId);
+    assert.deepEqual(reviewed.identicalFiles, [copy]);
+    assert.deepEqual(reviewed.claims[0].passages, passages);
+    assert.equal(reviewed.claims[0].certainty, "pending");
+    assert.equal(reviewed.claims[0].passageRevision, 1);
+    assert.equal(
+      (await fetch(url + "/documents/" + copy, { method: "DELETE", headers }))
+        .status,
+      200,
+    );
     const signed = await (
       await fetch(`${url}/conversations/${id}/audio-url`, { headers })
     ).json();
@@ -151,6 +220,8 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
         .length,
       0,
     );
+    assert.deepEqual(await db.all("SELECT * FROM document_passages"), []);
+    assert.deepEqual(await db.all("SELECT * FROM document_fingerprints"), []);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();

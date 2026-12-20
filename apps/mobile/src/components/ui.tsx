@@ -19,7 +19,7 @@ export const colors = {
   ink: "#181d1a",
   muted: "#5c6560",
   primary: "#385645",
-  sage: "#506e5c",
+  sage: "#496652",
   soft: "#f0f5f0",
   mint: "#c9ead4",
   line: "#e5e9e4",
@@ -34,7 +34,13 @@ export function Copy({
   ...props
 }: TextProps & { kind?: "body" | "title" | "heading" | "small" | "label" }) {
   return (
-    <Text {...props} style={[styles[kind], style]}>
+    <Text
+      accessibilityRole={
+        kind === "heading" || kind === "title" ? "header" : undefined
+      }
+      {...props}
+      style={[styles[kind], style]}
+    >
       {children}
     </Text>
   );
@@ -48,7 +54,17 @@ export function Icon({
   size?: number;
   color?: ColorValue;
 }) {
-  return <Feather name={name} size={size} color={color} />;
+  return (
+    <Feather
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      name={name}
+      size={size}
+      color={color}
+    />
+  );
 }
 export function Button({
   label,
@@ -71,7 +87,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || loading }}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed }) => [
@@ -93,6 +109,7 @@ export function Button({
         style={{
           color: secondary ? colors.primary : colors.white,
           textAlign: "center",
+          flexShrink: 1,
         }}
       >
         {label}
@@ -147,7 +164,7 @@ export function Screen({
       style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}
     >
       <View style={[styles.header, wide && { maxWidth: 1280 }]}>
-        <View style={styles.row}>
+        <View style={[styles.row, { flex: 1 }]}>
           {back ? (
             <Pressable
               accessibilityLabel="Volver"
@@ -164,12 +181,8 @@ export function Screen({
               <Icon name="git-branch" size={20} />
             </View>
           )}
-          <Copy
-            kind="heading"
-            numberOfLines={1}
-            style={{ flexShrink: 1, color: colors.primary }}
-          >
-            {title || "Raíces"}
+          <Copy kind="heading" style={{ flexShrink: 1, color: colors.primary }}>
+            {title || "Origins"}
           </Copy>
         </View>
         <Pressable
@@ -257,8 +270,8 @@ export const styles = StyleSheet.create({
   },
   small: {
     fontFamily: "Jakarta",
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
     color: colors.muted,
   },
   label: {
@@ -275,7 +288,7 @@ export const styles = StyleSheet.create({
     alignSelf: "center",
   },
   header: {
-    height: 72,
+    minHeight: 72,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -301,6 +314,7 @@ export const styles = StyleSheet.create({
   },
   button: {
     minHeight: 56,
+    maxWidth: "100%",
     borderRadius: 30,
     paddingHorizontal: 22,
     paddingVertical: 14,
@@ -321,6 +335,8 @@ export const styles = StyleSheet.create({
   },
   badge: {
     alignSelf: "flex-start",
+    maxWidth: "100%",
+    flexShrink: 1,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
@@ -336,7 +352,7 @@ export const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#78877c",
   },
   demo: {
     backgroundColor: "#fff2e7",

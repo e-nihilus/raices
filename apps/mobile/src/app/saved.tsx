@@ -95,7 +95,7 @@ export default function Saved() {
       <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
         <View style={styles.row}>
           <Icon name="zap" color={colors.terra} />
-          <Copy kind="heading">Lo que Raíces organizará</Copy>
+          <Copy kind="heading">Lo que Origins organizará</Copy>
         </View>
         <Copy style={{ color: colors.muted }}>
           La transcripción conservará fragmentos, personas, lugares y acontecimientos con su fuente. Todo dato nuevo quedará pendiente de revisión.
@@ -109,7 +109,7 @@ export default function Saved() {
       <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
         <Copy kind="heading">Para la próxima sobremesa</Copy>
         <Copy style={{ color: colors.muted }}>
-          Cuando termine el análisis, Raíces propondrá preguntas para completar recuerdos y contrastar datos con la familia.
+          Cuando termine el análisis, Origins propondrá preguntas para completar recuerdos y contrastar datos con la familia.
         </Copy>
       </Card>
       <Button

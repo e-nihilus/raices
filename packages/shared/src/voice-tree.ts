@@ -8,15 +8,8 @@ import {
   type Relationship,
 } from "./index.ts";
 
-export const voiceTypes = [
-  "padre",
-  "madre",
-  "hijo",
-  "hija",
-  "hermano",
-  "hermana",
-  "pareja",
-] as const;
+import { relativeTypes, familyVariant } from "./family-types.ts";
+export const voiceTypes = relativeTypes;
 export const voiceTurnLimit = 8;
 export const voiceHistory = z
   .array(
@@ -112,14 +105,15 @@ export function checkVoiceBatch(
     )
       return "Uno de los vínculos ya existe o está repetido. Desmárcalo para continuar.";
     const role = link.type;
-    if (role !== "pareja") {
+    if (role !== "pareja" && !familyVariant(role)) {
       const child = role === "hijo" || role === "hija";
       const restrictions = manualRelativeRestrictions(
         all,
         graph,
         child ? link.fromId : link.toId,
       );
-      const reason = restrictions[child ? "progenitor" : role];
+      const field = child ? "progenitor" : role;
+      const reason = restrictions[field as keyof typeof restrictions];
       if (reason) return reason;
     }
     graph.push({ ...link, id: "preview-" + graph.length, claimId: "" });

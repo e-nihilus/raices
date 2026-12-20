@@ -1,21 +1,47 @@
-import type { Person, Segment } from "@raices/shared";
+import type { Person, Segment, Conversation } from "@raices/shared";
 
-// Assignments are scoped to one recording. A missing label cannot identify a voice.
+export function effectiveVoice(
+  segment: Segment,
+  assignments: ReadonlyMap<string, string>,
+) {
+  const override = segment.voiceOverride;
+  if (override && !override.inherit) return override.personId;
+  return segment.speaker ? (assignments.get(segment.speaker) ?? null) : null;
+}
+export function voiceMap(c: Conversation) {
+  return new Map(
+    (c.speakers ?? []).flatMap((v) =>
+      v.personId ? [[v.label, v.personId] as const] : [],
+    ),
+  );
+}
+export function perspective(text: string, name: string) {
+  return [
+    ...new Set(
+      [
+        ...text.matchAll(
+          /\bmi\s+(padre|madre|t[ií][oa]|herman[oa]|prim[oa]|abuel[oa]|hij[oa]|pareja)\b/gi,
+        ),
+      ].map((m) => m[1].toLowerCase()),
+    ),
+  ].map((term) => `«mi ${term}» → ${term} de ${name}`);
+}
 export function speakerContext(
   segment: Segment,
   assignments: ReadonlyMap<string, string>,
   people: Person[],
 ) {
-  const id = segment.speaker && assignments.get(segment.speaker);
-  const person = id && people.find((p) => p.id === id);
-  if (!person) return segment.speaker || "Hablante sin identificar";
-  const terms = [
-    ...segment.text.matchAll(/\bmi\s+(padre|madre|t[ií][oa]|herman[oa])\b/gi),
-  ];
-  const relative = [...new Set(terms.map((m) => m[1].toLowerCase()))];
+  const id = effectiveVoice(segment, assignments);
+  const person = people.find((p) => p.id === id);
+  if (!person)
+    return segment.voiceOverride && !segment.voiceOverride.inherit
+      ? "Hablante sin identificar"
+      : segment.speaker || "Hablante sin identificar";
   return [
     person.name,
     segment.speaker,
-    ...relative.map((term) => `«mi ${term}» → ${term} de ${person.name}`),
-  ].join(" · ");
+    ...perspective(segment.text, person.name),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

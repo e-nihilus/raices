@@ -155,3 +155,142 @@ BEGIN
   SELECT RAISE(ABORT, 'Fuente protegida');
 END;
 COMMIT;
+CREATE TABLE IF NOT EXISTS conversation_participants (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  PRIMARY KEY(conversation_id, person_id)
+);
+CREATE TABLE IF NOT EXISTS segment_speakers (
+  segment_id TEXT PRIMARY KEY REFERENCES segments(id) ON DELETE CASCADE,
+  person_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+  inherit INTEGER NOT NULL CHECK(inherit IN (0,1)),
+  revision INTEGER NOT NULL,
+  changed_by TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS summary_revisions (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  previous_summary TEXT NOT NULL,
+  accepted_summary TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  changed_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(conversation_id, revision)
+);
+CREATE TABLE IF NOT EXISTS correction_history (
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  author_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  changes TEXT NOT NULL,
+  undo_of INTEGER,
+  PRIMARY KEY (family_id, version),
+  UNIQUE (family_id, undo_of)
+);
+CREATE TABLE IF NOT EXISTS evidence_reviews (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  audio_claim TEXT UNIQUE REFERENCES claims(id) ON DELETE CASCADE,
+  document_claim TEXT UNIQUE REFERENCES document_claims(id) ON DELETE CASCADE,
+  annotation TEXT NOT NULL,
+  CHECK ((audio_claim IS NULL) <> (document_claim IS NULL))
+);
+CREATE INDEX IF NOT EXISTS evidence_reviews_family ON evidence_reviews(family_id);
+-- Keep the original label even when several mentions converge on one profile.
+CREATE TABLE IF NOT EXISTS document_detections (
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  detection_id TEXT NOT NULL,
+  original_name TEXT NOT NULL,
+  target_id TEXT REFERENCES people(id) ON DELETE SET NULL,
+  decision TEXT NOT NULL CHECK(decision IN ('baseline','pending','matched','linked','merged')),
+  PRIMARY KEY(document_id,detection_id)
+);
+CREATE INDEX IF NOT EXISTS document_detection_target ON document_detections(target_id);
+INSERT INTO document_detections(document_id,detection_id,original_name,target_id,decision)
+SELECT dp.document_id,p.id,p.name,p.id,'baseline'
+FROM document_people dp JOIN people p ON p.id=dp.person_id JOIN documents d ON d.id=dp.document_id AND d.family_id=p.family_id
+WHERE NOT EXISTS (SELECT 1 FROM document_detections t WHERE t.document_id=dp.document_id AND t.target_id=p.id)
+ON CONFLICT DO NOTHING;
+
+-- One decision per cited result and revision. Never creates a family link.
+CREATE TABLE IF NOT EXISTS source_reviews (
+  search_id TEXT NOT NULL REFERENCES person_source_searches(id) ON DELETE CASCADE,
+  citation_index INTEGER NOT NULL CHECK(citation_index>=0),
+  revision INTEGER NOT NULL,
+  reviewer TEXT NOT NULL,
+  reviewed_at TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK(decision IN ('pending','rejected','accepted')),
+  note TEXT NOT NULL,
+  claim_kind TEXT,
+  claim_id TEXT,
+  stamp TEXT,
+  PRIMARY KEY(search_id,citation_index,revision)
+);
+CREATE TABLE IF NOT EXISTS document_exclusions (
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('person','relation')),
+  ordinal INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  PRIMARY KEY(document_id,kind,ordinal)
+);
+CREATE TABLE IF NOT EXISTS audio_progress (
+  conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  transcript TEXT NOT NULL,
+  facts TEXT
+);
+CREATE TABLE IF NOT EXISTS interview_originals (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK(position > 0),
+  audio_path TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  transcript TEXT,
+  PRIMARY KEY(conversation_id,position)
+);
+CREATE TABLE IF NOT EXISTS interview_comparisons (
+  conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  report TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audio_link_blocks (
+  claim_id TEXT PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_passages (
+  claim_id TEXT PRIMARY KEY REFERENCES document_claims(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  passages TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_fingerprints (
+  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  digest TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS media_permissions (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT UNIQUE REFERENCES conversations(id) ON DELETE CASCADE,
+  document_id TEXT UNIQUE REFERENCES documents(id) ON DELETE CASCADE,
+  manager TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  policy TEXT NOT NULL DEFAULT 'archive' CHECK(policy IN ('archive','include','exclude')),
+  tags TEXT NOT NULL DEFAULT '[]',
+  subjects TEXT NOT NULL DEFAULT '[]',
+  CHECK ((conversation_id IS NULL) <> (document_id IS NULL))
+);
+CREATE TABLE IF NOT EXISTS private_stories (
+  user_id TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  selection TEXT NOT NULL,
+  reviewed TEXT,
+  PRIMARY KEY(user_id,person_id)
+);
+CREATE TABLE IF NOT EXISTS legacy_collections (
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  manager TEXT NOT NULL,
+  delegate TEXT,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  pieces TEXT NOT NULL,
+  proof TEXT,
+  restored_at TEXT,
+  PRIMARY KEY(person_id,manager)
+);

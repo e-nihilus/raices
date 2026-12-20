@@ -1,4 +1,6 @@
-# Raíces
+# Origins
+
+[Auditoría de IA, capacidades y costes](docs/AUDITORIA-IA-ORIGINS.md) · [Estado de las fases](docs/ESTADO-Y-FASES-V1.md)
 
 Primera versión de una aplicación móvil que conserva conversaciones familiares y transforma sus recuerdos en información con fuentes.
 
@@ -44,7 +46,7 @@ Cuando quieras habilitar cuentas, subida de audios y procesamiento real, aloja `
 EXPO_PUBLIC_API_URL=https://tu-api.example.com
 ```
 
-No añadas `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, claves de IA ni ninguna otra credencial privada a Vercel para esta web: pertenecen únicamente al backend. La API actual no se despliega en Vercel porque procesa audios y mantiene una cola de trabajos; el límite de carga de Vercel Functions tampoco permite los audios de hasta 100 MB de Raíces.
+No añadas `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, claves de IA ni ninguna otra credencial privada a Vercel para esta web: pertenecen únicamente al backend. La API actual no se despliega en Vercel porque procesa audios y mantiene una cola de trabajos; el límite de carga de Vercel Functions tampoco permite los audios de hasta 100 MB de Origins.
 
 ## Probar cuentas y audios reales
 
@@ -144,7 +146,7 @@ Reinicia `npm run server`. El worker empezará a consumir los audios pendientes.
 
 Scribe v2 transcribe el audio con marcas de tiempo y diarización. La interfaz muestra **Hablante 1**, **Hablante 2**, etc. para distinguir las voces dentro de cada grabación; esas etiquetas no identifican por sí solas a las personas por nombre. OpenAI extrae después los datos y relaciones, validados con Zod. Los formatos compatibles se envían directamente a ElevenLabs; FFmpeg convierte a MP3 los formatos que no admita el adaptador.
 
-El modo **Entrevista** requiere conexión y ambas claves configuradas en el backend. Raíces formula una pregunta, ElevenLabs la pronuncia y la app graba la respuesta. Tras unos tres segundos de silencio, o al pulsar **Terminar respuesta**, Scribe transcribe ese turno y OpenAI prepara la siguiente pregunta a partir del historial. Al terminar, FFmpeg reúne sólo las respuestas en un MP3 y lo guarda como un recuerdo que pasa por el procesamiento habitual. La voz sintetizada no se mezcla con el recuerdo. La pregunta puede escucharse de nuevo desde la pantalla; si falla la red después de grabar, se puede reintentar sin repetir la respuesta.
+El modo **Entrevista** requiere conexión y ambas claves configuradas en el backend. Origins formula una pregunta, ElevenLabs la pronuncia y la app graba la respuesta. Tras unos tres segundos de silencio, o al pulsar **Terminar respuesta**, Scribe transcribe ese turno y OpenAI prepara la siguiente pregunta a partir del historial. Al terminar, FFmpeg reúne sólo las respuestas en un MP3 y lo guarda como un recuerdo que pasa por el procesamiento habitual. La voz sintetizada no se mezcla con el recuerdo. La pregunta puede escucharse de nuevo desde la pantalla; si falla la red después de grabar, se puede reintentar sin repetir la respuesta.
 
 Los documentos admiten PDF, JPG, PNG y WebP. OpenAI lee su texto y extrae datos genealógicos con citas literales. Los nombres completos iguales se enlazan cuando hay una única coincidencia; los apellidos compartidos sugieren posibles identidades para revisión, sin fusionarlas automáticamente. Los parentescos extraídos quedan **por confirmar** y conservan el documento original como fuente. Los archivos sin texto legible se guardan, pero no generan parentescos.
 
@@ -212,7 +214,7 @@ En Árbol → Editar árbol con voz, elige quién habla, graba una o varias fras
 
 El servidor envía el audio temporal a ElevenLabs y el texto, nombres, alias y vínculos a OpenAI. La propuesta no modifica la biblioteca. Solo al confirmar se guardan las altas y el registro necesario para deshacerlas. No se guarda la transcripción ni se añade un recuerdo. Desde la misma pantalla se puede deshacer la última sesión propia si sus fichas y vínculos no se han modificado ni utilizado después. No hay edición en directo ni eliminación de fichas previas mediante dictado.
 
-Si falta información, Raíces pregunta de una en una hasta ocho veces. Puedes escuchar la pregunta, contestar mediante voz o texto (hasta 2000 caracteres por respuesta), omitir la duda o revisar solo los vínculos claros. «Corregir desde aquí» descarta las respuestas posteriores porque pueden depender de la que se corrige. Al cambiar de hablante se reinician las aclaraciones. Las preguntas sirven como contexto y las citas deben proceder del dictado o de tus respuestas. El diálogo se mantiene en memoria durante la sesión. La lectura opcional envía la pregunta a ElevenLabs y requiere permiso de síntesis de voz. El servidor conserva la lectura en memoria durante un máximo de diez minutos de acceso.
+Si falta información, Origins pregunta de una en una hasta ocho veces. Puedes escuchar la pregunta, contestar mediante voz o texto (hasta 2000 caracteres por respuesta), omitir la duda o revisar solo los vínculos claros. «Corregir desde aquí» descarta las respuestas posteriores porque pueden depender de la que se corrige. Al cambiar de hablante se reinician las aclaraciones. Las preguntas sirven como contexto y las citas deben proceder del dictado o de tus respuestas. El diálogo se mantiene en memoria durante la sesión. La lectura opcional envía la pregunta a ElevenLabs y requiere permiso de síntesis de voz. El servidor conserva la lectura en memoria durante un máximo de diez minutos de acceso.
 
 ### Árbol en directo
 

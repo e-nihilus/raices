@@ -1,7 +1,11 @@
+import {compareTurns} from "./interview-originals.ts";
+import {captureDetections} from "./detections.ts";
+import { annotateEvidence } from "./evidence.ts";
+import { proposeSummary } from "./branch-evidence.ts";
 import { documentCandidates, documentClaimError } from "./document-review.ts";
 import { randomUUID } from "node:crypto";
 import {
-  normalizeName,
+  directionIssue,citationIssue,identityIndex,normalizeName,
   directKind,
   familyLinkError,
   type Relationship,
@@ -13,7 +17,7 @@ import {
   type Extraction,
 } from "@raices/shared";
 import { saveAudioLink, consolidateMergedAudioLinks } from "./audio-links.ts";
-import { matchPersonName, corroboratedIdentity } from "./person-identity.ts";
+import { matchPersonName,corroboratedIdentity,birthConflicts } from "./person-identity.ts";
 import type { Sql, Row } from "./db.ts";
 export const json = (value: unknown) => JSON.stringify(value);
 const parse = (value: string) => JSON.parse(value);
@@ -109,11 +113,12 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
         await tx.all(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")}) ON CONFLICT DO NOTHING`, Object.values(row));
         if (table === "people") await tx.all("INSERT INTO document_pending_people(person_id) VALUES(?) ON CONFLICT DO NOTHING", [row.id]);
       }
+      await captureDetections(tx,archive.document_id);
       await tx.all("DELETE FROM document_review_archives WHERE document_id=?", [archive.document_id]);
     }
   });
   const conversations = await db.all(
-    "SELECT * FROM conversations WHERE family_id=? ORDER BY created_at DESC",
+    "SELECT c.*,(SELECT COUNT(*) FROM interview_originals i WHERE i.conversation_id=c.id) AS original_count,(SELECT report FROM interview_comparisons r WHERE r.conversation_id=c.id) AS comparison FROM conversations c WHERE c.family_id=? ORDER BY created_at DESC",
     [familyId],
   );
   const people = (
@@ -125,13 +130,14 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   const pendingIds = new Set(pendingRows.map((row) => row.person_id));
   const audioRows = await db.all("SELECT * FROM audio_relationship_assertions WHERE family_id=?", [familyId]);
   const citationIds = new Set(audioRows.filter((r) => r.id !== r.anchor_id).map((r) => r.id));
-  const relationships = audioRows.map((r) => ({
+  const audioLinks = audioRows.map((r) => ({
     id: r.id,
     fromId: r.person_a,
     toId: r.person_b,
     type: r.type,
     claimId: r.claim_id,
-  })).filter((r) => !pendingIds.has(r.fromId) && !pendingIds.has(r.toId));
+  }));
+  const relationships = audioLinks.filter((r) => !pendingIds.has(r.fromId) && !pendingIds.has(r.toId));
   const manualRelationships = (await db.all("SELECT * FROM manual_relationships WHERE family_id=?", [familyId])).map((r) => ({ id: r.id, fromId: r.person_a, toId: r.person_b, type: r.type, claimId: "" }));
   relationships.push(...manualRelationships);
   const documentPersonRows = await db.all(
@@ -200,7 +206,10 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
           )
         ).map((c) => c.claim_id),
       });
+    const detections=await db.all("SELECT detection_id,original_name,target_id,decision FROM document_detections WHERE document_id=? ORDER BY detection_id",[d.id]);
     result.documents.push({
+      exclusions:(await db.all("SELECT kind,ordinal,label,reason FROM document_exclusions WHERE document_id=? ORDER BY kind,ordinal",[d.id])).map(x=>({kind:x.kind,ordinal:x.ordinal,label:x.label,reason:x.reason})),
+      detections:detections.map(x=>({id:x.detection_id,name:x.original_name,targetId:x.target_id,decision:x.decision})),
       id: d.id,
       title: d.title,
       kind: d.kind,
@@ -249,7 +258,10 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     for (const claim of doc.claims) {
       if (claim.certainty === "confirmed") continue;
       const links = doc.relationships.filter((r) => r.claimId === claim.id);
-      claim.reviewReason = documentClaimError(claim.personId, links, result.people, result.relationships, claim.certainty);
+      const involved=links.flatMap(r=>[r.fromId,r.toId]);
+      if(claim.personId)involved.push(claim.personId);
+      const issue=doc.detections?.length?citationIssue(doc.originalText??doc.text,claim.originalQuote??claim.quote,involved,doc.detections):undefined;
+      claim.reviewReason = issue??documentClaimError(claim.personId, links, result.people, result.relationships, claim.certainty);
     }
   }
   if (userId) {
@@ -257,10 +269,16 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     const profileName = account?.first_name && account?.surname1 && account?.surname2 ? `${account.first_name} ${account.surname1} ${account.surname2}` : null;
     result.referencePersonId = result.people.some((person) => person.id === explicitReference) ? explicitReference : resolveReferencePerson(result.people, profileName, account?.username || null);
   }
+  const participantRows = await db.all(
+    "SELECT p.* FROM conversation_participants p JOIN conversations c ON c.id=p.conversation_id WHERE c.family_id=?", [familyId],
+  );
+  const summaryRows = await db.all(
+    "SELECT r.* FROM summary_revisions r JOIN conversations c ON c.id=r.conversation_id WHERE c.family_id=? ORDER BY r.revision DESC", [familyId],
+  );
   for (const c of conversations) {
     const segments = (
       await db.all(
-        "SELECT s.*, o.text AS original, o.origin FROM segments s LEFT JOIN source_segments o ON o.id=s.id WHERE s.conversation_id=? ORDER BY s.start_time",
+        "SELECT s.*, o.text AS original, o.origin, v.person_id AS override_id, v.inherit, v.revision FROM segments s LEFT JOIN source_segments o ON o.id=s.id LEFT JOIN segment_speakers v ON v.segment_id=s.id WHERE s.conversation_id=? ORDER BY s.start_time",
         [c.id],
       )
     ).map((s) => ({
@@ -271,14 +289,16 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       originalText: s.original !== s.text ? s.original : undefined,
       origin: s.origin ?? undefined,
       speaker: s.speaker,
+      voiceOverride: s.revision ? {personId: visible.has(s.override_id)?s.override_id:null, inherit:!!s.inherit, revision:s.revision} : undefined,
     }));
     const claims = (
-      await db.all("SELECT c.*, (SELECT o.quote FROM source_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_claims o WHERE o.id=c.id) AS original_statement FROM claims c WHERE c.conversation_id=?", [c.id])
+      await db.all("SELECT c.*, (SELECT reason FROM audio_link_blocks b WHERE b.claim_id=c.id) AS block_reason, (SELECT o.quote FROM source_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_claims o WHERE o.id=c.id) AS original_statement FROM claims c WHERE c.conversation_id=?", [c.id])
     ).map((x) => ({
       id: x.id,
       conversationId: c.id,
       personId: x.person_id,
       segmentId: x.segment_id,
+      ...(x.block_reason&&{blockReason:x.block_reason}),
       quote: x.quote,
       originalQuote: x.original_quote !== x.quote ? x.original_quote : undefined,
       originalStatement: x.original_statement !== x.statement ? x.original_statement : undefined,
@@ -312,8 +332,16 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     }
     const claimIds = new Set(claims.map(claim => claim.id));
     const speakers = await db.all("SELECT speaker, person_id, revision FROM conversation_speakers WHERE conversation_id=?", [c.id]);
+    const participants = participantRows.filter(row => row.conversation_id === c.id);
+    const history = summaryRows.filter(row => row.conversation_id === c.id);
     result.conversations.push({
+      ...(c.comparison && {interviewComparison:parse(c.comparison)}),
+      ...(Number(c.original_count)>0 && {originalCount:Number(c.original_count)}),
+      participantIds:participants.map(r=>r.person_id).filter(id=>visible.has(id)),
+      summaryProposal:proposeSummary(c.summary,segments),
+      summaryHistory:history.map(r=>({revision:r.revision,previous:r.previous_summary,accepted:r.accepted_summary,createdAt:r.created_at})),
       speakers: speakers.map(row => ({ label: row.speaker, personId: visible.has(row.person_id) ? row.person_id : null, revision: row.revision })),
+      pendingLinks:audioLinks.filter(r=>claimIds.has(r.claimId)&&(pendingIds.has(r.fromId)||pendingIds.has(r.toId))),
       evidenceLinks: relationships.filter(link => claimIds.has(link.claimId)),
       id: c.id,
       title: c.title,
@@ -329,6 +357,45 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       events,
       pendingPeople: people.filter((person) => pendingRows.some((row) => row.person_id === person.id && row.conversation_id === c.id)),
     });
+  }
+  const rank=identityIndex(result);
+  for(const c of result.conversations)for(const p of c.pendingPeople??[]){
+    p.matches=rank(p,c.pendingLinks??[]);
+  }
+  for(const d of result.documents??[])for(const p of d.people??[]){
+    if(!visible.has(p.id))p.matches=rank(p,d.relationships);
+  }
+  for(const p of result.people)if(p.candidateIds.length){
+    p.matches=rank(p,result.relationships??[],result.people.filter(other=>p.candidateIds.includes(other.id)));
+  }
+  const locations=new Map((await db.all(`SELECT p.* FROM document_passages p
+    JOIN document_claims c ON p.claim_id=c.id JOIN documents d ON c.document_id=d.id WHERE d.family_id=?`,[familyId])).map(row=>[row.claim_id,row]));
+  const files=await db.all("SELECT f.* FROM document_fingerprints f JOIN documents d ON f.document_id=d.id WHERE d.family_id=?",[familyId]);
+  for(const doc of result.documents??[]){
+    const digest=files.find(f=>f.document_id===doc.id)?.digest;
+    if(digest)doc.identicalFiles=files.filter(f=>f.digest===digest&&f.document_id!==doc.id).map(f=>f.document_id);
+    for(const c of doc.claims){
+      const row=locations.get(c.id);
+      if(row){c.passages=JSON.parse(row.passages);c.passageRevision=row.revision;}
+    }
+  }
+  if(userId){
+    const permissions=await db.all(`SELECT m.* FROM media_permissions m
+      LEFT JOIN documents d ON d.id=m.document_id LEFT JOIN conversations c ON c.id=m.conversation_id
+      WHERE d.family_id=? OR c.family_id=?`,[familyId,familyId]);
+    const byId=new Map(permissions.map(r=>[r.id,r]));
+    for(const item of [...result.conversations,...(result.documents??[])]){
+      const row=byId.get(("segments" in item?"audio:":"document:")+item.id);
+      if(row)item.media={revision:row.revision,policy:row.policy,canEdit:row.manager===userId,
+        tags:JSON.parse(row.tags),subjects:JSON.parse(row.subjects).filter((id:string)=>visible.has(id))};
+    }
+  }
+  await annotateEvidence(db,familyId,result);
+  for (const doc of result.documents ?? []) {
+    for (const claim of doc.claims) {
+      if (claim.evidence?.annotated && (claim.evidence.review === "contradictory" || claim.evidence.reasoning === "hypothesis" || claim.evidence.stale))
+        claim.reviewReason = "Revisa la evidencia antes de confirmar.";
+    }
   }
   return result;
 }
@@ -349,7 +416,16 @@ export async function saveExtraction(
     const people = await visibleTreePeople(tx, conversation.family_id);
     const known = await recordedRelations(tx, conversation.family_id);
     const personIds = new Map<string, string>();
+    const conflictsByAge=await birthConflicts(tx,conversation.family_id,extraction);
     const initial = new Map(extraction.people.map((item) => [item.key, matchPersonName(item, people).match]));
+    for(const [key,p] of initial)if(p&&conflictsByAge.has(JSON.stringify([key,p.id])))initial.set(key,undefined);
+    const duplicated=new Set<string>();
+    const mentionedIds=new Set<string>();
+    for(const matched of initial.values())if(matched){
+      if(mentionedIds.has(matched.id))duplicated.add(matched.id);
+      mentionedIds.add(matched.id);
+    }
+    const usedIds=new Set<string>();
     const knownParent = new Map<string, Set<string>>();
     for (const r of known) {
       const role = directKind(r.type);
@@ -363,7 +439,7 @@ export async function saveExtraction(
     const createdIds = new Set<string>();
     const mentions = [...extraction.people].sort((a, b) => b.name.trim().length - a.name.trim().length || a.key.localeCompare(b.key));
     for (const item of mentions) {
-      const { short, candidates, match: exact } = matchPersonName(item, people);
+      const { short, candidates } = matchPersonName(item, people);
       // A person who already occupies the named parental role is also a review
       // candidate, even when the transcription spelled their name differently.
       const parents = new Set<string>();
@@ -374,15 +450,17 @@ export async function saveExtraction(
         if (!child || (role !== "father" && role !== "mother")) continue;
         for (const id of knownParent.get(child.id + "|" + role) || []) parents.add(id);
       }
-      const established = exact || corroboratedIdentity(item, candidates, extraction, initial, known);
+      const resolved = initial.get(item.key)??corroboratedIdentity(item,candidates,extraction,initial,known);
+      const established=resolved&&!conflictsByAge.has(JSON.stringify([item.key,resolved.id]))?resolved:undefined;
       const collapsesLink = established && extraction.relationships.some((r) =>
         (r.fromKey === item.key && personIds.get(r.toKey) === established.id) ||
         (r.toKey === item.key && personIds.get(r.fromKey) === established.id));
-      const match = established && !collapsesLink && !proposedIds.has(established.id) ? established : undefined;
+      const match = established && !collapsesLink && !duplicated.has(established.id) && !usedIds.has(established.id) ? established : undefined;
       const candidateIds = new Set(candidates.filter((p) => !proposedIds.has(p.id)).map((p) => p.id));
       for (const parent of parents) candidateIds.add(parent);
       const id = match?.id || randomUUID();
       personIds.set(item.key, id);
+      usedIds.add(id);
       if (!match) {
         createdIds.add(id);
         await tx.all(
@@ -437,19 +515,30 @@ export async function saveExtraction(
     const proposals = extraction.relationships.map((r) => ({
       fromId: personIds.get(r.fromKey)!, toId: personIds.get(r.toKey)!, type: r.type, claimKey: r.claimKey,
     }));
-    const eligible = proposals.filter((link) => {
-      if (!familyLinkError(known, link)) return true;
-      conflictedClaims.add(link.claimKey);
-      return false;
-    });
+    const blocked=new Map<string,string>();
+    for(const [i,link] of proposals.entries()){
+      const raw=extraction.relationships[i];
+      const claim=extraction.claims.find(c=>c.key===link.claimKey);
+      const source=segments.find(s=>s.id===claim?.segmentId);
+      const name=(key:string)=>extraction.people.find(p=>p.key===key)?.name??"";
+      const reason=!claim?.quote.trim()||!source?.text.includes(claim.quote)
+        ?"Falta una cita localizable en el audio."
+        :directionIssue(claim.quote,name(raw.fromKey),name(raw.toKey),link.type)??familyLinkError(known,link);
+      if(reason)blocked.set(link.claimKey,reason);
+    }
+    const candidates=proposals.filter(link=>!blocked.has(link.claimKey));
+    for(const link of candidates){
+      const reason=familyLinkError([...known,...candidates.filter(other=>other!==link)],link);
+      if(reason)blocked.set(link.claimKey,reason);
+    }
+    const eligible=proposals.filter(link=>!blocked.has(link.claimKey));
+    for(const [key,reason] of blocked){
+      conflictedClaims.add(key);
+      const claimId=claimIds.get(key);
+      if(claimId)await tx.all("INSERT INTO audio_link_blocks(claim_id,reason) VALUES(?,?)",[claimId,reason]);
+    }
     const linked = new Set<string>();
     for (const link of eligible) {
-      // Evaluate proposals in this batch against the same snapshot. When two
-      // proposals contradict each other, their order must not select a winner.
-      if (familyLinkError([...known, ...eligible.filter((other) => other !== link)], link)) {
-        conflictedClaims.add(link.claimKey);
-        continue;
-      }
       linked.add(link.fromId);
       linked.add(link.toId);
       await saveAudioLink(tx, conversation.family_id, { ...link, id: randomUUID(), claimId: claimIds.get(link.claimKey)! }, byKey);
@@ -469,17 +558,18 @@ export async function saveExtraction(
     for (const e of extraction.events) {
       const id = randomUUID();
       let certainty = e.certainty;
-      if (e.year !== null) {
+      const uniqueEvent=["nacimiento","fallecimiento","muerte","defuncion","birth","death","nacio","murio","fallecio"].includes(normalizeName(e.type));
+      if (e.year !== null && (!uniqueEvent||e.personKeys.length===1) && !["approximate","inferred"].includes(e.certainty)) {
         const prior = await tx.all(
-          "SELECT DISTINCT ev.*, ep.person_id FROM events ev JOIN event_people ep ON ep.event_id=ev.id JOIN conversations c ON c.id=ev.conversation_id WHERE c.family_id=? AND ev.year IS NOT NULL AND ev.year<>?",
-          [conversation.family_id, e.year],
+          "SELECT DISTINCT ev.*, ep.person_id FROM events ev JOIN event_people ep ON ep.event_id=ev.id JOIN conversations c ON c.id=ev.conversation_id WHERE c.family_id=? AND ev.year IS NOT NULL AND ev.year<>? AND ev.certainty NOT IN ('approximate','inferred') AND (?=0 OR (SELECT COUNT(*) FROM event_people WHERE event_id=ev.id)=1)",
+          [conversation.family_id, e.year,uniqueEvent?1:0],
         );
         const involved = new Set(e.personKeys.map((key) => personIds.get(key)));
         const conflicts = prior.filter(
           (old) =>
             involved.has(old.person_id) &&
             normalizeName(old.type) === normalizeName(e.type) &&
-            (["nacimiento", "fallecimiento"].includes(normalizeName(e.type)) ||
+            (uniqueEvent ||
               (normalizeName(old.description) ===
                 normalizeName(e.description) &&
                 normalizeName(old.place || "") ===
@@ -513,6 +603,13 @@ export async function saveExtraction(
       "UPDATE conversations SET status='ready', summary=?, error=NULL, extraction=?, title=CASE WHEN title='Una conversación familiar' AND ?<>'' THEN ? ELSE title END WHERE id=?",
       [extraction.summary + (conflictedClaims.size ? "\n\nAlgunos parentescos no se añadieron al árbol porque son incompatibles con los vínculos registrados. Revisa los datos marcados como versiones diferentes." : ""), json(extraction), extraction.title?.trim().slice(0, 180) || "", extraction.title?.trim().slice(0, 180) || "", conversationId],
     );
+    const originals=await tx.all("SELECT transcript FROM interview_originals WHERE conversation_id=? ORDER BY position",[conversationId]);
+    if(originals.length){
+      const report=compareTurns(originals.map(t=>t.transcript?parse(t.transcript):null),segments);
+      await tx.all("INSERT INTO interview_comparisons(conversation_id,report) VALUES(?,?)",[conversationId,json(report)]);
+      await tx.all("UPDATE interview_originals SET transcript=NULL WHERE conversation_id=?",[conversationId]);
+    }
+    await tx.all("DELETE FROM audio_progress WHERE conversation_id=?",[conversationId]);
     await tx.all(
       "UPDATE processing_jobs SET status='done', lease_until=NULL, error=NULL WHERE conversation_id=?",
       [conversationId],
@@ -536,6 +633,10 @@ export async function mergePeople(
     const source = rows.find((x) => x.id === sourceId),
       target = rows.find((x) => x.id === targetId);
     if (!source || !target) throw new Error("Persona inexistente");
+    // A pending document can also establish that these are distinct people.
+    // Reject the merge before updating any reference, even for an unconfirmed citation.
+    if((await tx.all("SELECT id FROM document_relationships WHERE family_id=? AND ((person_a=? AND person_b=?) OR (person_a=? AND person_b=?))",[familyId,sourceId,targetId,targetId,sourceId])).length)
+      throw new FamilyConflict("Un documento relaciona estas dos personas. Revisa sus citas antes de unirlas.");
     const records = await recordedRelations(tx, familyId, true);
     const remaining = records.filter((r) => r.fromId !== sourceId && r.toId !== sourceId);
     for (const row of records.filter((r) => r.fromId === sourceId || r.toId === sourceId)) {
@@ -546,11 +647,12 @@ export async function mergePeople(
       if (reason) throw new FamilyConflict(reason);
       remaining.push(link);
     }
+    await tx.all("UPDATE segment_speakers SET person_id=?, revision=revision+1 WHERE person_id=?",[targetId,sourceId]);
+    await tx.all("INSERT INTO conversation_participants(conversation_id,person_id) SELECT conversation_id,? FROM conversation_participants WHERE person_id=? ON CONFLICT DO NOTHING",[targetId,sourceId]);
     await tx.all("UPDATE conversation_speakers SET person_id=?, revision=revision+1 WHERE person_id=? AND conversation_id IN (SELECT id FROM conversations WHERE family_id=?)", [targetId, sourceId, familyId]);
     await tx.all("UPDATE family_reference_people SET person_id=? WHERE person_id=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE manual_relationships SET person_a=? WHERE person_a=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE manual_relationships SET person_b=? WHERE person_b=? AND family_id=?", [targetId, sourceId, familyId]);
-    await tx.all("DELETE FROM manual_relationships WHERE person_a=person_b AND family_id=?", [familyId]);
     await tx.all("UPDATE person_source_searches SET person_id=? WHERE person_id=? AND family_id=?", [targetId, sourceId, familyId]);
     await tx.all("UPDATE claims SET person_id=? WHERE person_id=?", [
       targetId,
@@ -576,18 +678,17 @@ export async function mergePeople(
       "UPDATE document_relationships SET person_b=? WHERE person_b=?",
       [targetId, sourceId],
     );
-    await tx.all(
-      "DELETE FROM document_relationships WHERE person_a=person_b AND family_id=?",
-      [familyId],
-    );
     for (const row of await tx.all(
       "SELECT document_id FROM document_people WHERE person_id=?",
       [sourceId],
-    ))
+    )){
+      await captureDetections(tx,row.document_id);
+      await tx.all("UPDATE document_detections SET target_id=?,decision='merged' WHERE document_id=? AND target_id=?",[targetId,row.document_id,sourceId]);
       await tx.all(
         "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",
         [row.document_id, targetId],
       );
+    }
     await tx.all("DELETE FROM document_people WHERE person_id=?", [sourceId]);
     for (const row of await tx.all(
       "SELECT event_id FROM document_event_people WHERE person_id=?",
@@ -600,10 +701,6 @@ export async function mergePeople(
     await tx.all("DELETE FROM document_event_people WHERE person_id=?", [
       sourceId,
     ]);
-    await tx.all(
-      "DELETE FROM relationships WHERE person_a=person_b AND family_id=?",
-      [familyId],
-    );
     for (const row of await tx.all(
       "SELECT event_id FROM event_people WHERE person_id=?",
       [sourceId],

@@ -1,10 +1,14 @@
+import {MediaAccess} from "../../components/MediaAccess";
+import {Clip} from "../../components/Clip";
+import {SourceContrast} from "../../components/SourceContrast";
+import {CorrectionEditor,History,EvidencePanel,PreviewCorrection} from "../../components/Corrections";
 import { useState } from "react";
-import { Pressable, Switch, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   certaintyLabels,
   formatTime,
-  singleWordCorrection,
+
 } from "@raices/shared";
 import {
   Badge,
@@ -20,9 +24,9 @@ import { AudioPlayer } from "../../components/AudioPlayer";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
 import { shareAudio } from "../../lib/audio-files";
-import { SpeakerReview } from "../../components/SpeakerReview";
-import { speakerContext } from "../../lib/speaker-review";
-import { candidatesFor } from "../../lib/archive-search";
+import { MemoryReview, VoiceEditor } from "../../components/ConversationReview";
+import { speakerContext, voiceMap } from "../../lib/speaker-review";
+import {IdentityReview} from "../../components/IdentityReview";
 function ClaimAction({
   label,
   icon,
@@ -62,7 +66,7 @@ function ClaimAction({
 }
 export default function Memory() {
   const { id, segment } = useLocalSearchParams<{ id: string; segment?: string }>();
-  const [searches, setSearches] = useState<Record<string,string>>({});
+
   const lib = useLibrary();
   const c = lib.data.conversations.find((c) => c.id === id);
   const [tab, setTab] = useState("summary"),
@@ -72,16 +76,11 @@ export default function Memory() {
     [title, setTitle] = useState(""),
     [titleChanged, setTitleChanged] = useState(false),
     [correcting, setCorrecting] = useState(false),
-    [correctionKind, setCorrectionKind] = useState<
-      "transcription" | "interpretation"
-    >("transcription"),
-    [from, setFrom] = useState(""),
-    [to, setTo] = useState(""),
-    [editingClaim, setEditingClaim] = useState<string | null>(null),
+    [editingClaim, setEditingClaim] = useState<{id:string;quote:string;statement:string} | null>(null),
     [claimText, setClaimText] = useState(""),
-    [quoteText, setQuoteText] = useState(""),
-    [replaceThroughout, setReplaceThroughout] = useState(true);
-  const assignments = new Map((c?.speakers || []).flatMap(row => row.personId ? [[row.label, row.personId] as const] : []));
+    [quoteText, setQuoteText] = useState("");
+  const [editVoice,setEditVoice]=useState<string>();
+  const assignments = c ? voiceMap(c) : new Map<string,string>();
   const voices = [...new Set(c?.segments.flatMap(s => s.speaker ? [s.speaker] : []))];
   const source = c?.segments.find(s => s.id === segment);
   if (!c)
@@ -109,6 +108,8 @@ export default function Memory() {
         <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />
       </Card>}
       <AudioPlayer conversation={c} seek={seek} />
+      <MediaAccess key={c.id+"-"+c.media?.revision} item={c}/>
+      {source&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
       <View style={styles.row}>
         {[
           ["summary", "Resumen"],
@@ -169,22 +170,22 @@ export default function Memory() {
           <Copy style={{ color: colors.muted }}>
             {c.summary || "Todavía no hay un resumen disponible."}
           </Copy>
+          <SourceContrast conversation={c}/>
+          {!c.demo&&c.status!=="local"&&<MemoryReview c={c} seek={time=>setSeek({time,nonce:Date.now()})}/>}
           {!!c.pendingPeople?.length && <Card>
             <Copy kind="heading">Personas por identificar</Copy>
             <Copy kind="small">Comprueba las citas de este recuerdo. Estos nombres y sus vínculos no se añaden al árbol hasta que los identifiques.</Copy>
             {c.pendingPeople.map((person) => <View key={person.id} style={{ gap: 8 }}>
               <Badge warm>Por confirmar</Badge>
               <Copy>¿A quién se refiere «{person.name}»?</Copy>
-              <TextInput accessibilityLabel={`Buscar otra coincidencia para ${person.name}`} placeholder="Buscar por nombre o apodo" style={styles.input} value={searches[person.id] || ""} onChangeText={text => setSearches(prev => ({...prev, [person.id]: text}))} />
-              <Copy kind="small">Puedes dejar esta identificación pendiente. Para acotar la búsqueda, añade el apellido.</Copy>
-              {candidatesFor(person, lib.data.people, searches[person.id] || "").map((candidate) => <Button key={candidate.id} secondary label={`${person.candidateIds.includes(candidate.id) ? "Posible coincidencia: " : "Vincular con "}${candidate.name}`} onPress={() => void lib.run(async () => {
-                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`, { method: "POST", body: JSON.stringify({ action: "existing", targetId: candidate.id }) });
+              {c.claims.filter(cl=>cl.personId===person.id||c.pendingLinks?.some(r=>r.claimId===cl.id&&(r.fromId===person.id||r.toId===person.id))).slice(0,2).map(cl=><Copy kind="small" key={cl.id}>“{cl.originalQuote??cl.quote}”</Copy>)}
+              <IdentityReview person={person} links={c.pendingLinks??[]} link={targetId=>void lib.run(async()=>{
+                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`,{method:"POST",body:JSON.stringify({action:"existing",targetId})});
                 await lib.refresh();
-              })} />)}
-              <Button secondary label="Es una persona nueva" onPress={() => void lib.run(async () => {
-                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`, { method: "POST", body: JSON.stringify({ action: "new" }) });
+              })} create={()=>void lib.run(async()=>{
+                await request(`/conversations/${c.id}/pending-people/${person.id}/resolve`,{method:"POST",body:JSON.stringify({action:"new"})});
                 await lib.refresh();
-              })} />
+              })}/>
             </View>)}
           </Card>}
           {c.events.length > 0 && (
@@ -263,7 +264,7 @@ export default function Memory() {
               <Copy kind="heading">Lo que nos contaron</Copy>
               {c.claims.map((cl) => (
                 <Card key={cl.id}>
-                  {editingClaim === cl.id ? (
+                  {editingClaim?.id === cl.id ? (
                     <>
                       <Copy kind="label">Dato interpretado</Copy>
                       <TextInput
@@ -291,108 +292,14 @@ export default function Memory() {
                         un error. Se actualizará ese fragmento de la
                         transcripción. El audio no cambia.
                       </Copy>
-                      {(singleWordCorrection(cl.quote, quoteText.trim()) ||
-                        singleWordCorrection(
-                          cl.statement,
-                          claimText.trim(),
-                        )) && (
-                        <View style={{ gap: 8 }}>
-                          <View
-                            style={[
-                              styles.row,
-                              { justifyContent: "space-between" },
-                            ]}
-                          >
-                            <Copy kind="label" style={{ flex: 1 }}>
-                              Aplicar esta corrección a toda la biblioteca
-                            </Copy>
-                            <Switch
-                              accessibilityLabel="Aplicar esta corrección a toda la biblioteca"
-                              value={replaceThroughout}
-                              onValueChange={setReplaceThroughout}
-                            />
-                          </View>
-                          <Copy kind="small">
-                            Se reemplazará «
-                            {
-                              (
-                                singleWordCorrection(
-                                  cl.quote,
-                                  quoteText.trim(),
-                                ) ||
-                                singleWordCorrection(
-                                  cl.statement,
-                                  claimText.trim(),
-                                )
-                              )?.from
-                            }
-                            » por «
-                            {
-                              (
-                                singleWordCorrection(
-                                  cl.quote,
-                                  quoteText.trim(),
-                                ) ||
-                                singleWordCorrection(
-                                  cl.statement,
-                                  claimText.trim(),
-                                )
-                              )?.to
-                            }
-                            » en todas las coincidencias, incluidos nombres,
-                            árbol, transcripciones y otros textos. Comprueba que
-                            se refieren a la misma corrección.
-                          </Copy>
-                        </View>
-                      )}
-                      <Button
-                        label="Guardar cambios"
-                        disabled={
-                          !claimText.trim() ||
-                          !quoteText.trim() ||
-                          (claimText.trim() === cl.statement &&
-                            quoteText.trim() === cl.quote)
-                        }
-                        onPress={() =>
-                          void lib.run(async () => {
-                            await request(`/claims/${cl.id}`, {
-                              method: "PATCH",
-                              body: JSON.stringify({
-                                statement: claimText.trim(),
-                                quote: quoteText.trim(),
-                                originalStatement: cl.statement,
-                                originalQuote: cl.quote,
-                                ...(replaceThroughout
-                                  ? {
-                                      replaceThroughout:
-                                        singleWordCorrection(
-                                          cl.quote,
-                                          quoteText.trim(),
-                                        ) ||
-                                        singleWordCorrection(
-                                          cl.statement,
-                                          claimText.trim(),
-                                        ) ||
-                                        undefined,
-                                    }
-                                  : {}),
-                              }),
-                            });
-                            await lib.refresh();
-                            setEditingClaim(null);
-                          })
-                        }
-                      />
-                      <Button
-                        secondary
-                        label="Cancelar"
-                        onPress={() => setEditingClaim(null)}
-                      />
+                      <PreviewCorrection input={{action:"claim",id:cl.id,quote:quoteText,statement:claimText,previousQuote:editingClaim.quote,previousStatement:editingClaim.statement}} disabled={!quoteText.trim()||!claimText.trim()} close={()=>setEditingClaim(null)}/>
                     </>
                   ) : (
                     <>
                       <Copy kind="small">Dato interpretado</Copy>
                       <Copy>{cl.statement}</Copy>
+                      {cl.blockReason&&<Copy kind="small">Vínculo bloqueado en la extracción · {cl.blockReason}</Copy>}
+                      {!c.demo&&<EvidencePanel info={cl.evidence} id={cl.id}/>}
                       <Badge warm={cl.certainty !== "confirmed"}>
                         {certaintyLabels[cl.certainty]}
                       </Badge>
@@ -413,10 +320,10 @@ export default function Memory() {
                             label="Editar textos"
                             icon="edit-3"
                             onPress={() => {
-                              setReplaceThroughout(true);
+
                               setClaimText(cl.statement);
                               setQuoteText(cl.quote);
-                              setEditingClaim(cl.id);
+                              setEditingClaim(cl);
                             }}
                           />
                           <ClaimAction
@@ -452,22 +359,12 @@ export default function Memory() {
         <>
           {!c.demo && !!voices.length && !!lib.data.people.length && <>
             <Copy kind="heading">¿Quién habla?</Copy>
-            <Copy kind="small">Cada asignación se guarda en este recuerdo. Puedes cambiarla o quitarla. La lectura de los parentescos es orientativa y no modifica el árbol.</Copy>
-            {voices.map(label => <SpeakerReview key={c.id + label} label={label} people={lib.data.people} selected={assignments.get(label)} assign={personId => {
-              void lib.run(async () => {
-                try {
-                  await request(`/conversations/${c.id}/speaker`, {
-                    method: "PUT",
-                    body: JSON.stringify({ label, personId: personId ?? null, revision: c.speakers?.find(row => row.label === label)?.revision ?? 0 }),
-                  });
-                } finally {
-                  await lib.refresh();
-                }
-              });
-            }} />)}
+            <Copy kind="small">Elige una persona y revisa los cambios antes de confirmar. Puedes cambiarla o quitarla. La lectura de los parentescos es orientativa y no modifica el árbol.</Copy>
+            {voices.map(label => <VoiceEditor key={c.id+label} c={c} label={label}/>)}
           </>}
           {c.segments.length ? (
             c.segments.map((s) => (
+              <View key={s.id}>
               <Pressable
                 key={s.id}
                 accessibilityRole="button"
@@ -484,6 +381,10 @@ export default function Memory() {
                   {s.originalText != null && <Copy kind="small">{s.origin === "baseline" ? "Texto conservado al migrar" : "Transcripción inicial"} · {s.originalText}</Copy>}
                 </Card>
               </Pressable>
+              {c.media?.policy==="include"&&s.id!==source?.id&&<Clip key={s.id+"-"+c.media.revision} id={c.id} segment={s}/>}
+              {!c.demo&&<Button secondary label={editVoice===s.id?"Cerrar edición de voz":"Corregir voz de este fragmento"} onPress={()=>setEditVoice(editVoice===s.id?undefined:s.id)}/>}
+              {editVoice===s.id&&<VoiceEditor c={c} label={formatTime(s.start)} segment={s}/>}
+              </View>
             ))
           ) : (
             <Copy style={{ color: colors.muted }}>
@@ -518,75 +419,10 @@ export default function Memory() {
                 icon="edit-3"
                 onPress={() => setCorrecting(!correcting)}
               />
-              {correcting && (
-                <Card>
-                  <Copy kind="heading">Hacer una corrección</Copy>
-                  <View style={styles.row}>
-                    <Button
-                      secondary={correctionKind !== "transcription"}
-                      label="Transcripción"
-                      style={{ flex: 1 }}
-                      onPress={() => setCorrectionKind("transcription")}
-                    />
-                    <Button
-                      secondary={correctionKind !== "interpretation"}
-                      label="Dato extraído"
-                      style={{ flex: 1 }}
-                      onPress={() => setCorrectionKind("interpretation")}
-                    />
-                  </View>
-                  <Copy kind="small">
-                    {correctionKind === "transcription"
-                      ? "Corrige el mismo texto en toda la biblioteca, incluidos nombres y citas. Se respetan mayúsculas y minúsculas."
-                      : "Corrige el texto extraído y los vínculos de este recuerdo. La transcripción y las citas originales se conservan. Se respetan mayúsculas y minúsculas."}
-                  </Copy>
-                  <TextInput
-                    accessibilityLabel="Texto incorrecto"
-                    placeholder="Texto incorrecto"
-                    style={styles.input}
-                    value={from}
-                    onChangeText={setFrom}
-                    maxLength={200}
-                  />
-                  <TextInput
-                    accessibilityLabel="Texto corregido"
-                    placeholder="Texto corregido"
-                    style={styles.input}
-                    value={to}
-                    onChangeText={setTo}
-                    maxLength={200}
-                  />
-                  <Copy kind="small">
-                    Se sustituirán todas las coincidencias exactas en el ámbito
-                    indicado. Usa un texto específico para evitar cambios no
-                    deseados.
-                  </Copy>
-                  <Button
-                    label="Guardar corrección"
-                    disabled={
-                      !from.trim() || !to.trim() || from.trim() === to.trim()
-                    }
-                    onPress={() =>
-                      void lib.run(async () => {
-                        await request(`/conversations/${c.id}/correct`, {
-                          method: "POST",
-                          body: JSON.stringify({
-                            from,
-                            to,
-                            kind: correctionKind,
-                          }),
-                        });
-                        await lib.refresh();
-                        setFrom("");
-                        setTo("");
-                        setCorrecting(false);
-                      })
-                    }
-                  />
-                </Card>
-              )}
+              {correcting && <CorrectionEditor c={c} segment={source?.id} close={()=>setCorrecting(false)}/>}
             </>
           )}
+          <History/>
           <Button
             secondary
             label="Cambiar título"
@@ -620,12 +456,12 @@ export default function Memory() {
             </Card>
           )}
           {titleChanged && <Copy kind="small" style={{ color: colors.primary }}>Título cambiado</Copy>}
-          {Boolean(c.audioUri) && (
+          {Boolean(c.audioUri) && c.media?.policy!=="exclude" && (
             <Button
               secondary
               label="Exportar audio original"
               icon="download"
-              onPress={() => void lib.run(() => shareAudio(c.audioUri!))}
+              onPress={() => void lib.run(async () => {if(c.status!=="local")await request("/media/audio/"+c.id+"/export");await shareAudio(c.audioUri!)})}
             />
           )}
           <Button

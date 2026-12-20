@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { Modal, Pressable, useWindowDimensions, View } from "react-native";
+import { Participants } from "../../components/Participants";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import {
   Badge,
@@ -14,25 +15,10 @@ import {
 import { MemoryCard } from "../../components/MemoryCard";
 import { demoUser } from "../../lib/demo";
 import { useLibrary } from "../../state/LibraryProvider";
+import { DailyPrompt } from "../../components/DailyPrompt";
 export default function Home() {
   const lib = useLibrary();
-  const pending = lib.data.conversations.flatMap(c => c.pendingPeople || []);
-  const [day] = useState(() => Math.floor(Date.now() / 86400000));
-  const mention = pending[day % Math.max(1, pending.length)];
   const [mode, setMode] = useState<"listen" | "interview">("listen");
-  const [modeOpen, setModeOpen] = useState(false);
-  const [modePosition, setModePosition] = useState({ top: 0, left: 0 });
-  const modeButton = useRef<View>(null);
-  const { width: windowWidth } = useWindowDimensions();
-  const openModePicker = () => {
-    modeButton.current?.measureInWindow((x, y, width) => {
-      setModePosition({
-        top: Math.max(12, y - 140),
-        left: Math.max(12, Math.min(windowWidth - 266, x + width / 2 - 127)),
-      });
-      setModeOpen(true);
-    });
-  };
   return (
     <Screen>
       <View style={{ alignItems: "center", gap: 13, paddingTop: 6 }}>
@@ -49,116 +35,82 @@ export default function Home() {
           gap: 8,
         }}
       >
-        <View style={{ width: 254, alignItems: "center" }}>
-          <Pressable
-            ref={modeButton}
-            accessibilityRole="button"
-            accessibilityLabel={`Modo de grabación: ${mode === "listen" ? "Escuchar" : "Entrevistar"}`}
-            accessibilityState={{ expanded: modeOpen }}
-            onPress={openModePicker}
-            style={({ pressed }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 7,
-              paddingHorizontal: 16,
-              paddingVertical: 9,
-              borderRadius: 22,
-              backgroundColor: pressed ? "#e2ece4" : colors.soft,
-            })}
-          >
-            <Copy kind="small" style={{ color: colors.primary }}>
-              Modo: {mode === "listen" ? "Escuchar" : "Entrevistar"}
-            </Copy>
-            <Icon name={modeOpen ? "chevron-up" : "chevron-down"} size={16} />
-          </Pressable>
-        </View>
-        <Modal
-          visible={modeOpen}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setModeOpen(false)}
-        >
-          <View style={{ flex: 1 }}>
-            <Pressable
-              accessibilityLabel="Cerrar selección de modo"
-              onPress={() => setModeOpen(false)}
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-              }}
-            />
-            <View
-              style={{
-                position: "absolute",
-                top: modePosition.top,
-                left: modePosition.left,
-                width: 254,
-                padding: 8,
-                borderRadius: 20,
-                backgroundColor: colors.white,
-                borderWidth: 1,
-                borderColor: colors.line,
-                boxShadow: "0px 8px 22px rgba(56,86,69,0.14)",
-              }}
-            >
-              {(
-                [
-                  {
-                    value: "listen",
-                    label: "Escuchar",
-                    icon: "headphones",
-                    detail: "Escuchar sin interrumpir",
-                  },
-                  {
-                    value: "interview",
-                    label: "Entrevistar",
-                    icon: "star",
-                    detail: "Preguntas en voz alta",
-                  },
-                ] as const
-              ).map((option) => (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: mode === option.value }}
-                  onPress={() => {
-                    setMode(option.value);
-                    setModeOpen(false);
-                  }}
-                  style={({ pressed }) => ({
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: 10,
-                    borderRadius: 13,
-                    backgroundColor:
-                      mode === option.value
-                        ? colors.soft
-                        : pressed
-                          ? "#f7f9f6"
-                          : colors.white,
-                  })}
-                >
-                  <Icon name={option.icon} size={20} />
-                  <View style={{ flex: 1 }}>
-                    <Copy kind="label" style={{ fontSize: 14 }}>
-                      {option.label}
-                    </Copy>
-                    <Copy kind="small" style={{ fontSize: 11 }}>
-                      {option.detail}
-                    </Copy>
-                  </View>
-                  {mode === option.value && <Icon name="check" size={18} />}
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </Modal>
         <View
           style={{
+            width: "100%",
+            gap: 10,
+            flexDirection: "row",
+            flexWrap: "wrap",
+          }}
+        >
+          {(
+            [
+              {
+                value: "listen",
+                label: "Escuchar",
+                icon: "headphones",
+                detail: "Solo grabar",
+              },
+              {
+                value: "interview",
+                label: "Entrevistar",
+                icon: "message-circle",
+                detail: "Preguntas en voz alta",
+              },
+            ] as const
+          ).map((option) => {
+            const active = mode === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={option.label}
+                accessibilityHint={option.detail}
+                onPress={() => setMode(option.value)}
+                style={({ pressed }) => ({
+                  flexGrow: 1,
+                  flexBasis: 142,
+                  alignItems: "center",
+                  padding: 12,
+                  borderRadius: 20,
+                  borderWidth: 2,
+                  borderColor: active ? colors.primary : colors.line,
+                  backgroundColor: pressed
+                    ? colors.mint
+                    : active
+                      ? colors.soft
+                      : colors.white,
+                  gap: 5,
+                })}
+              >
+                <Icon name={active ? "check-circle" : option.icon} />
+                <Copy kind="label" style={{ textAlign: "center" }}>
+                  {option.label}
+                </Copy>
+                <Copy kind="small" style={{ textAlign: "center" }}>
+                  {option.detail}
+                </Copy>
+              </Pressable>
+            );
+          })}
+        </View>
+        {!lib.demo && !lib.recording && (
+          <Participants
+            people={lib.data.people}
+            selected={lib.participantIds}
+            toggle={(id, selected) =>
+              lib.setParticipantIds((prev) =>
+                selected
+                  ? [...new Set([...prev, id])]
+                  : prev.filter((x) => x !== id),
+              )
+            }
+          />
+        )}
+        <View
+          style={{
+            maxWidth: "100%",
             width: 254,
             height: 254,
             borderRadius: 140,
@@ -190,7 +142,12 @@ export default function Home() {
               <Pressable
                 disabled={lib.busy || !lib.loaded}
                 accessibilityRole="button"
-                accessibilityLabel="Empezar a grabar"
+                accessibilityLabel={
+                  mode === "listen"
+                    ? "Empezar a grabar en modo Escuchar"
+                    : "Empezar a grabar en modo Entrevistar"
+                }
+                accessibilityState={{ disabled: lib.busy || !lib.loaded }}
                 onPress={() => void lib.run(() => lib.start(mode))}
                 style={({ pressed }) => ({
                   width: 184,
@@ -275,25 +232,15 @@ export default function Home() {
           </View>
         </View>
       </Card>
-      <Card style={{ backgroundColor: "#e8f2ea", borderWidth: 0 }}>
-        <View style={[styles.row, { alignItems: "flex-start" }]}>
-          <Icon name="sun" color={colors.primary} />
-          <View style={{ flex: 1, gap: 6 }}>
-            <Copy kind="small" style={{ color: colors.primary }}>
-              PREGUNTA DE HOY
-            </Copy>
-            <Copy style={{ fontFamily: "NewsreaderItalic", fontSize: 21 }}>
-              {mention ? `“¿Quién es ${mention.name} y qué recuerdas de esa persona?”` : "“¿Cómo era una tarde cualquiera en tu barrio de la infancia?”"}
-            </Copy>
-          </View>
-        </View>
-      </Card>
+      <DailyPrompt key={lib.demo ? "demo" : (lib.user ?? "local")} />
       <View style={[styles.row, { justifyContent: "space-between" }]}>
-        <Copy kind="heading">Últimos recuerdos</Copy>
+        <Copy kind="heading" style={{ flex: 1 }}>
+          Últimos recuerdos
+        </Copy>
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push("/memories")}
-          style={{ padding: 10 }}
+          style={{ padding: 10, minHeight: 48, justifyContent: "center" }}
         >
           <Copy kind="small" style={{ color: colors.primary }}>
             Ver todos →
@@ -330,7 +277,7 @@ export default function Home() {
           fontFamily: "NewsreaderItalic",
           fontSize: 24,
           lineHeight: 32,
-          color: "#708676",
+          color: colors.primary,
           paddingVertical: 8,
         }}
       >

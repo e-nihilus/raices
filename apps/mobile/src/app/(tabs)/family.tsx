@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { FamilyExplorer } from "../../components/FamilyExplorer";
 import { View, useWindowDimensions } from "react-native";
 import { router, type Href } from "expo-router";
 import { Button, Copy, Empty, Screen } from "../../components/ui";
@@ -13,6 +15,12 @@ export default function Family() {
   const compact = useWindowDimensions().width < 560;
   const { data, demo } = useLibrary();
 
+  const [center, setCenter] = useState("");
+  const focus = data.people.some((p) => p.id === center) ? center : "";
+  const start =
+    focus ||
+    (demo ? "demo-elena" : data.referencePersonId) ||
+    data.people[0]?.id;
   return (
     <Screen wide={data.people.length > 0}>
       <View
@@ -55,7 +63,17 @@ export default function Family() {
         </Copy>
       )}
       {data.people.length > 0 && (
+        <FamilyExplorer
+          data={data}
+          start={start}
+          focus={focus}
+          change={setCenter}
+        />
+      )}
+      {data.people.length > 0 && (
         <FamilyTreeMap
+          key={focus}
+          focusId={focus}
           people={data.people}
           relationships={data.relationships}
           referencePersonId={data.referencePersonId}

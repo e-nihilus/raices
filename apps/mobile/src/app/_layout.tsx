@@ -1,3 +1,4 @@
+import {KeyboardFocus} from "../components/KeyboardFocus";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular";
@@ -16,11 +17,13 @@ function Shell() {
   if (!loaded)
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator color={colors.primary} />
+        <Copy kind="heading" style={{ color: colors.primary }}>Origins</Copy>
+        <ActivityIndicator accessibilityLabel="Cargando Origins" color={colors.primary} />
       </View>
     );
   return (
     <View style={{ flex: 1 }}>
+      <KeyboardFocus/>
       {apiUrl && !user ? (
         <Settings />
       ) : (
@@ -38,7 +41,7 @@ function Shell() {
       {Boolean(error) && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cerrar aviso"
+          accessibilityLiveRegion="assertive" accessibilityLabel={error+". Cerrar aviso"}
           onPress={() => setError("")}
           style={{
             position: "absolute",
@@ -81,7 +84,7 @@ export default function RootLayout() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator color={colors.primary} />
+        <ActivityIndicator accessibilityLabel="Cargando Origins" color={colors.primary} />
       </View>
     );
   return (

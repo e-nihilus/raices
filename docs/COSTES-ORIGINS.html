@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Origins · Presupuesto mensual</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(16px,4vw,48px);max-width:1060px;background:#f6fbf5;color:#181d1a;font:17px/1.5 system-ui,sans-serif}
+h1,h2,p{margin:0 0 .7em}h1,h2,strong{font:normal 2.5rem/1.15 Georgia,serif;color:#385645}h2{font-size:1.55rem}
+header{color:#385645;font-weight:650;letter-spacing:.07em;margin-bottom:12px}
+main{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;align-items:start}
+section,aside{border-radius:24px;padding:clamp(16px,3vw,30px);background:white}
+aside{background:#dceee0;position:sticky;top:15px}
+label,dt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+input,select,button{font:inherit;color:inherit;min-height:44px;background:white;border-radius:10px;border:1px solid #728575;padding:6px}
+input{width:6em;text-align:right}button{color:white;background:#385645;padding:8px 20px;cursor:pointer}
+:focus-visible{outline:3px solid #8c4e2a;outline-offset:3px}
+hr{border:0;border-top:1px solid #aebfb2;margin:20px 0}
+dl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+footer,small{font-size:.92rem;color:#42574b}footer{margin-top:24px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}label{flex-wrap:wrap}strong{font-size:2rem}}
+</style>
+<header>ORIGINS &nbsp; / &nbsp; 19 DIC 2026</header>
+<h1>Presupuesto mensual</h1>
+<p>Modifica el volumen de actividad y los planes. Las cifras se calculan aquí, sin enviar datos a internet.</p>
+<main>
+<section>
+<h2>Actividad del mes</h2>
+<form id="budget">
+<label>Conversaciones de 10 min<input name="short" type="number" value="0" min="0"></label>
+<label>Conversaciones de 30 min<input name="medium" type="number" value="20" min="0"></label>
+<label>Conversaciones de 60 min<input name="long" type="number" value="0" min="0"></label>
+<label>Entrevistas de 30 min<input name="talk" type="number" value="4" min="0"></label>
+<label>Documentos de 10 páginas<input name="docs" type="number" value="10" min="0"></label>
+<label>Personas investigadas<input name="people" type="number" value="5" min="0"></label>
+<label>Archivo IA · preguntas internas<input name="queries" type="number" value="100" min="0"></label>
+<hr>
+<h2>Archivo acumulado</h2>
+<label>Horas de audio guardadas<input name="hours" type="number" min="0" step="any" value="100"></label>
+<label>Calidad media en kb/s<input name="rate" type="number" min="1" value="64"></label>
+<label>Otros archivos en GB<input name="extra" type="number" min="0" step="any" value="0"></label>
+<hr>
+<h2>Infraestructura</h2>
+<p>Supabase Pro incluido por 25 USD. Se cuentan 100 GB de archivos antes de aplicar el exceso.</p>
+<label>Railway<select name="rail"><option value="5">Hobby · 5 USD</option><option value="20">Pro · 20 USD</option></select></label>
+<label>Consumo estimado de Railway en USD<input name="usage" type="number" min="0" step="any" value="5"></label>
+<label>Vercel<select name="web"><option value="0">Hobby · 0 USD</option><option value="20">Pro · 20 USD</option></select></label>
+<label>Otros costes en USD<input name="other" type="number" min="0" step="any" value="0"></label>
+<hr>
+<button type="reset">Restablecer ejemplo</button>
+</form>
+</section>
+<aside aria-live="polite">
+<h2>Total estimado al mes</h2>
+<strong id="total"></strong>
+<dl>
+<dt>Transcripción</dt><dd id="stt"></dd>
+<dt>Lenguaje y visión</dt><dd id="llm"></dd>
+<dt>Voz sintética</dt><dd id="tts"></dd>
+<dt>Búsquedas públicas</dt><dd id="search"></dd>
+<dt>Preguntas internas</dt><dd>0 USD</dd>
+<dt><b>IA y búsquedas</b></dt><dd id="ai"></dd>
+</dl>
+<hr>
+<dl>
+<dt>Archivos guardados</dt><dd id="gb"></dd>
+<dt>Exceso de espacio</dt><dd id="storage"></dd>
+<dt>Infraestructura</dt><dd id="base"></dd>
+<dt>Otros costes</dt><dd id="additional"></dd>
+</dl>
+<small>Se aplica el mayor entre el mínimo de Railway y el consumo indicado. El total se redondea después de sumar. Los planes se contabilizan una vez al mes.</small>
+</aside>
+</main>
+<footer>Estimación antes de impuestos. Cada investigación supone tres búsquedas. El cálculo usa los volúmenes de tokens y turnos de la sección I de la auditoría. Añade manualmente transferencias adicionales, reintentos, copias, licencias y soporte si procede. La cantidad de preguntas internas no altera el coste de IA.</footer>
+<script>
+const form=document.querySelector('form');
+const show=(id,value,decimals=4,unit='USD')=>{
+ document.getElementById(id).textContent=value.toLocaleString('es-ES',{minimumFractionDigits:decimals,maximumFractionDigits:decimals})+' '+unit;
+};
+function calculate(){
+ if(!form.checkValidity()){
+   document.getElementById('total').textContent='Revisa los valores';
+   document.querySelectorAll('dd[id]').forEach(el=>el.textContent='—');
+   return;
+ }
+ const n=key=>Number(form.elements.namedItem(key).value);
+ const a=n('short'),b=n('medium'),c=n('long'),d=n('talk'),e=n('docs'),f=n('people');
+ const stt=(10*a+30*b+60*c+45.6*d)*.20/60;
+ const llm=(10*a+24*b+45*c+50*d+50*e+30*f)*.0001+(3*a+8*b+16*c+10*d+15*e+4.5*f)*.0005;
+ const tts=d*.08,search=f*.03,ai=stt+llm+tts+search;
+ const gb=n('hours')*n('rate')*.00045+n('extra');
+ const storage=Math.max(0,gb-100)*.0213;
+ const base=25+Math.max(n('rail'),n('usage'))+n('web'),additional=n('other');
+ for(const [key,val] of Object.entries({stt,llm,tts,search,ai,storage,base,additional}))show(key,val);
+ show('gb',gb,3,'GB');
+ show('total',ai+storage+base+additional,2);
+}
+form.addEventListener('input',calculate);
+form.addEventListener('reset',()=>setTimeout(calculate,0));
+form.addEventListener('submit',event=>event.preventDefault());
+calculate();
+</script>
+</html>

@@ -1,3 +1,4 @@
+import { meteredFetch, speechUsage } from "./usage.ts";
 import { aiSettings } from "./ai-model.ts";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
@@ -21,6 +22,7 @@ export async function nextInterviewQuestion(
   if (!history.length)
     return "¿Qué recuerdo de tu infancia te gustaría contar hoy?";
   const response = await new OpenAI({
+    fetch: meteredFetch("interview"),
     apiKey: process.env.OPENAI_API_KEY,
     timeout: 30_000,
   }).responses.parse({
@@ -35,26 +37,33 @@ export async function nextInterviewQuestion(
   return response.output_parsed.question;
 }
 
-export async function speakInterviewQuestion(question: string) {
-  const response = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(process.env.ELEVENLABS_VOICE_ID || "OZ0L6eISlOejga3XjDFt")}?output_format=mp3_44100_128`,
-    {
-      method: "POST",
-      headers: {
-        "xi-api-key": process.env.ELEVENLABS_API_KEY || "",
-        "Content-Type": "application/json",
-        Accept: "audio/mpeg",
-      },
-      body: JSON.stringify({
-        text: question,
-        model_id: "eleven_multilingual_v2",
-      }),
-      signal: AbortSignal.timeout(45_000),
+export async function speakInterviewQuestion(question: string, tree = false) {
+  return speechUsage(
+    tree ? "tree-voice" : "interview-voice",
+    async () => {
+      const response = await fetch(
+        `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(process.env.ELEVENLABS_VOICE_ID || "OZ0L6eISlOejga3XjDFt")}?output_format=mp3_44100_128`,
+        {
+          method: "POST",
+          headers: {
+            "xi-api-key": process.env.ELEVENLABS_API_KEY || "",
+            "Content-Type": "application/json",
+            Accept: "audio/mpeg",
+          },
+          body: JSON.stringify({
+            text: question,
+            model_id: "eleven_multilingual_v2",
+          }),
+          signal: AbortSignal.timeout(45_000),
+        },
+      );
+      if (!response.ok)
+        throw new Error(`ElevenLabs rechazó la voz (${response.status})`);
+      return Buffer.from(await response.arrayBuffer());
     },
+    () => Array.from(question).length,
+    true,
   );
-  if (!response.ok)
-    throw new Error(`ElevenLabs rechazó la voz (${response.status})`);
-  return Buffer.from(await response.arrayBuffer());
 }
 
 export async function combineInterviewAudio(

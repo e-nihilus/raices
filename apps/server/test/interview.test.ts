@@ -189,9 +189,12 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
       ],
       { encoding: "buffer" },
     );
+    const participant = randomUUID();
+    await db.all("INSERT INTO people(id,name,family_id) SELECT ?, 'Ivo', id FROM families", [participant]);
     const form = () => {
       const data = new FormData();
       data.append("id", id);
+      data.append("participantIds", JSON.stringify([participant, participant]));
       data.append("duration", "0.8");
       data.append("bookmarks", "[]");
       data.append(
@@ -227,6 +230,8 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
       200,
     );
     const library = await (await fetch(`${url}/library`, { headers })).json();
+    assert.deepEqual(library.conversations[0].participantIds, [participant]);
+    assert.deepEqual(library.conversations[0].speakers, []);
     assert.equal(
       library.conversations.filter(
         (conversation: { id: string }) => conversation.id === id,
@@ -240,11 +245,25 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
       await (await fetch(`${url}${signed.url}`)).arrayBuffer(),
     );
     assert.equal(audio.subarray(0, 3).toString(), "ID3");
+    assert.equal(library.conversations[0].originalCount,2);
+    const originalUrl=url+"/conversations/"+id+"/audio-url?position=1";
+    assert.equal((await fetch(originalUrl)).status,401);
+    const other=await fetch(url+"/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:"OtraFamilia",password:randomUUID()})});
+    assert.equal((await fetch(originalUrl,{headers:{Authorization:"Bearer "+(await other.json()).token}})).status,404);
+    const original=await (await fetch(originalUrl,{headers})).json();
+    assert.deepEqual(Buffer.from(await (await fetch(url+original.url)).arrayBuffer()),stdout);
+    assert.equal((await fetch(url+original.url.replace("position=1","position=2"))).status,403);
+    const originals=await db.all("SELECT audio_path FROM interview_originals");
+    assert.equal(originals.length,2);
     assert.equal(
       (await fetch(`${url}/conversations/${id}`, { method: "DELETE", headers }))
         .status,
       200,
     );
+    assert.equal((await db.all("SELECT * FROM interview_originals")).length,0);
+    assert.equal((await fetch(url+original.url)).status,404);
+    const {readAudio}=await import("../src/audio.ts");
+    for(const o of originals)await assert.rejects(readAudio(o.audio_path));
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();

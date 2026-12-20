@@ -1,3 +1,10 @@
+import {legacyRoutes} from "./legacy.ts";
+import {mediaRoutes,registerPiece,archiveExport} from "./media.ts";
+import {savePassages} from "./document-passages.ts";
+import {turnCache,uploadOriginals,keepOriginals,removeOriginals} from "./interview-originals.ts";
+import {researchRoutes,researchResults} from "./research.ts";
+import { correctionRoutes, journal, redactHistory } from "./corrections.ts";
+import { addParticipants, participants, conversationReview } from "./conversation-review.ts";
 import { liveVoiceToken, proposeVoiceTree, applyVoiceTree, undoVoiceTree } from "./voice-tree.ts";
 import { preserveOtherCitations } from "./audio-links.ts";
 import express, {
@@ -10,9 +17,8 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { z } from "zod";
-import { randomUUID, timingSafeEqual, createHmac } from "node:crypto";
-import { voiceHistory, certaintySchema, singleWordCorrection, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
-import { correctFamilyWord } from "./family-correction.ts";
+import { randomUUID, createHash, timingSafeEqual, createHmac } from "node:crypto";
+import { coupleTypes, personCouples, relativeTypes, familyVariant, voiceHistory, certaintySchema, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
 import { type Sql } from "./db.ts";
 import { sharedTree } from "./shared-tree.ts";
 import { ensureFamily, library, visibleTreePeople, lockFamily, recordedRelations, FamilyConflict, mergePeople, json, personFrom } from "./store.ts";
@@ -49,7 +55,7 @@ const credentials = z.object({
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 5 },
+  limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 6 },
 });
 const documentUpload = multer({
   storage: multer.memoryStorage(),
@@ -92,7 +98,8 @@ function sharedChildrenError(state: { people: Person[]; relationships: Relations
 function siblingParentLinks(state: { people: Person[]; relationships: Relationship[] }, anchor: string, sibling: string, type: string, selected?: string[]) {
   const links: { fromId: string; toId: string; type: string }[] = [];
   if (!selected) return links; // Older clients only assert the sibling relationship.
-  if (!["hermano", "hermana"].includes(type) || !selected.length)
+  if(familyVariant(type)==="half" && selected.length!==1)throw new FamilyConflict("Indica un único progenitor en común.");
+  if (directKind(type)!=="sibling" || !selected.length)
     throw new FamilyConflict("Selecciona al menos un padre o una madre en común para añadir un hermano.");
   const graph = familyGraph(state.people, state.relationships);
   for (const id of new Set(selected)) {
@@ -159,15 +166,23 @@ export function createApp(db: Sql) {
   );
   // Short-lived bearer capability for audio players that cannot set Authorization headers.
   app.get("/audio/:id", async (req, res) => {
+    const position=req.query.position;
+    if(position!==undefined&&(typeof position!=="string"||!/^([1-9]|1[0-9]|20)$/.test(position)))return res.sendStatus(403);
     const { expires, sig } = req.query;
     if (
       typeof expires !== "string" ||
       typeof sig !== "string" ||
       !/^\d+$/.test(expires) ||
       Number(expires) < Date.now() ||
-      !safeEquals(sig, signature(req.params.id as string, expires))
+      !safeEquals(sig, signature(position?"answer:"+req.params.id+":"+position:req.params.id as string, expires))
     )
       return res.sendStatus(403);
+    if(position){
+      const [file]=await db.all("SELECT audio_path,mime_type FROM interview_originals WHERE conversation_id=? AND position=?",[req.params.id,Number(position)]);
+      if(!file)return res.sendStatus(404);
+      res.setHeader("Cache-Control","private, no-store");
+      return res.type(file.mime_type).send(await readAudio(file.audio_path));
+    }
     const [c] = await db.all("SELECT * FROM conversations WHERE id=?", [
       req.params.id,
     ]);
@@ -270,6 +285,8 @@ export function createApp(db: Sql) {
     );
     next();
   });
+  mediaRoutes(app,db);
+  legacyRoutes(app,db);
   app.get("/auth/me", (_req, res) => {
     if (!res.locals.account) return res.sendStatus(401);
     res.json({ user: res.locals.account });
@@ -535,8 +552,7 @@ export function createApp(db: Sql) {
   app.patch("/people/:id/name", async (req, res) => {
     const id = uuid.parse(req.params.id);
     const input = z.object({ originalName: z.string().trim().min(1).max(180), name: z.string().trim().min(1).max(180) }).parse(req.body);
-    const result = await db.transaction(async (tx) => {
-      await lockFamily(tx, res.locals.familyId);
+    const result = await db.transaction(async (tx) => journal(tx, res.locals.familyId, res.locals.userId, "rename", "Cambio del nombre de la ficha", async () => {
       const [person] = await tx.all("SELECT * FROM people WHERE id=? AND family_id=?", [id, res.locals.familyId]);
       if (!person) return "missing";
       if (person.name !== input.originalName) return "changed";
@@ -545,18 +561,18 @@ export function createApp(db: Sql) {
       const aliases = [...new Set([...JSON.parse(person.aliases), person.name])];
       await tx.all("UPDATE people SET name=?,aliases=? WHERE id=? AND family_id=?", [input.name, json(aliases), id, res.locals.familyId]);
       return "ok";
-    });
+    }));
     if (result === "missing") return res.sendStatus(404);
     if (result === "changed") return res.status(409).json({ error: "El nombre ha cambiado. Actualiza la ficha antes de confirmar." });
     if (result === "duplicate") return res.status(409).json({ error: "Ya existe una persona con ese nombre. Revisa si corresponde a la misma ficha." });
     res.json({ ok: true });
   });
-  const directRelativeType = z.enum(["padre", "madre", "hijo", "hija", "hermano", "hermana", "pareja"]);
+  const directRelativeType = z.enum(relativeTypes);
   const sharedChildrenFields = { sharedParents: z.array(z.uuid()).min(1).max(2).optional(), sharedChildren: z.array(z.uuid()).max(50).default([]), sharedParentType: z.enum(["padre", "madre", "progenitor"]).default("progenitor") };
   app.post("/people/:id/relatives", async (req, res) => {
     const anchorId = uuid.parse(req.params.id);
     const input = z.object({ name: z.string().trim().min(1).max(180), aliases: z.array(z.string().trim().min(1).max(100)).max(10).default([]), allowDuplicate: z.boolean().default(false), type: directRelativeType, ...sharedChildrenFields }).parse(req.body);
-    if (input.type !== "pareja" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
+    if (directKind(input.type) !== "partner" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
     const visible = new Set((await library(db, res.locals.familyId)).people.map((p) => p.id));
     if (!visible.has(anchorId)) return res.sendStatus(404);
     const id = randomUUID();
@@ -593,9 +609,37 @@ export function createApp(db: Sql) {
     await db.all("INSERT INTO family_reference_people(family_id,user_id,person_id) VALUES(?,?,?) ON CONFLICT(family_id,user_id) DO UPDATE SET person_id=excluded.person_id", [res.locals.familyId, res.locals.userId, personId]);
     res.json({ ok: true });
   });
+  app.put("/family/relationships/status", async (req, res) => {
+    const input = z.object({ fromId: z.uuid(), toId: z.uuid(), type: z.enum(coupleTypes) }).parse(req.body);
+    const { fromId, toId, type } = input;
+    if (fromId === toId) return res.status(400).json({ error: "Selecciona dos personas distintas." });
+    const family = res.locals.familyId;
+    const error = await db.transaction(async (tx) => {
+      await lockFamily(tx, family);
+      const visible = new Set((await visibleTreePeople(tx, family)).map(p => p.id));
+      if (!visible.has(fromId) || !visible.has(toId)) return "missing";
+      const links = (await recordedRelations(tx, family)).filter(r => visible.has(r.fromId) && visible.has(r.toId));
+      if (!personCouples(fromId, links).has(toId)) return "Elige una pareja o dos personas con hijos en común.";
+      const conflict = familyLinkError(links, input);
+      if (conflict) return conflict;
+      const manual = links.filter(r => !r.claimId && directKind(r.type) === "partner" &&
+        ((r.fromId === fromId && r.toId === toId) || (r.fromId === toId && r.toId === fromId)));
+      if (!manual.length) {
+        await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)",
+          [randomUUID(), family, fromId, toId, type]);
+      }
+      for (const row of manual) {
+        await tx.all("UPDATE manual_relationships SET type=? WHERE family_id=? AND id=?", [type, family, row.id]);
+      }
+      return null;
+    });
+    if (error === "missing") return res.sendStatus(404);
+    if (error) return res.status(409).json({ error });
+    res.json({ ok: true });
+  });
   app.post("/family/relationships", async (req, res) => {
     const input = z.object({ fromId: z.uuid(), toId: z.uuid(), type: directRelativeType, ...sharedChildrenFields }).parse(req.body);
-    if (input.type !== "pareja" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
+    if (directKind(input.type) !== "partner" && input.sharedChildren.length) return res.status(400).json({ error: "Los hijos compartidos solo se pueden indicar para una pareja." });
     if (input.fromId === input.toId) return res.status(400).json({ error: "Selecciona dos personas distintas." });
     const visible = new Set((await library(db, res.locals.familyId)).people.map((person) => person.id));
     if (!visible.has(input.fromId) || !visible.has(input.toId)) return res.sendStatus(404);
@@ -607,14 +651,14 @@ export function createApp(db: Sql) {
       const conflict = familyLinkError(state.relationships, input);
       if (conflict) return { error: conflict };
       const parentLinks = siblingParentLinks(state, input.toId, input.fromId, input.type, input.sharedParents);
-      if (existing && input.type !== "pareja" && !parentLinks.length) return { existing: true };
+      if (existing && directKind(input.type) !== "partner" && !parentLinks.length) return { existing: true };
       const restrictions = manualRelativeRestrictions(state.people, state.relationships, input.toId);
       const reason = restrictions[input.type as keyof typeof restrictions];
       if (reason) return { error: reason };
       const graph = familyGraph(state.people, state.relationships);
       const childError = sharedChildrenError(state, input.toId, input.fromId, input.sharedChildren, input.sharedParentType);
       if (childError) return { error: childError };
-      if (/^herman[oa]$/.test(input.type)) {
+      if (directKind(input.type)==="sibling") {
         const anchorParents = graph.parentsByChild.get(input.toId) || new Set<string>();
         const candidateParents = graph.parentsByChild.get(input.fromId) || new Set<string>();
         if (!input.sharedParents && candidateParents.size && ![...candidateParents].some((id) => anchorParents.has(id))) return { error: "Las dos personas ya tienen progenitores distintos. Revisa sus fichas antes de unirlas como hermanos." };
@@ -634,8 +678,9 @@ export function createApp(db: Sql) {
     if (result.existing) return res.json({ ok: true, existing: true });
     res.status(201).json({ ok: true });
   });
-  const renderQuestion = async (question: string) => {
-    const audio = await speakInterviewQuestion(question);
+  const turnResults=turnCache();
+  const renderQuestion = async (question: string,tree=false) => {
+    const audio = await speakInterviewQuestion(question,tree);
     for (const [key, value] of spokenQuestions)
       if (value.expires < Date.now()) spokenQuestions.delete(key);
     while (spokenQuestions.size >= 100)
@@ -660,7 +705,7 @@ export function createApp(db: Sql) {
     }).parse(req.body);
     if (Number(expires) < Date.now() || !safeEquals(sig, signature(`tree:${res.locals.userId}:${question}`, expires)))
       return res.status(403).json({ error: "La lectura ha caducado. Puedes responder a la pregunta escrita." });
-    res.json(await renderQuestion(question));
+    res.json(await renderQuestion(question,true));
   });
   app.post(
     "/interview/question",
@@ -686,7 +731,8 @@ export function createApp(db: Sql) {
         return res.status(400).json({ error: "Formato de audio no compatible" });
       const history = interviewHistory.parse(JSON.parse(req.body.history || "[]"));
       const question = z.string().trim().min(8).max(240).parse(req.body.question);
-      const segments = await transcribe(req.file.buffer, mime);
+      const segments = turnResults.get(res.locals.familyId,req.file.buffer) ?? await transcribe(req.file.buffer, mime, "turn");
+      turnResults.put(res.locals.familyId,req.file.buffer,segments);
       const answer = segments.map((segment) => segment.text).join(" ").slice(0, 2000);
       const next = await spokenQuestion([...history, { question, answer }].slice(-20));
       res.json({ answer, ...next });
@@ -714,21 +760,27 @@ export function createApp(db: Sql) {
       const audio = await combineInterviewAudio(files.map((file) => ({ buffer: file.buffer, mime: file.mimetype.split(";")[0] })));
       const path = `${family}/${id}`;
       await saveAudio(path, audio, "audio/mpeg");
+      const saved=[path];
       try {
+        const originals=await uploadOriginals(family,files,turnResults,saved);
         await db.transaction(async (tx) => {
           await tx.all(
             "INSERT INTO conversations(id,family_id,title,created_at,duration,status,audio_path,mime_type,bookmarks) VALUES(?,?,?,?,?,?,?,?,?)",
             [id, family, "Una entrevista familiar", new Date().toISOString(), duration, "queued", path, "audio/mpeg", json(bookmarks)],
           );
+          await keepOriginals(tx,id,originals);
+          await registerPiece(tx,"audio",id,res.locals.userId);
+          await addParticipants(tx,family,id,participants.parse(JSON.parse(req.body.participantIds || "[]")));
           await tx.all(
             "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES(?,?,?)",
             [randomUUID(), id, new Date().toISOString()],
           );
         });
       } catch (error) {
-        await deleteAudio(path);
+        await removeOriginals(saved);
         throw error;
       }
+      for(const file of files)turnResults.forget(family,file.buffer);
       res.status(201).json({ id, status: "queued" });
     },
   );
@@ -776,6 +828,9 @@ export function createApp(db: Sql) {
               "queued",
             ],
           );
+          await registerPiece(tx,"document",id,res.locals.userId);
+          await tx.all("INSERT INTO document_fingerprints(document_id,digest) VALUES(?,?)",
+            [id,createHash("sha256").update(req.file!.buffer).digest("hex")]);
           await tx.all(
             "INSERT INTO document_processing_jobs(id,document_id,available_at) VALUES(?,?,?)",
             [randomUUID(), id, new Date().toISOString()],
@@ -829,6 +884,11 @@ export function createApp(db: Sql) {
     });
     res.json({ ok: true });
   });
+  app.post("/documents/:id/claims/:claimId/passages",async (req,res)=>{
+    const status=await savePassages(db,res.locals.familyId,uuid.parse(req.params.id),uuid.parse(req.params.claimId),req.body);
+    if(status===200)return res.json({ok:true});
+    res.status(status).json({error:status===422?"Comprueba la página, el texto literal y los pasajes repetidos.":status===409?"El documento ha cambiado. Actualiza la biblioteca y revisa los pasajes.":"Cita no disponible."});
+  });
   app.post("/documents/:id/claims/:claimId/confirm", async (req, res) => {
     const doc = await document(req.params.id as string, res.locals.familyId);
     if (!doc) return res.sendStatus(404);
@@ -859,14 +919,15 @@ export function createApp(db: Sql) {
     await db.transaction(async (tx) => {
       await lockFamily(tx, res.locals.familyId);
       await preserveOtherCitations(tx, res.locals.familyId, doc.id, "document");
+      await redactHistory(tx,res.locals.familyId,doc.id);
       await tx.all("DELETE FROM documents WHERE id=?", [doc.id]);
     });
     res.json({ ok: true });
   });
   app.get("/export", async (_req, res) => {
-    res.attachment("raices-recuerdos.json");
+    res.attachment("origins-recuerdos.json");
     res.json({
-      ...(await library(db, res.locals.familyId)),
+      ...archiveExport(await library(db, res.locals.familyId,res.locals.userId)),
       exportedAt: new Date().toISOString(),
     });
   });
@@ -948,6 +1009,8 @@ export function createApp(db: Sql) {
               json(bookmarks),
             ],
           );
+          await registerPiece(tx,"audio",id,res.locals.userId);
+          await addParticipants(tx,family,id,participants.parse(JSON.parse(req.body.participantIds || "[]")));
           await tx.all(
             "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES(?,?,?)",
             [randomUUID(), id, new Date().toISOString()],
@@ -967,6 +1030,7 @@ export function createApp(db: Sql) {
         family,
       ])
     )[0];
+  conversationReview(app,db);
   app.put("/conversations/:id/speaker", async (req, res) => {
     const id = uuid.parse(req.params.id);
     const family = res.locals.familyId;
@@ -1000,7 +1064,7 @@ export function createApp(db: Sql) {
     const c = await conversation(req.params.id as string, res.locals.familyId);
     if (!c) return res.sendStatus(404);
     const title = z.string().trim().min(1).max(180).parse(req.body.title);
-    await db.all("UPDATE conversations SET title=? WHERE id=?", [title, c.id]);
+    await db.transaction(tx=>journal(tx,res.locals.familyId,res.locals.userId,"rename","Cambio del título del recuerdo",()=>tx.all("UPDATE conversations SET title=? WHERE id=? AND family_id=?", [title, c.id,res.locals.familyId])));
     res.json({ ok: true });
   });
   app.post("/conversations/:id/retry", async (req, res) => {
@@ -1025,6 +1089,14 @@ export function createApp(db: Sql) {
   app.get("/conversations/:id/audio-url", async (req, res) => {
     const c = await conversation(req.params.id as string, res.locals.familyId);
     if (!c) return res.sendStatus(404);
+    if(req.query.position!==undefined){
+      const position=z.coerce.number().int().min(1).max(20).parse(req.query.position);
+      const [original]=await db.all("SELECT position FROM interview_originals WHERE conversation_id=? AND position=?",[c.id,position]);
+      if(!original)return res.sendStatus(404);
+      const expires=String(Date.now()+600000);
+      const sig=signature("answer:"+c.id+":"+position,expires);
+      return res.json({url:`/audio/${c.id}?position=${position}&expires=${expires}&sig=${sig}`});
+    }
     if (cloud) {
       const { data, error } = await cloud.storage
         .from("family-audio")
@@ -1044,11 +1116,14 @@ export function createApp(db: Sql) {
       return res.status(409).json({
         error: "Espera a que termine el procesamiento para eliminarlo",
       });
+    const originals=await db.all("SELECT audio_path FROM interview_originals WHERE conversation_id=?",[c.id]);
+    await removeOriginals(originals.map(o=>o.audio_path));
     await deleteAudio(c.audio_path);
     await db.transaction(async (tx) => {
       await lockFamily(tx, res.locals.familyId);
       await preserveOtherCitations(tx, res.locals.familyId, c.id, "audio");
       await tx.all("DELETE FROM people WHERE family_id=? AND id IN (SELECT person_id FROM conversation_pending_people WHERE conversation_id=?)", [res.locals.familyId, c.id]);
+      await redactHistory(tx,res.locals.familyId,c.id);
       await tx.all("DELETE FROM conversations WHERE id=?", [c.id]);
     });
     res.json({ ok: true });
@@ -1065,15 +1140,9 @@ export function createApp(db: Sql) {
       "SELECT id,query,result,created_at FROM person_source_searches WHERE person_id=? AND family_id=? ORDER BY created_at DESC LIMIT 20",
       [id, family],
     );
-    res.json(
-      rows.map((row) => ({
-        id: row.id,
-        query: row.query,
-        createdAt: row.created_at,
-        ...JSON.parse(row.result),
-      })),
-    );
+    res.json(await researchResults(db,family,id,rows));
   });
+  researchRoutes(app,db);
   app.post(
     "/people/:id/sources",
     rateLimit({
@@ -1121,99 +1190,10 @@ export function createApp(db: Sql) {
       res.status(201).json(search);
     },
   );
-  app.post("/conversations/:id/correct", async (req, res) => {
-    const input = z
-      .object({
-        from: z.string().trim().min(1).max(200),
-        to: z.string().trim().min(1).max(200),
-        kind: z.enum(["transcription", "interpretation"]),
-      })
-      .parse(req.body);
-    const family = res.locals.familyId;
-    const id = uuid.parse(req.params.id);
-    const [conversation] = await db.all(
-      "SELECT id, status FROM conversations WHERE id=? AND family_id=?",
-      [id, family],
-    );
-    if (!conversation) return res.sendStatus(404);
-    if (conversation.status !== "ready")
-      return res
-        .status(409)
-        .json({ error: "Espera a que termine el procesamiento" });
-    if (input.from === input.to)
-      return res.status(400).json({ error: "Los textos son iguales" });
-    await db.transaction(async (tx) => {
-      const replace = async (
-        table: string,
-        column: string,
-        scope: string,
-        values: unknown[],
-      ) => {
-        await tx.all(
-          `UPDATE ${table} SET ${column}=replace(${column}, ?, ?) WHERE ${scope}`,
-          [input.from, input.to, ...values],
-        );
-      };
-      if (input.kind === "transcription") {
-        // Explicitly requested spelling corrections apply to the whole family library.
-        await replace("people", "name", "family_id=?", [family]);
-        for (const column of ["title", "summary"])
-          await replace("conversations", column, "family_id=?", [family]);
-        for (const column of ["text"])
-          await replace(
-            "segments",
-            column,
-            "conversation_id IN (SELECT id FROM conversations WHERE family_id=?)",
-            [family],
-          );
-        for (const column of ["quote", "statement"])
-          await replace(
-            "claims",
-            column,
-            "conversation_id IN (SELECT id FROM conversations WHERE family_id=?)",
-            [family],
-          );
-        for (const column of ["description", "place"])
-          await replace(
-            "events",
-            column,
-            "conversation_id IN (SELECT id FROM conversations WHERE family_id=?)",
-            [family],
-          );
-        for (const column of ["title", "summary", "extracted_text"])
-          await replace("documents", column, "family_id=?", [family]);
-        for (const column of ["quote", "statement"])
-          await replace(
-            "document_claims",
-            column,
-            "document_id IN (SELECT id FROM documents WHERE family_id=?)",
-            [family],
-          );
-        for (const column of ["description", "place"])
-          await replace(
-            "document_events",
-            column,
-            "document_id IN (SELECT id FROM documents WHERE family_id=?)",
-            [family],
-          );
-      } else {
-        // Interpretation corrections leave the source transcript and quotations intact.
-        await replace("conversations", "summary", "id=? AND family_id=?", [
-          id,
-          family,
-        ]);
-        await replace("claims", "statement", "conversation_id=?", [id]);
-        await replace("events", "description", "conversation_id=?", [id]);
-        await replace(
-          "relationships",
-          "type",
-          "family_id=? AND claim_id IN (SELECT id FROM claims WHERE conversation_id=?)",
-          [family, id],
-        );
-        await replace("audio_relationship_citations", "type", "claim_id IN (SELECT id FROM claims WHERE conversation_id=?)", [id]);
-      }
-    });
-    res.json({ ok: true });
+  correctionRoutes(app,db);
+  // Older clients cannot preview the scope and would edit the whole library.
+  app.post("/conversations/:id/correct", (_req,res) => {
+    res.status(409).json({error:"Actualiza la aplicación para revisar el alcance antes de corregir."});
   });
   app.post(
     "/review/transcribe",
@@ -1279,8 +1259,7 @@ export function createApp(db: Sql) {
       .parse(req.body);
     const claimId = uuid.parse(req.params.id);
     const family = res.locals.familyId;
-    const result = await db.transaction(async (tx) => {
-      await lockFamily(tx, family);
+    const result = await db.transaction(async (tx) => journal(tx, res.locals.familyId, res.locals.userId, "review", "Revisión de la afirmación y sus vínculos", async () => {
       const [claim] = await tx.all(
         "SELECT cl.* FROM claims cl JOIN conversations c ON c.id=cl.conversation_id WHERE cl.id=? AND c.family_id=?",
         [claimId, family],
@@ -1310,7 +1289,7 @@ export function createApp(db: Sql) {
         [input.statement, claimId],
       );
       return "ok";
-    });
+    }));
     if (typeof result === "object") return res.status(409).json({ error: result.reason });
     if (result === "missing") return res.sendStatus(404);
     if (result === "changed")
@@ -1341,7 +1320,7 @@ export function createApp(db: Sql) {
           value.quote !== undefined,
       )
       .parse(req.body);
-    const result = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => journal(tx, res.locals.familyId, res.locals.userId, "claim", "Edición o confirmación de una afirmación", async () => {
       const [claim] = await tx.all(
         "SELECT cl.* FROM claims cl JOIN conversations c ON c.id=cl.conversation_id WHERE cl.id=? AND c.family_id=?",
         [req.params.id, res.locals.familyId],
@@ -1354,24 +1333,7 @@ export function createApp(db: Sql) {
           claim.statement !== input.originalStatement)
       )
         return "changed";
-      if (input.replaceThroughout) {
-        const candidate =
-          input.quote !== undefined
-            ? singleWordCorrection(claim.quote, input.quote)
-            : null;
-        const statementCandidate =
-          input.statement !== undefined
-            ? singleWordCorrection(claim.statement, input.statement)
-            : null;
-        if (
-          ![candidate, statementCandidate].some(
-            (change) =>
-              change?.from === input.replaceThroughout!.from &&
-              change.to === input.replaceThroughout!.to,
-          )
-        )
-          return "invalidReplacement";
-      }
+      if (input.replaceThroughout) return "previewRequired";
       const quoteChanged =
         input.quote !== undefined && input.quote !== claim.quote;
       const statementChanged =
@@ -1421,26 +1383,15 @@ export function createApp(db: Sql) {
           claim.id,
         ],
       );
-      if (input.replaceThroughout)
-        await correctFamilyWord(
-          tx,
-          res.locals.familyId,
-          input.replaceThroughout.from,
-          input.replaceThroughout.to,
-        );
       return "ok";
-    });
+    }));
     if (result === "missing") return res.sendStatus(404);
     if (result === "changed")
       return res.status(409).json({
         error: "El texto ha cambiado. Actualiza la página antes de guardarlo.",
       });
-    if (result === "invalidReplacement")
-      return res
-        .status(400)
-        .json({
-          error: "La corrección no coincide con los cambios realizados.",
-        });
+    if (result === "previewRequired")
+      return res.status(409).json({error:"Actualiza la aplicación para revisar el alcance antes de corregir."});
     if (result === "ambiguous")
       return res.status(409).json({
         error:

@@ -472,7 +472,7 @@ export default function VoiceTree() {
                         es Carmen».
                       </Copy>
                       <Copy kind="small">
-                        Si falta algún dato, Raíces te preguntará antes de
+                        Si falta algún dato, Origins te preguntará antes de
                         mostrar el árbol. ElevenLabs transcribe el audio
                         temporal y lee las preguntas que elijas escuchar. OpenAI
                         recibe el dictado, las aclaraciones y las fichas del

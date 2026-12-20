@@ -428,6 +428,10 @@ test("omite personas sin cita y relaciones sin evidencia aunque la extracción l
     assert.equal(result.documents![0].people!.length, 1);
     assert.equal(result.documents![0].claims[0].certainty, "contradictory");
     assert.match(result.documents![0].claims[0].reviewReason!, /insuficientes/);
+    const exclusions = result.documents![0].exclusions!;
+    assert.equal(exclusions.filter((e) => e.kind === "person").length, 2);
+    assert.equal(exclusions.filter((e) => e.kind === "relation").length, 2);
+    assert.doesNotMatch(JSON.stringify(result), /Nombre inventado/);
   } finally {
     await db.close();
   }

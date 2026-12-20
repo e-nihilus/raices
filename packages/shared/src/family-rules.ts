@@ -1,4 +1,4 @@
-import { createsAncestryCycle, directKind, normalizeName, parentChildEdge, type FamilyLink } from "./index.ts";
+import { familyVariant, createsAncestryCycle, directKind, normalizeName, parentChildEdge, type FamilyLink } from "./index.ts";
 
 /** Resolve an explicit grandparent through a uniquely identified mother or father. */
 export function grandparentLinks(links: FamilyLink[]): FamilyLink[] {
@@ -78,6 +78,8 @@ function directLinkError(known: FamilyLink[], next: FamilyLink): string | null {
       const shared = [...updated].some((id) => theirs.has(id));
       if (directKind(r.type) === "partner" && shared)
         return "Ese vínculo atribuiría un padre o una madre en común a dos personas registradas como pareja.";
+      if (familyVariant(r.type)==="half" && [...updated].filter(id=>theirs.has(id)).length>1)
+        return "Los medios hermanos no pueden compartir dos progenitores.";
       if (directKind(r.type) === "sibling" && updated.size === 2 && theirs.size === 2 && !shared)
         return "Los dos hermanos quedarían con padres distintos. Revisa sus fichas.";
     }
@@ -97,6 +99,8 @@ function directLinkError(known: FamilyLink[], next: FamilyLink): string | null {
     if (kind === "partner" && a && b && [...a].some((id) => b.has(id)))
       return "Estas personas comparten un padre o una madre y figuran como hermanos.";
     if (kind === "sibling") {
+      if(familyVariant(next.type)==="half" && a && b && [...a].filter(id=>b.has(id)).length>1)
+        return "Los medios hermanos no pueden compartir dos progenitores.";
       if (a && b && (a.size === 2 && b.size === 2) && ![...a].some((id) => b.has(id)))
         return "Los padres registrados son incompatibles con este vínculo de hermanos.";
     }

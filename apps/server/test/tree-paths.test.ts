@@ -32,7 +32,7 @@ test("solo una pareja explícita lleva corazón, también cuando comparte hijos"
     );
     const { positions } = realMapLayout(people, graph, true);
     const paths = treePaths(realFamilySegments(graph, positions));
-    assert.equal(paths.hearts.length, partner ? 1 : 0);
+    assert.equal(paths.markers.filter(m=>m.icon==="heart").length, partner ? 1 : 0);
     assert.equal(!!paths.couples, partner);
     assert.match(paths.branches, /Q/);
     assert.doesNotMatch(paths.branches, /NaN/);

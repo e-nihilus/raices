@@ -15,7 +15,7 @@ export default function ConversationMode() {
         <Badge warm>⌂ MOMENTO EN FAMILIA</Badge>
         <Copy kind="title">¿Cómo prefieres acompañar esta charla?</Copy>
         <Copy style={{ color: colors.muted }}>
-          Deja que la conversación fluya o permite que Raíces sugiera preguntas con voz suave.
+          Deja que la conversación fluya o permite que Origins sugiera preguntas con voz suave.
         </Copy>
       </View>
       <Pressable accessibilityRole="radio" accessibilityState={{ selected: mode === "listen" }} onPress={() => select("listen")}>
@@ -41,7 +41,7 @@ export default function ConversationMode() {
           <View style={{ gap: 6 }}>
             <Copy kind="heading">Modo Entrevistar</Copy>
             <Copy kind="small" style={{ color: colors.primary }}>GUIADO CON IA CARIÑOSA</Copy>
-          <Copy>Raíces hace una pregunta en voz alta, graba vuestra respuesta y propone la siguiente según lo que habéis contado.</Copy>
+          <Copy>Origins hace una pregunta en voz alta, graba vuestra respuesta y propone la siguiente según lo que habéis contado.</Copy>
           </View>
           <Card style={{ padding: 14, backgroundColor: "#f5f1eb", borderWidth: 0 }}>
             <Copy style={{ fontFamily: "NewsreaderItalic" }}>“¿Cómo era la casa de tu madre en Jaén?”</Copy>

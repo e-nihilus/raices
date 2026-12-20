@@ -39,6 +39,7 @@ export default function Memories() {
           Historias vivas, anécdotas y conversaciones de tu familia.
         </Copy>
       </View>
+      <Button secondary label="Cronología familiar" icon="calendar" onPress={()=>router.push("/timeline" as never)} />
       {!lib.demo && pending > 0 && <Button label={`Revisar ${pending} ${pending === 1 ? "dato pendiente" : "datos pendientes"}`} icon="message-circle" onPress={() => router.push("/review" as never)} />}
       <TextInput
         accessibilityLabel="Buscar recuerdos"
@@ -48,7 +49,7 @@ export default function Memories() {
         style={styles.input}
         placeholderTextColor={colors.muted}
       />
-      <View style={[styles.row, { gap: 8 }]}>
+      <View style={[styles.row, { gap: 8, flexWrap: "wrap" }]}>
         {[
           ["all", "Todos"],
           ["ready", "Guardados"],

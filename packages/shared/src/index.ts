@@ -1,3 +1,5 @@
+export * from "./corrections.ts";
+import type {EvidenceInfo} from "./corrections.ts";
 import { z } from "zod";
 export { familyLinkError } from "./family-rules.ts";
 export { familyGraph, manualRelativeRestrictions, type FamilyGraph } from "./family-graph.ts";
@@ -15,6 +17,7 @@ export const segmentSchema = z.object({
   end: z.number().nonnegative(),
   text: z.string(),
   speaker: z.string().nullable(),
+  voiceOverride: z.object({personId:z.string().nullable(), inherit:z.boolean(), revision:z.number()}).optional(),
   originalText: z.string().optional(),
   origin: z.enum(["baseline", "capture"]).optional(),
 });
@@ -60,13 +63,17 @@ export const extractionSchema = z.object({
   ),
 });
 export type Extraction = z.infer<typeof extractionSchema>;
+export * from "./identity.ts";
 export type Person = {
+  matches?:import("./identity.ts").IdentityMatch[];
   id: string;
   name: string;
   aliases: string[];
   candidateIds: string[];
 };
 export type Claim = {
+  blockReason?:string;
+  evidence?:EvidenceInfo;
   id: string;
   conversationId: string;
   personId: string | null;
@@ -90,7 +97,14 @@ export type FamilyEvent = {
 };
 export type ConversationStatus =
   "local" | "queued" | "transcribing" | "extracting" | "ready" | "failed";
+export type SummaryProposal = { before:string; after:string; summary:string; segmentId:string; quote:string };
 export type Conversation = {
+  media?: import("./media.ts").MediaSettings;
+  originalCount?:number;
+  interviewComparison?: {total:number;available:number;turnVoices:(number|null)[];mixVoices:number;sameWords:boolean|null;reused:boolean};
+  participantIds?: string[];
+  summaryProposal?: SummaryProposal;
+  summaryHistory?: {revision:number;previous:string;accepted:string;createdAt:string}[];
   id: string;
   title: string;
   createdAt: string;
@@ -108,6 +122,7 @@ export type Conversation = {
   pendingPeople?: Person[];
   speakers?: { label: string; personId: string | null; revision: number }[];
   evidenceLinks?: Relationship[];
+  pendingLinks?:Relationship[];
 };
 export type Relationship = {
   id: string;
@@ -119,14 +134,23 @@ export type Relationship = {
 };
 export type FamilyLink = Pick<Relationship, "fromId" | "toId" | "type">;
 
+import {familyVariant} from "./family-types.ts";
+export * from "./family-types.ts";
+import {coupleKey,coupleType} from "./couple.ts";
+export * from "./couple.ts";
 export function directKind(type: string) {
+  const variant=familyVariant(type);
+  if(variant==="former")return "partner";
+  if(variant==="half")return "sibling";
+  if(variant==="adoptiveParent")return "parent";
+  if(variant==="adoptedChild")return "child";
   const kind = normalizeName(type).replace(/[_-]+/g, " ").replace(/^(?:es |su )+/, "").replace(/ (?:de|of)$/, "");
   if (["padre", "father"].includes(kind)) return "father";
   if (["madre", "mother"].includes(kind)) return "mother";
   if (["progenitor", "progenitora", "parent"].includes(kind)) return "parent";
   if (["hijo", "hija", "son", "daughter", "child"].includes(kind)) return "child";
   if (["hermano", "hermana", "brother", "sister", "sibling"].includes(kind)) return "sibling";
-  if (["pareja", "novio", "novia", "conyuge", "esposo", "esposa", "marido", "mujer", "casado", "casada", "partner", "spouse", "husband", "wife", "casado con", "casada con"].includes(kind)) return "partner";
+  if (["pareja", "pareja actual", "novio", "novia", "conyuge", "esposo", "esposa", "marido", "mujer", "casado", "casada", "partner", "spouse", "husband", "wife", "casado con", "casada con", "matrimonio", "casados", "casadas"].includes(kind)) return "partner";
   return null;
 }
 
@@ -138,9 +162,9 @@ export function parentChildEdge(fromId: string, toId: string, type: string): [st
 
 export function relationshipIdentityKey(relation: FamilyLink): string {
   const edge = parentChildEdge(relation.fromId, relation.toId, relation.type);
-  if (edge) return JSON.stringify(["parent", ...edge]);
+  if (edge) return JSON.stringify([familyVariant(relation.type)?"adoption":"parent", ...edge]);
   const kind = directKind(relation.type);
-  if (kind === "partner" || kind === "sibling") return JSON.stringify([kind, ...[relation.fromId, relation.toId].sort()]);
+  if (kind === "partner" || kind === "sibling") return JSON.stringify([familyVariant(relation.type)??kind, ...[relation.fromId, relation.toId].sort()]);
   return JSON.stringify([normalizeName(relation.type), relation.fromId, relation.toId]);
 }
 
@@ -149,9 +173,15 @@ export function uniqueFamilyLinks(links: Relationship[]): Relationship[] {
   const unique = new Map<string, Relationship>();
   const specific = (type: string) => ["father", "mother"].includes(directKind(type) || "");
   for (const link of links) {
-    const key = relationshipIdentityKey(link);
+    // A profile edit overrides source assertions only in the displayed tree.
+    const status = coupleType(link.type);
+    const key = status ? "couple:"+coupleKey(link.fromId,link.toId) : relationshipIdentityKey(link);
     const previous = unique.get(key);
     if (!previous) unique.set(key, link);
+    else if (status) {
+      const priority = (r:Relationship) => (r.claimId ? 0 : 4) + (familyVariant(r.type)==="former" ? 2 : coupleType(r.type)==="cónyuge" ? 1 : 0);
+      if (priority(link)>priority(previous)) unique.set(key,link);
+    }
     else if (specific(link.type) && !specific(previous.type)) unique.set(key, { ...link, id: previous.id });
   }
   return [...unique.values()];
@@ -172,6 +202,10 @@ export function createsAncestryCycle(parentsByChild: Map<string, Set<string>>, p
   return false;
 }
 export type FamilyDocument = {
+  media?: import("./media.ts").MediaSettings;
+  identicalFiles?: string[];
+  exclusions?:{kind:"person"|"relation";ordinal:number;label:string;reason:string}[];
+  detections?: {id:string;name:string;targetId:string|null;decision:"baseline"|"pending"|"matched"|"linked"|"merged"}[];
   id: string;
   title: string;
   kind: string;
@@ -185,8 +219,11 @@ export type FamilyDocument = {
   origin?: "baseline" | "capture";
   error: string | null;
   personIds: string[];
-  people?: (Person & { matches?: { id: string; reason: string }[] })[];
+  people?: Person[];
   claims: {
+    passages?: import("./passages.ts").Passage[];
+    passageRevision?: number;
+    evidence?:EvidenceInfo;
     reviewReason?: string;
     id: string;
     personId: string | null;
@@ -300,3 +337,11 @@ export function singleWordCorrection(before: string, after: string) {
   return { from: oldWords[index], to: newWords[index] };
 }
 export * from "./voice-tree.ts";
+export * from "./document-audit.ts";
+export * from "./research.ts";
+export {directionIssue,conflictingDates} from "./claim-contrast.ts";
+
+export * from "./passages.ts";
+
+export * from "./media.ts";
+export * from "./manuscript.ts";

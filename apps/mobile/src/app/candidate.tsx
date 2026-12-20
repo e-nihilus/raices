@@ -9,6 +9,7 @@ export default function Candidate() {
   const person = lib.data.people.find((item) => item.id === personId);
   const candidate = lib.data.people.find((item) => item.id === candidateId);
   if (!person || !candidate) return <Screen back><Copy>No se encuentra esta posible coincidencia.</Copy></Screen>;
+  const match=person.matches?.find(m=>m.id===candidateId);
   return (
     <Screen back title="Coincidencia documental">
       <Badge warm>⌕ HALLAZGO SIN VERIFICAR</Badge>
@@ -20,9 +21,8 @@ export default function Candidate() {
       </Card>
       <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
         <Copy kind="heading">Datos que coinciden</Copy>
-        <Copy>✓ Nombre o alias familiar</Copy>
-        <Copy>✓ Contexto mencionado en los recuerdos</Copy>
-        <Copy>✓ Posible relación con la misma rama</Copy>
+        <Copy>{match?.reason??"Sin coincidencias documentadas"}</Copy>
+        {match?.conflicts?.map(w=><Copy key={w}>Conflicto · {w}</Copy>)}
       </Card>
       <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
         <Copy kind="heading">Por verificar con la familia</Copy>
@@ -30,9 +30,9 @@ export default function Candidate() {
         <Copy>• Fecha y localidad de nacimiento</Copy>
         <Copy>• Padres, pareja o hermanos</Copy>
       </Card>
-      <Button label="Guardar como candidato a verificar" icon="bookmark" onPress={() => router.back()} />
+      <Button label="Dejar pendiente" icon="bookmark" onPress={() => router.back()} />
       <Button secondary label="Crear pregunta para la próxima charla" icon="message-circle" onPress={() => router.replace("/conversation-mode" as never)} />
-      <Button secondary label="Descartar esta coincidencia" icon="x" onPress={() => router.back()} />
+
     </Screen>
   );
 }

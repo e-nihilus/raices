@@ -144,6 +144,27 @@ test("editar cita y dato actualiza solo el fragmento de la transcripción y mant
     assert.equal(
       (await request(`/claims/${claim}`, "PATCH", replacement, owner.token))
         .status,
+      409,
+    );
+    const input = {
+      action: "replace",
+      target: { scope: "library" },
+      kind: "transcription",
+      ...replacement.replaceThroughout,
+    };
+    const plan = await (
+      await request("/corrections/preview", "POST", input, owner.token)
+    ).json();
+    assert.deepEqual(plan.conflicts, []);
+    assert.equal(
+      (
+        await request(
+          "/corrections/apply",
+          "POST",
+          { input, token: plan.token, reason: "Corregir apellido" },
+          owner.token,
+        )
+      ).status,
       200,
     );
     const [renamed] = await db.all(

@@ -15,8 +15,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Person, Relationship } from "@raices/shared";
 import { demoFamilyParents, demoFamilyPartners } from "../lib/demo";
 import { familyGraph, type FamilyGraph } from "./family-graph";
+import { FamilyDetails } from "./FamilyDetails";
 import { siblingPaths } from "./tree-paths";
-import { MapPerson, TreeLines, TreePaper } from "./FamilyArt";
+import { CoupleIcon, MapPerson, TreeLines, TreePaper } from "./FamilyArt";
 import {
   boundVerticalTranslation,
   NODE_HEIGHT,
@@ -91,6 +92,7 @@ function bounded(
   size: Viewport,
   mapWidth: number,
   mapHeight: number,
+  allowEdgeCenter = false,
 ): MapView {
   const scale = clamp(
     view.scale,
@@ -99,6 +101,12 @@ function bounded(
   );
   const width = mapWidth * scale;
   const height = mapHeight * scale;
+  if (allowEdgeCenter)
+    return {
+      x: clamp(view.x, size.width / 2 - width, size.width / 2),
+      y: clamp(view.y, size.height / 2 - height, size.height / 2),
+      scale,
+    };
   const x =
     width <= size.width
       ? (size.width - width) / 2
@@ -141,6 +149,7 @@ type FamilyTreeMapProps = {
   people: Person[];
   relationships?: Relationship[];
   demo?: boolean;
+  focusId?: string;
   referencePersonId?: string | null;
   previewIds?: Set<string>;
   liveIds?: Set<string>;
@@ -218,6 +227,7 @@ function FamilyTreeCanvas({
   people,
   relationships,
   referencePersonId,
+  focusId,
   demo = false,
   onOpenPerson,
   previewIds,
@@ -263,7 +273,8 @@ function FamilyTreeCanvas({
     return { top, bottom, left, right };
   }, [positions]);
   const reference = demo ? "demo-elena" : referencePersonId;
-  const home = reference ? positions[reference] : undefined;
+  const center = focusId || reference;
+  const home = center ? positions[center] : undefined;
   const [view, setView] = useState<MapView>({ x: 0, y: 0, scale: 1 });
   const viewRef = useRef(view);
   const sizeRef = useRef<Viewport>({ width: 1, height: 1 });
@@ -275,11 +286,17 @@ function FamilyTreeCanvas({
 
   const apply = useCallback(
     (next: MapView) => {
-      const value = bounded(next, sizeRef.current, mapWidth, mapHeight);
+      const value = bounded(
+        next,
+        sizeRef.current,
+        mapWidth,
+        mapHeight,
+        !!focusId,
+      );
       viewRef.current = value;
       setView(value);
     },
-    [mapWidth, mapHeight],
+    [mapWidth, mapHeight, focusId],
   );
 
   const fitAll = useCallback(() => {
@@ -303,6 +320,15 @@ function FamilyTreeCanvas({
       if (!initialized.current) {
         initialized.current = true;
         const fit = fitScale(sizeRef.current, mapWidth, mapHeight);
+        if (focusId && home) {
+          const scale = Math.max(fit, 1);
+          apply({
+            scale,
+            x: width / 2 - home.x * scale,
+            y: height / 2 - (home.y + NODE_HEIGHT / 2) * scale,
+          });
+          return;
+        }
         const { left, right, top, bottom } = bounds;
         const across = (width - 32) / (right - left);
         const down = (height - 36) / (bottom - top);
@@ -335,7 +361,7 @@ function FamilyTreeCanvas({
         apply(viewRef.current);
       }
     },
-    [apply, mapWidth, mapHeight, home, bounds, compact],
+    [apply, mapWidth, mapHeight, home, bounds, compact, focusId],
   );
 
   // Follow the provisional branch without resetting the camera on each audio packet.
@@ -629,6 +655,9 @@ function FamilyTreeCanvas({
           . Sus recuerdos y citas se conservan.
         </Copy>
       )}
+      {!demo && !liveIds && !fullscreen && (
+        <FamilyDetails people={people} links={relationships ?? []} />
+      )}
       {!demo && graph.inferredSiblingParents && (
         <Copy kind="small">
           Algunos padres se han deducido por relaciones de hermanos; comprueba
@@ -754,7 +783,13 @@ function FamilyTreeCanvas({
         <View style={[styles.row, { gap: 5 }]}>
           {home && (
             <MapControl
-              label={demo ? "Centrar en Elena" : "Centrar en mi ficha"}
+              label={
+                focusId
+                  ? "Volver al centro elegido"
+                  : demo
+                    ? "Centrar en Elena"
+                    : "Centrar en mi ficha"
+              }
               icon="crosshair"
               onPress={centerReference}
             />
@@ -778,9 +813,21 @@ function FamilyTreeCanvas({
             <Copy kind="small">Descendencia</Copy>
           </View>
           <View style={[styles.row, { gap: 6 }]}>
-            <Icon name="heart" color="#b35543" size={15} />
+            <CoupleIcon icon="heart" size={20} />
             <Copy kind="small">Pareja</Copy>
           </View>
+          {!!graph.marriages?.size && (
+            <View style={[styles.row, {gap:6}]}>
+              <CoupleIcon icon="rings" size={20} />
+              <Copy kind="small">Matrimonio</Copy>
+            </View>
+          )}
+          {!!graph.formerPartners?.length && (
+            <View style={[styles.row, {gap:6}]}>
+              <CoupleIcon icon="broken" size={20} />
+              <Copy kind="small">Expareja</Copy>
+            </View>
+          )}
           {!!siblings && (
             <Copy kind="small" style={{ color: "#76678e" }}>
               ┄ Hermanos

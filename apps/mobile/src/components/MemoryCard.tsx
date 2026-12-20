@@ -21,14 +21,18 @@ export function MemoryCard({ memory }: { memory: Conversation }) {
     >
       <Card>
         <View style={[styles.row, { justifyContent: "space-between" }]}>
-          <View style={styles.row}>
+          <View style={[styles.row, { flex: 1 }]}>
             <Icon name="calendar" size={15} />
-            <Copy kind="small">
+            <Copy kind="small" style={{ flex: 1 }}>
               {new Date(memory.createdAt).toLocaleDateString("es-ES", {
                 day: "numeric",
                 month: "short",
               })}{" "}
-              · {new Date(memory.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
+              ·{" "}
+              {new Date(memory.createdAt).toLocaleTimeString("es-ES", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
               {" · "}
               {memory.duration
                 ? `Duración: ${formatTime(memory.duration)}`

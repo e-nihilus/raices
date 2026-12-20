@@ -7,11 +7,13 @@ export function SpeakerReview({
   label,
   people,
   selected,
+  preferred = [],
   assign,
 }: {
   label: string;
   people: Person[];
   selected?: string;
+  preferred?: string[];
   assign: (id?: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -29,10 +31,14 @@ export function SpeakerReview({
         value={query}
         onChangeText={setQuery}
       />
-      {term &&
+      {(term || preferred.length > 0) &&
         people
           .filter((p) =>
-            [p.name, ...p.aliases].some((n) => normalizeName(n).includes(term)),
+            !term
+              ? preferred.includes(p.id)
+              : [p.name, ...p.aliases].some((n) =>
+                  normalizeName(n).includes(term),
+                ),
           )
           .slice(0, 5)
           .map((p) => (

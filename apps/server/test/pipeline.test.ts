@@ -524,3 +524,49 @@ test("no conserva un evento con una cita ausente aunque las demás sean válidas
   assert.deepEqual(result.events, []);
   assert.deepEqual(result.relationships, []);
 });
+
+test("M1 · tras fallar extracción y guardado, se transcribe una vez y se recuperan las dos etapas", async()=>{
+ const db=createDatabase(":memory:");
+ try{
+ const family=await ensureFamily(db,"M1");
+ const id=await conversation(db,family);
+ let calls=0,reads=0,loads=0;
+ const provider={readAudio:async()=>{loads++;return Buffer.from("audio")},transcribe:async()=>{calls++;return segments},extract:async()=>{if(++reads===1)throw Error("fallo");return extraction}};
+ await processNext(db,provider);
+ assert.equal((await db.all("SELECT transcript FROM audio_progress")).length,1);
+ await db.all("CREATE TRIGGER stop_save BEFORE INSERT ON segments BEGIN SELECT RAISE(ABORT,'fallo'); END");
+ await db.all("UPDATE processing_jobs SET available_at='2000'");
+ await processNext(db,provider);
+ assert.equal((await db.all("SELECT * FROM people")).length,0);
+ assert.ok((await db.all("SELECT facts FROM audio_progress"))[0].facts);
+ await db.all("DROP TRIGGER stop_save");
+ await db.all("UPDATE processing_jobs SET available_at='2000'");
+ await processNext(db,provider);
+ assert.deepEqual([loads,calls,reads],[1,1,2]);
+ assert.equal((await db.all("SELECT * FROM audio_progress")).length,0);
+ const result=await library(db,family);
+ assert.equal(result.conversations[0].id,id);
+ assert.equal(result.conversations[0].status,"ready");
+ assert.equal((await db.all("SELECT * FROM people")).length,2);
+ assert.equal((await db.all("SELECT * FROM segments")).length,1);
+ assert.equal((await db.all("SELECT * FROM relationships")).length,1);
+ }finally{await db.close()}
+});
+
+test("M1 · una dirección invertida queda bloqueada con su cita y una razón",async()=>{
+ const db=createDatabase(":memory:");
+ try{
+ const f=await ensureFamily(db,"dirección");
+ const facts=structuredClone(extraction);
+ const quote="Antonio Ruiz es padre de Manuel Sánchez.";
+ facts.people[1].name="Antonio Ruiz";
+ facts.claims[0].quote=quote;
+ facts.relationships[0].type="padre";
+ facts.events=[];
+ await saveExtraction(db,await conversation(db,f),[{...segments[0],text:quote}],facts);
+ const data=await library(db,f);
+ assert.equal(data.relationships?.length,0);
+ assert.match(data.conversations[0].claims[0].blockReason!,/invertida/);
+ assert.equal(data.conversations[0].claims[0].quote,quote);
+ }finally{await db.close()}
+});

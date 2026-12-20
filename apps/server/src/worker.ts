@@ -1,7 +1,13 @@
+import { inAttempt } from "./usage.ts";
+import type { Segment, Extraction } from "@raices/shared";
 import { isPublicProcessingError } from "./ai-evidence.ts";
 import { readAudio } from "./audio.ts";
 import { transcribe, extract } from "./ai.ts";
-import { visibleTreePeople, recordedRelations, saveExtraction } from "./store.ts";
+import {
+  visibleTreePeople,
+  recordedRelations,
+  saveExtraction,
+} from "./store.ts";
 import type { Sql } from "./db.ts";
 import { processNextDocument } from "./documents.ts";
 export async function processNext(
@@ -28,32 +34,69 @@ export async function processNext(
     );
     if (!conversation) return true;
     await db.all(
-      "UPDATE conversations SET status='transcribing',error=NULL WHERE id=?",
+      "UPDATE conversations SET status='transcribing',error=NULL WHERE id=? AND status<>'ready'",
       [conversation.id],
     );
     const heartbeat = setInterval(() => {
       void db
-        .all("UPDATE processing_jobs SET lease_until=? WHERE id=?", [
-          new Date(Date.now() + 30 * 60_000).toISOString(),
-          job.id,
-        ])
+        .all(
+          "UPDATE processing_jobs SET lease_until=? WHERE id=? AND attempts=? AND status='running'",
+          [
+            new Date(Date.now() + 30 * 60_000).toISOString(),
+            job.id,
+            job.attempts,
+          ],
+        )
         .catch(() => {});
     }, 60_000);
     try {
-      const audio = await providers.readAudio(conversation.audio_path);
-      stage = "transcription";
-      const segments = await providers.transcribe(
-        audio,
-        conversation.mime_type,
+      const [progress] = await db.all(
+        "SELECT * FROM audio_progress WHERE conversation_id=?",
+        [conversation.id],
       );
+      let segments: Segment[];
+      if (progress) segments = JSON.parse(progress.transcript);
+      else {
+        const audio = await providers.readAudio(conversation.audio_path);
+        const [turn] = await db.all(
+          "SELECT position FROM interview_originals WHERE conversation_id=? LIMIT 1",
+          [conversation.id],
+        );
+        stage = "transcription";
+        segments = await inAttempt(job.attempts, () =>
+          providers.transcribe(
+            audio,
+            conversation.mime_type,
+            turn ? "mix" : "conversation",
+            conversation.duration,
+          ),
+        );
+        const inserted = await db.all(
+          "INSERT INTO audio_progress(conversation_id,transcript) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING conversation_id",
+          [conversation.id, JSON.stringify(segments)],
+        );
+        if (!inserted.length) return true;
+      }
       stage = "extraction";
-      await db.all("UPDATE conversations SET status='extracting' WHERE id=?", [
-        conversation.id,
-      ]);
-      const [people, relationships] = await Promise.all([
-        visibleTreePeople(db, conversation.family_id), recordedRelations(db, conversation.family_id),
-      ]);
-      const extraction = await providers.extract(segments, people, relationships);
+      await db.all(
+        "UPDATE conversations SET status='extracting' WHERE id=? AND status<>'ready'",
+        [conversation.id],
+      );
+      let extraction: Extraction & { title?: string };
+      if (progress?.facts) extraction = JSON.parse(progress.facts);
+      else {
+        const [people, relationships] = await Promise.all([
+          visibleTreePeople(db, conversation.family_id),
+          recordedRelations(db, conversation.family_id),
+        ]);
+        extraction = await inAttempt(job.attempts, () =>
+          providers.extract(segments, people, relationships),
+        );
+        await db.all(
+          "UPDATE audio_progress SET facts=? WHERE conversation_id=?",
+          [JSON.stringify(extraction), conversation.id],
+        );
+      }
       stage = "save";
       await saveExtraction(db, conversation.id, segments, extraction);
     } finally {
@@ -78,31 +121,33 @@ export async function processNext(
         ? status
         : undefined;
     console.error("Error al procesar audio", { stage, status: safeStatus });
-    const message =
-      isPublicProcessingError(error)
-        ? error.message
-        : stage === "audio"
-          ? "No se pudo acceder al audio guardado. Revisa el almacenamiento del servidor."
-          : stage === "transcription"
-            ? `No se pudo transcribir el audio${safeStatus ? ` (ElevenLabs: ${safeStatus})` : ""}. Revisa la conexión y la configuración de transcripción.`
-            : stage === "extraction"
-              ? `No se pudo generar el resumen${safeStatus ? ` (OpenAI: ${safeStatus})` : ""}. Revisa la conexión y la configuración de OpenAI.`
-              : "No se pudo guardar el resultado del procesamiento.";
+    const message = isPublicProcessingError(error)
+      ? error.message
+      : stage === "audio"
+        ? "No se pudo acceder al audio guardado. Revisa el almacenamiento del servidor."
+        : stage === "transcription"
+          ? `No se pudo transcribir el audio${safeStatus ? ` (ElevenLabs: ${safeStatus})` : ""}. Revisa la conexión y la configuración de transcripción.`
+          : stage === "extraction"
+            ? `No se pudo generar el resumen${safeStatus ? ` (OpenAI: ${safeStatus})` : ""}. Revisa la conexión y la configuración de OpenAI.`
+            : "No se pudo guardar el resultado del procesamiento.";
     const retry = job.attempts < 3;
-    await db.all(
-      "UPDATE processing_jobs SET status=?,error=?,lease_until=NULL,available_at=? WHERE id=?",
-      [
-        retry ? "queued" : "failed",
-        message,
-        new Date(Date.now() + job.attempts * 30_000).toISOString(),
-        job.id,
-      ],
-    );
-    await db.all("UPDATE conversations SET status=?,error=? WHERE id=?", [
-      retry ? "queued" : "failed",
-      message,
-      job.conversation_id,
-    ]);
+    await db.transaction(async (tx) => {
+      const changed = await tx.all(
+        "UPDATE processing_jobs SET status=?,error=?,lease_until=NULL,available_at=? WHERE id=? AND attempts=? AND status='running' RETURNING id",
+        [
+          retry ? "queued" : "failed",
+          message,
+          new Date(Date.now() + job.attempts * 30000).toISOString(),
+          job.id,
+          job.attempts,
+        ],
+      );
+      if (changed.length)
+        await tx.all(
+          "UPDATE conversations SET status=?,error=? WHERE id=? AND status<>'ready'",
+          [retry ? "queued" : "failed", message, job.conversation_id],
+        );
+    });
   }
   return true;
 }

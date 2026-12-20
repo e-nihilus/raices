@@ -1,6 +1,6 @@
 import {
   normalizeName,
-  directKind,
+  directKind, familyVariant,
   type FamilyGraph,
   parentChildEdge,
   type Relationship,
@@ -17,12 +17,13 @@ export function kinshipLabels(
   if (graph) {
     const pair = (a: string, b: string) => JSON.stringify([a, b].sort());
     const siblings = new Set(graph.siblings.map(([a, b]) => pair(a, b)));
-    const partners = new Set(graph.partners.map(([a, b]) => pair(a, b)));
+    const partners = new Set(graph.partners.map(([a,b])=>pair(a,b)));
+    const previous = new Set((graph.formerPartners??[]).map(([a,b])=>pair(a,b)));
     relations = relations.filter((r) => {
       const edge = parentChildEdge(r.fromId, r.toId, r.type);
       if (edge) return graph.parentsByChild.get(edge[1])?.has(edge[0]);
       const kind = directKind(r.type);
-      if (kind === "partner") return partners.has(pair(r.fromId, r.toId));
+      if (kind === "partner") return (familyVariant(r.type)==="former"?previous:partners).has(pair(r.fromId, r.toId));
       if (kind === "sibling") return siblings.has(pair(r.fromId, r.toId));
       return true;
     });
@@ -58,8 +59,10 @@ export function kinshipLabels(
     ["daughter", "hija"],
     ["brother", "hermano"],
     ["sister", "hermana"],
+    ["conyuge", "cónyuge"],
     ["spouse", "pareja"],
     ["partner", "pareja"],
+    ["pareja actual","pareja"],
     ["novio", "pareja"],
     ["novia", "pareja"],
     ["esposo", "pareja"],
@@ -108,6 +111,18 @@ export function kinshipLabels(
     )[label] || label;
   for (const r of relations) {
     const type = direct.get(normalize(r.type)) || normalize(r.type);
+    const variant=familyVariant(r.type);
+    if(variant && (r.fromId===referenceId||r.toId===referenceId)){
+      const other=r.fromId===referenceId?r.toId:r.fromId;
+      if(variant==="former")add(other,"expareja");
+      else if(variant==="half")add(other,r.toId===referenceId?r.type:"medio hermano/a");
+      else add(other,r.toId===referenceId?r.type:variant==="adoptiveParent"?"hijo/a adoptivo/a":"progenitor/a adoptivo/a");
+      continue;
+    }
+    if (type === "cónyuge" && (r.fromId === referenceId || r.toId === referenceId)) {
+      add(r.fromId === referenceId ? r.toId : r.fromId, type);
+      continue;
+    }
     if (r.toId === referenceId && supported.test(type))
       add(r.fromId, accent(type));
     if (r.fromId !== referenceId) continue;
@@ -155,7 +170,7 @@ export function kinshipLabels(
     return edge ? [{ parent: edge[0], child: edge[1], relation }] : [];
   });
   const siblings = relations.filter((relation) =>
-    /^(hermano|hermana|brother|sister|sibling)$/.test(normalize(relation.type)),
+    directKind(relation.type)==="sibling",
   );
   const siblingOf = (personId: string) => {
     const parents = new Set(parentEdges.filter((e) => e.child === personId).map((e) => e.parent));
@@ -166,6 +181,10 @@ export function kinshipLabels(
     ]);
   };
   for (const id of siblingOf(referenceId)) {
+    const parents=(child:string)=>new Set(parentEdges.filter(e=>e.child===child).map(e=>e.parent));
+    const a=parents(id),b=parents(referenceId);
+    if(a.size===2&&b.size===2&&[...a].filter(p=>b.has(p)).length===1&&!labels.has(id))
+      add(id,gendered(id,"medio hermano","media hermana","medio hermano/a"));
     if (!labels.has(id)) add(id, gendered(id, "hermano", "hermana", "hermano/a"));
   }
   const siblingsOfParents = new Set(

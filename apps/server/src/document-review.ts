@@ -1,5 +1,5 @@
 import {
-  directKind,
+  directionIssue, directKind, explicitVariant,familyVariant,
   familyLinkError,
   normalizeName,
   parentChildEdge,
@@ -9,7 +9,7 @@ import {
   type Person,
   type Relationship,
 } from "@raices/shared";
-import { matchPersonName, corroboratedIdentity } from "./person-identity.ts";
+import { matchPersonName } from "./person-identity.ts";
 
 const plain = (value: string) =>
   normalizeName(value)
@@ -30,6 +30,8 @@ const terms = {
 
 function supportedByQuote(type: string, quote: string) {
   const kind = directKind(type);
+  if (!explicitVariant(type,quote))return false;
+  if(familyVariant(type)==="former")return true;
   if (kind) return terms[kind].test(plain(quote));
   const role = plain(type).replace(/ de$/, "");
   return mentions(quote, role);
@@ -53,9 +55,11 @@ export function documentEvidence(raw: Extraction, text: string): Extraction {
     const quote = quotes.get(r.claimKey) || "";
     const supported =
       r.fromKey !== r.toKey &&
-      cited(r.fromKey, quote) &&
-      cited(r.toKey, quote) &&
-      supportedByQuote(r.type, quote);
+      quote.split(/[|\t]/u).some(cell =>
+        cited(r.fromKey, cell) && cited(r.toKey, cell) &&
+        supportedByQuote(r.type, cell) &&
+        !directionIssue(cell,people.get(r.fromKey)!.name,people.get(r.toKey)!.name,r.type)
+      );
     if (!supported) unsupported.add(r.claimKey);
     return supported;
   });
@@ -110,18 +114,10 @@ export function matchDocumentPeople(
   people: Person[],
   known: Relationship[],
 ) {
-  const matches = new Map(
-    extraction.people.map((item) => [item.key, matchPersonName(item, people)]),
-  );
-  const exact = new Map(
-    [...matches].map(([key, result]) => [key, result.match]),
-  );
   const resolved = new Map<string, Person>();
   for (const item of extraction.people) {
-    const { candidates, match } = matches.get(item.key)!;
-    const person =
-      match || corroboratedIdentity(item, candidates, extraction, exact, known);
-    if (person) resolved.set(item.key, person);
+    const {match}=matchPersonName(item,people);
+    if(match)resolved.set(item.key,match);
   }
   // Two distinct keys may denote namesakes. A relationship must never collapse
   // into a self-link, nor should an incompatible match silently pick a branch.

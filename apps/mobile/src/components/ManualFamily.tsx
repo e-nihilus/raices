@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Switch, TextInput, View } from "react-native";
 import {
   familyGraph,
+  relativeTypes,
+  directKind,
+  familyVariant,
   manualRelativeRestrictions,
   type Person,
 } from "@raices/shared";
@@ -9,15 +12,7 @@ import { Button, Card, Copy, colors, styles } from "./ui";
 import { request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 
-const types = [
-  "padre",
-  "madre",
-  "hermano",
-  "hermana",
-  "pareja",
-  "hijo",
-  "hija",
-] as const;
+const types = relativeTypes;
 
 export function ReferencePerson() {
   const lib = useLibrary();
@@ -69,9 +64,15 @@ export function AddRelative({ person }: { person: Person }) {
   >("progenitor");
   const people = lib.data.people.filter((item) => item.id !== person.id);
   const graph = familyGraph(lib.data.people, lib.data.relationships || []);
-  const addingSibling = type === "hermano" || type === "hermana";
-  const parents = people.filter((p) => graph.parentsByChild.get(person.id)?.has(p.id));
-  const selectedParents = parents.filter((p) => sharedParents.includes(p.id)).map((p) => p.id);
+  const half = familyVariant(type ?? "") === "half";
+  const addingSibling = directKind(type ?? "") === "sibling";
+  const couple = directKind(type ?? "") === "partner";
+  const parents = people.filter((p) =>
+    graph.parentsByChild.get(person.id)?.has(p.id),
+  );
+  const selectedParents = parents
+    .filter((p) => sharedParents.includes(p.id))
+    .map((p) => p.id);
   const children = people.filter((item) =>
     graph.parentsByChild.get(item.id)?.has(person.id),
   );
@@ -117,7 +118,11 @@ export function AddRelative({ person }: { person: Person }) {
                 secondary={type !== item}
                 label={item}
                 disabled={Boolean(reason(item))}
-                onPress={() => setType(item)}
+                onPress={() => {
+                  setType(item);
+                  setSharedParents([]);
+                  setSharedChildren([]);
+                }}
               />
             ))}
           </View>
@@ -187,22 +192,35 @@ export function AddRelative({ person }: { person: Person }) {
           )}
           {addingSibling && (
             <View style={{ gap: 8 }}>
-              <Copy kind="label">¿Qué padres tienen en común?</Copy>
+              <Copy kind="label">
+                {half
+                  ? "Elige un único progenitor en común, o déjalo pendiente si lo desconoces."
+                  : "¿Qué padres tienen en común?"}
+              </Copy>
               {parents.map((parent) => (
-                <View key={parent.id} style={[styles.row, { justifyContent: "space-between" }]}>
+                <View
+                  key={parent.id}
+                  style={[styles.row, { justifyContent: "space-between" }]}
+                >
                   <Copy style={{ flex: 1 }}>{parent.name}</Copy>
                   <Switch
                     accessibilityLabel={`Comparten a ${parent.name}`}
                     value={selectedParents.includes(parent.id)}
-                    onValueChange={(selected) => setSharedParents((current) =>
-                      selected ? [...new Set([...current, parent.id])] : current.filter((id) => id !== parent.id)
-                    )}
+                    onValueChange={(selected) =>
+                      setSharedParents((current) =>
+                        selected
+                          ? half
+                            ? [parent.id]
+                            : [...new Set([...current, parent.id])]
+                          : current.filter((id) => id !== parent.id),
+                      )
+                    }
                   />
                 </View>
               ))}
             </View>
           )}
-          {type === "pareja" && children.length > 0 && (
+          {couple && children.length > 0 && (
             <View style={{ gap: 8 }}>
               <Copy kind="label">¿Tienen hijos en común?</Copy>
               <Copy kind="small">
@@ -265,7 +283,7 @@ export function AddRelative({ person }: { person: Person }) {
             disabled={
               !type ||
               Boolean(reason(type)) ||
-              (addingSibling && !selectedParents.length) ||
+              (addingSibling && !half && !selectedParents.length) ||
               (mode === "new" ? !name.trim() : !targetId)
             }
             onPress={() =>
@@ -282,8 +300,11 @@ export function AddRelative({ person }: { person: Person }) {
                         .filter(Boolean),
                       allowDuplicate,
                       type,
-                      sharedParents: addingSibling ? selectedParents : undefined,
-                      sharedChildren: type === "pareja" ? selectedChildren : [],
+                      sharedParents:
+                        addingSibling && selectedParents.length
+                          ? selectedParents
+                          : undefined,
+                      sharedChildren: couple ? selectedChildren : [],
                       sharedParentType,
                     }),
                   });
@@ -294,8 +315,11 @@ export function AddRelative({ person }: { person: Person }) {
                       fromId: targetId,
                       toId: person.id,
                       type,
-                      sharedParents: addingSibling ? selectedParents : undefined,
-                      sharedChildren: type === "pareja" ? selectedChildren : [],
+                      sharedParents:
+                        addingSibling && selectedParents.length
+                          ? selectedParents
+                          : undefined,
+                      sharedChildren: couple ? selectedChildren : [],
                       sharedParentType,
                     }),
                   });

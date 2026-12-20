@@ -2,7 +2,7 @@ import { sessionStorage } from "./session-storage";
 import { Platform } from "react-native";
 import type { Conversation } from "@raices/shared";
 import type { DocumentPickerAsset } from "expo-document-picker";
-import { resolveAudio } from "./audio-files";
+import { downloadLegacy,resolveAudio } from "./audio-files";
 export const apiUrl = (process.env.EXPO_PUBLIC_API_URL || "").replace(
   /\/$/,
   "",
@@ -140,6 +140,7 @@ export async function uploadConversation(c: Conversation) {
   data.append("createdAt", c.createdAt);
   data.append("duration", String(c.duration));
   data.append("bookmarks", JSON.stringify(c.bookmarks));
+  if(c.participantIds?.length)data.append("participantIds",JSON.stringify(c.participantIds));
   try {
     if (Platform.OS === "web")
       data.append(
@@ -162,12 +163,12 @@ export async function uploadConversation(c: Conversation) {
       URL.revokeObjectURL(uri);
   }
 }
-export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">) {
-  if (c.audioUri) return resolveAudio(c.audioUri);
+export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">,position?:number) {
+  if (!position && c.audioUri) return resolveAudio(c.audioUri);
   if (c.demo)
     throw new Error("Este recuerdo de ejemplo no contiene un audio real");
   const { url } = await request<{ url: string }>(
-    `/conversations/${c.id}/audio-url`,
+    `/conversations/${c.id}/audio-url${position?"?position="+position:""}`,
   );
   return url.startsWith("/") ? `${apiUrl}${url}` : url;
 }
@@ -197,4 +198,8 @@ export async function uploadDocument(
 export async function documentUrl(id: string) {
   const { url } = await request<{ url: string }>(`/documents/${id}/file-url`);
   return url.startsWith("/") ? `${apiUrl}${url}` : url;
+}
+
+export async function exportLegacy(person:string,manager:string,revision:number){
+ await downloadLegacy(apiUrl+"/legacy/"+person+"/"+manager+"/"+revision+"/archive","Bearer "+await token());
 }

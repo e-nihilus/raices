@@ -1,10 +1,13 @@
-import { createsAncestryCycle, directKind, familyLinkError, normalizeName, type Person, type Relationship } from "./index.ts";
+import { coupleType, familyVariant, createsAncestryCycle, directKind, familyLinkError, normalizeName, type Person, type Relationship } from "./index.ts";
 
 import { grandparentLinks } from "./family-rules.ts";
 
 export type FamilyGraph = {
   parentsByChild: Map<string, Set<string>>;
   partners: [string, string][];
+  marriages?: Set<string>;
+  formerPartners?: [string,string][];
+  halfSiblings?: [string,string][];
   siblings: [string, string][];
   inferredSiblingParents: boolean;
   inconsistentPeople: string[];
@@ -17,6 +20,9 @@ export function familyGraph(
   const ids = new Set(people.map((person) => person.id));
   const parentsByChild = new Map<string, Set<string>>();
   const partners = new Map<string, [string, string]>();
+  const marriages = new Set<string>();
+  const former = new Set<string>();
+  const half = new Set<string>();
   const siblings: [string, string][] = [];
   const mothersByChild = new Map<string, Set<string>>();
   const fathersByChild = new Map<string, Set<string>>();
@@ -42,8 +48,11 @@ export function familyGraph(
       [parent, child] = [relation.toId, relation.fromId];
     } else if (direct === "partner") {
       const pair = [relation.fromId, relation.toId].sort() as [string, string];
+      if(familyVariant(relation.type)==="former")former.add(pair.join("|"));
+      if(coupleType(relation.type)==="cónyuge")marriages.add(pair.join("|"));
       partners.set(pair.join("|"), pair);
     } else if (direct === "sibling") {
+      if(familyVariant(relation.type)==="half")half.add([relation.fromId,relation.toId].sort().join("|"));
       siblings.push([relation.fromId, relation.toId]);
 
     }
@@ -86,16 +95,19 @@ export function familyGraph(
   // Half-siblings on opposite sides are not siblings of each other. Consult
   // only direct neighbors with known parents; never reuse an inferred set.
   let inferredSiblingParents = false;
+  const adopted=new Set(visible.flatMap(r=>familyVariant(r.type)==="adoptiveParent"?[r.toId]:familyVariant(r.type)==="adoptedChild"?[r.fromId]:[]));
   const recordedParents = new Map(parentsByChild);
   const adjacent = new Map<string, Set<string>>();
   const validSiblings: [string, string][] = [];
   for (const [a, b] of siblings) {
-    if (familyLinkError(visible, { fromId: a, toId: b, type: "hermano" })) {
+    const partial=half.has([a,b].sort().join("|"));
+    if (familyLinkError(visible, { fromId: a, toId: b, type: partial?"medio hermano":"hermano" })) {
       inconsistent.add(a);
       inconsistent.add(b);
       continue;
     }
     validSiblings.push([a, b]);
+    if(partial||adopted.has(a)||adopted.has(b))continue;
     for (const [member, other] of [[a, b], [b, a]]) {
       const neighbors = adjacent.get(member) || new Set<string>();
       neighbors.add(other);
@@ -140,7 +152,10 @@ export function familyGraph(
   }
   return {
     parentsByChild,
-    partners: [...partners.values()],
+    marriages,
+    partners: [...partners.values()].filter(pair=>!former.has(pair.join("|"))),
+    formerPartners:[...partners.values()].filter(pair=>former.has(pair.join("|"))),
+    halfSiblings:validSiblings.filter(pair=>half.has([...pair].sort().join("|"))),
     siblings: validSiblings,
     inferredSiblingParents,
     inconsistentPeople: [...inconsistent],

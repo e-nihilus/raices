@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Animated, Easing, View } from "react-native";
+import { Animated, Easing, View, Text, useWindowDimensions } from "react-native";
 import { Tabs, usePathname } from "expo-router";
 import { Icon, colors } from "../../components/ui";
 
@@ -17,11 +17,14 @@ function ActiveTabBackground() {
   }, [index, position]);
 
   return <View pointerEvents="none" onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1 }}>
-    {width > 0 && <Animated.View style={{ position: "absolute", top: 5, left: (width / 4 - highlightWidth) / 2, width: highlightWidth, height: 58, borderRadius: 20, backgroundColor: "#dcebe0", transform: [{ translateX: Animated.multiply(position, width / 4) }] }} />}
+    {width > 0 && <Animated.View style={{ position: "absolute", top: 5, left: (width / 4 - highlightWidth) / 2, width: highlightWidth, bottom: 16, borderRadius: 20, backgroundColor: "#dcebe0", transform: [{ translateX: Animated.multiply(position, width / 4) }] }} />}
   </View>;
 }
 
 export default function TabLayout() {
+  const {fontScale}=useWindowDimensions();
+  const [lines,setLines]=useState(18);
+
   return (
     <Tabs
       screenOptions={{
@@ -32,11 +35,11 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.bg,
           borderTopColor: "#edf2ed",
-          height: 86,
+          height: 68+Math.max(lines,18*fontScale),
           paddingTop: 10,
           paddingBottom: 22,
         },
-        tabBarLabelStyle: { fontFamily: "JakartaSemi", fontSize: 12 },
+        tabBarLabel:({color,children})=><Text onLayout={e=>{const h=e.nativeEvent.layout.height;setLines(previous=>Math.max(h,previous))}} style={{fontFamily:"JakartaSemi",fontSize:12,lineHeight:17,textAlign:"center",flexShrink:0,maxWidth:"100%",color}}>{children}</Text>,
       }}
     >
       <Tabs.Screen

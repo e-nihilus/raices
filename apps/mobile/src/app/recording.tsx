@@ -39,7 +39,7 @@ export default function Recording() {
           {paused
             ? "Ⅱ Grabación pausada"
             : interviewing
-              ? "✦ Raíces acompaña la charla"
+              ? "✦ Origins acompaña la charla"
               : "● Grabando en curso"}
         </Badge>
         <Copy kind="small" style={{ letterSpacing: 2, marginTop: 16 }}>
@@ -126,7 +126,7 @@ export default function Recording() {
           </Copy>
           <Copy kind="heading">¿Qué recuerdas de aquella casa?</Copy>
           <Copy style={{ color: colors.muted }}>
-            Raíces espera un momento natural para preguntar, sin interrumpir.
+            Origins espera un momento natural para preguntar, sin interrumpir.
           </Copy>
         </Card>
       )}

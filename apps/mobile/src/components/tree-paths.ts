@@ -6,9 +6,24 @@ const key = ({ x, y }: Point) => x.toFixed(3) + ":" + y.toFixed(3);
 // Keep the obstacle-free routes of the layout. Round only genuine elbows,
 // leaving forks and crossings in their original positions.
 export function treePaths(segments: Segment[]) {
+  const markers = segments.flatMap((s) =>
+    s.marker
+      ? [
+          {
+            icon: s.marker,
+            x: (s.x1 + s.x2) / 2,
+            y: (s.y1 + s.y2) / 2,
+          },
+        ]
+      : [],
+  );
+  const former = segments
+    .filter((s) => s.former)
+    .map((s) => "M" + s.x1 + "," + s.y1 + " L" + s.x2 + "," + s.y2)
+    .join(" ");
+  segments = segments.filter((s) => !s.former);
   const branches: string[] = [],
     couples: string[] = [],
-    hearts: Point[] = [],
     joints: Point[] = [];
   const ends = new Map<
     string,
@@ -19,7 +34,6 @@ export function treePaths(segments: Segment[]) {
     .map((s) => {
       const a = { x: s.x1, y: s.y1 },
         b = { x: s.x2, y: s.y2 };
-      if (s.heart) hearts.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
       for (const [point, other] of [
         [a, b],
         [b, a],
@@ -44,7 +58,7 @@ export function treePaths(segments: Segment[]) {
       .get(y)
       ?.some((s) => x > Math.min(s.x1, s.x2) && x < Math.max(s.x1, s.x2));
     if (fork || arms.length > 2) {
-      if (!hearts.some((p) => key(p) === key(center))) joints.push(center);
+      if (!markers.some((p) => key(p) === key(center))) joints.push(center);
       continue;
     }
     if (arms.length !== 2) continue;
@@ -70,9 +84,10 @@ export function treePaths(segments: Segment[]) {
   for (const { a, b, partner } of lines)
     (partner ? couples : branches).push(`M${a.x},${a.y} L${b.x},${b.y}`);
   return {
+    former,
     branches: branches.join(" "),
     couples: couples.join(" "),
-    hearts,
+    markers,
     joints,
   };
 }

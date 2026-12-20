@@ -89,3 +89,35 @@ const publicErrors = new Set([
 export function isPublicProcessingError(error: unknown): error is Error {
   return error instanceof Error && publicErrors.has(error.message);
 }
+
+// Retain the reason and ordinal, never names invented by the model.
+export function excludedAudioLinks(
+  raw: Extraction["relationships"],
+  filtered: Extraction,
+  verified: Extraction,
+  accepted: Extraction,
+) {
+  const key = (r: Extraction["relationships"][number]) =>
+    JSON.stringify([r.claimKey, r.fromKey, r.toKey, r.type]);
+  const stages = [filtered, verified, accepted].map((e) => {
+    const counts = new Map<string, number>();
+    for (const link of e.relationships)
+      counts.set(key(link), (counts.get(key(link)) ?? 0) + 1);
+    return counts;
+  });
+  const reasons = [
+    "Falta una cita válida o una referencia inequívoca.",
+    "No se verificó la relación y su dirección en la cita.",
+    "El texto no acredita ese tipo de relación.",
+  ];
+  return raw.flatMap((link, index) => {
+    const k = key(link);
+    for (const [i, counts] of stages.entries()) {
+      const count = counts.get(k) ?? 0;
+      if (!count)
+        return ["Vínculo " + (index + 1) + " descartado · " + reasons[i]];
+      counts.set(k, count - 1);
+    }
+    return [];
+  });
+}

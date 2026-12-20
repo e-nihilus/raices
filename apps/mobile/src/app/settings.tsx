@@ -44,8 +44,8 @@ export default function Settings() {
     }
   };
   return (
-    <Screen back={Boolean(lib.user)} title={lib.user ? "Ajustes" : "Tu cuenta"}>
-      <Copy kind="title">Un lugar para tu historia</Copy>
+    <Screen back={Boolean(lib.user)} title={lib.user ? "Ajustes" : "Origins"}>
+      <Copy kind="title">{lib.user ? "Tu cuenta de Origins" : "Un lugar para tu historia"}</Copy>
       <Card>
         <Copy kind="heading">Tu espacio familiar</Copy>
         <Badge>
@@ -137,6 +137,7 @@ export default function Settings() {
               />
             </Card>
           )}
+          <Button secondary label="Pruebas de archivo y voces" onPress={()=>router.push("/pilots" as never)}/>
           <Card>
             <Copy kind="heading">Conexión y procesamiento</Copy>
             <Copy kind="small">
@@ -183,8 +184,7 @@ export default function Settings() {
               onPress={() => void lib.run(lib.exportData)}
             />
             <Copy kind="small">
-              El archivo contiene transcripciones, personas, acontecimientos y
-              referencias. Los audios se exportan desde cada recuerdo.
+              Se exportan los datos sincronizados y los recuerdos locales pendientes. Si excluyes alguna pieza, el JSON solo incluye textos y títulos de las fuentes permitidas para evitar referencias cruzadas. Los audios se exportan desde cada recuerdo.
             </Copy>
           </Card>
           <View style={{ gap: 10 }}>
@@ -199,7 +199,7 @@ export default function Settings() {
               onPress={() => lib.setDemo(!lib.demo)}
             />
             <Copy kind="small" style={{ textAlign: "center" }}>
-              Raíces · Primera versión{"\n"}Hecha para escuchar y conservar.
+              Origins · Primera versión{"\n"}Hecha para escuchar y conservar.
             </Copy>
           </View>
         </>

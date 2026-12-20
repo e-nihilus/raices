@@ -45,6 +45,7 @@ function useLibraryState() {
     [user, setUser] = useState<string | null>(null),
     [username, setUsername] = useState<string | null>(null),
     [aiConfigured, setAiConfigured] = useState(false);
+  const [participantIds,setParticipantIds]=useState<string[]>([]);
   const current = useRef(data);
   const cacheKey = useRef("raices-library-local-v1");
   const uploading = useRef(new Set<string>());
@@ -125,6 +126,7 @@ function useLibraryState() {
     async function load(nextIdentity: string | null) {
       if (loadedIdentity.current === nextIdentity) return;
       loadedIdentity.current = nextIdentity;
+      setParticipantIds([]);
       setLoaded(false);
       const identity = nextIdentity;
       const key = `raices-library-${identity || "local"}-v1`;
@@ -252,12 +254,14 @@ function useLibraryState() {
       claims: [],
       events: [],
       bookmarks: marks,
+      participantIds,
     };
     await commit((previous) => ({
       ...previous,
       conversations: [c, ...previous.conversations],
     }));
     setDemo(false);
+    setParticipantIds([]);
     if (Platform.OS !== "web" && uri !== audioUri)
       await removeAudio(uri).catch(() => {});
     router.replace({ pathname: "/saved", params: { id } });
@@ -368,14 +372,15 @@ function useLibraryState() {
       conversations: previous.conversations.filter((c) => c.id !== id),
     }));
   };
-  const exportData = async () =>
-    shareJson(
-      JSON.stringify(
-        { ...current.current, exportedAt: new Date().toISOString() },
-        null,
-        2,
-      ),
-    );
+  const exportData = async () => {
+    const generation = scope.current;
+    const remote = demo ? { ...demoLibrary, exportedAt: new Date().toISOString() }
+      : await request<Library & {exportedAt:string}>("/export");
+    if (generation !== scope.current) return;
+    // Keep unsent recordings in the personal export, without restoring cached server data.
+    const local = demo ? [] : current.current.conversations.filter(c=>c.status==="local" && !remote.conversations.some(r=>r.id===c.id));
+    await shareJson(JSON.stringify({...remote,conversations:[...remote.conversations,...local]},null,2));
+  };
   const retry = async (c: Conversation) => {
     if (c.status === "local") await send(c);
     else {
@@ -397,6 +402,7 @@ function useLibraryState() {
   return {
     data: demo ? demoLibrary : data,
     actualData: data,
+    participantIds,setParticipantIds,
     demo,
     setDemo,
     loaded,

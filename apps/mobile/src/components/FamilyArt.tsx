@@ -10,6 +10,77 @@ import type { FamilyGraph } from "./family-graph";
 type Point = { x: number; y: number };
 const branch = "#688b78",
   rose = "#ba6754";
+type CoupleIconName = "heart" | "rings" | "broken";
+function CoupleSymbol({ icon }: { icon: CoupleIconName }) {
+  if (icon === "rings")
+    return (
+      <G>
+        <Circle r={12} fill="#fffae9" stroke="#d4ae57" strokeWidth={1.4} />
+        {[-3.7, 3.7].map((x) => (
+          <G key={x}>
+            <Circle
+              cx={x}
+              r={5.3}
+              fill="none"
+              stroke="#92590e"
+              strokeWidth={2.8}
+            />
+            <Circle
+              cx={x}
+              r={5.3}
+              fill="none"
+              stroke="#f3bf38"
+              strokeWidth={1.5}
+            />
+            <Path
+              d={`M${x - 4} -3.4 q1.5 -1.9 4 -1.9`}
+              fill="none"
+              stroke="#fff1a1"
+              strokeWidth={1.1}
+            />
+          </G>
+        ))}
+        <Path
+          d="M1.3 1.8 Q0.5 4 -2 5"
+          stroke="#92590e"
+          strokeWidth={2.8}
+          fill="none"
+        />
+        <Path
+          d="M1.3 1.8 Q0.5 4 -2 5"
+          stroke="#f3bf38"
+          strokeWidth={1.5}
+          fill="none"
+        />
+      </G>
+    );
+  return (
+    <G>
+      <Circle r={12} fill="#fff5ed" stroke="#dc9d86" strokeWidth={1.4} />
+      <Path
+        fill={icon === "broken" ? "#a74640" : rose}
+        d={
+          icon === "broken"
+            ? "M-1 -5 C-5 -9 -12 -3 -6 2 L-2 6 L-0.6 1.4 L-3.5 -0.5 Z M1.5 -5 C6 -9 12 -3 6 2 L0 7 L2.1 0.6 L-0.6 -1 Z"
+            : "M0 6.4 C-2 4.6 -7 1.5 -7 -2.2 C-7 -6.4 -2.3 -7.5 0 -4.1 C2.3 -7.5 7 -6.4 7 -2.2 C7 1.5 2 4.6 0 6.4Z"
+        }
+      />
+    </G>
+  );
+}
+export function CoupleIcon({
+  icon,
+  size = 28,
+}: {
+  icon: CoupleIconName;
+  size?: number;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="-13 -13 26 26">
+      <CoupleSymbol icon={icon} />
+    </Svg>
+  );
+}
 export const TreePaper = memo(function TreePaper() {
   const id = "dots" + useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
@@ -39,7 +110,7 @@ export const TreeLines = memo(function TreeLines({
   width: number;
   height: number;
 }) {
-  const { branches, couples, hearts, joints } = treePaths(
+  const { branches, former, couples, markers, joints } = treePaths(
     realFamilySegments(graph, positions),
   );
   return (
@@ -63,6 +134,15 @@ export const TreeLines = memo(function TreeLines({
           strokeWidth={2.8}
         />
       )}
+      {!!former && (
+        <Path
+          d={former}
+          stroke="#975837"
+          strokeDasharray="8 5"
+          strokeWidth={2.8}
+          fill="none"
+        />
+      )}
       {!!couples && (
         <Path
           d={couples}
@@ -83,13 +163,9 @@ export const TreeLines = memo(function TreeLines({
           strokeWidth={1.5}
         />
       ))}
-      {hearts.map((p, i) => (
+      {markers.map((p, i) => (
         <G key={"h" + i} x={p.x} y={p.y}>
-          <Circle r={12} fill="#fff5ed" stroke="#dc9d86" strokeWidth={1.4} />
-          <Path
-            fill={rose}
-            d="M0 6.4 C-2 4.6 -7 1.5 -7 -2.2 C-7 -6.4 -2.3 -7.5 0 -4.1 C2.3 -7.5 7 -6.4 7 -2.2 C7 1.5 2 4.6 0 6.4Z"
-          />
+          <CoupleSymbol icon={p.icon} />
         </G>
       ))}
     </Svg>

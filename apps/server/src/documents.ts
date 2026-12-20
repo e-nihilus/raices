@@ -1,3 +1,6 @@
+import {inAttempt} from "./usage.ts";
+import {captureDetections,documentEvidenceIssue,saveExclusions} from "./detections.ts";
+import {birthConflicts} from "./person-identity.ts";
 import { isPublicProcessingError } from "./ai-evidence.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
@@ -84,7 +87,7 @@ export async function deleteDocumentFile(path: string) {
 export async function saveDocumentExtraction(
   db: Sql,
   documentId: string,
-  raw: Extraction,
+  raw: Extraction & {detected?:Extraction},
 ) {
   await db.transaction(async (tx) => {
     const [document] = await tx.all("SELECT * FROM documents WHERE id=?", [
@@ -100,7 +103,10 @@ export async function saveDocumentExtraction(
     const people = await visibleTreePeople(tx, document.family_id);
     const known = await recordedRelations(tx, document.family_id);
     const extraction = documentEvidence(raw, current.extracted_text);
+    await saveExclusions(tx,documentId,current.extracted_text,raw.detected??raw,extraction);
     const matches = matchDocumentPeople(extraction, people, known);
+    const conflictsByAge=await birthConflicts(tx,document.family_id,extraction);
+    for(const [key,p] of matches)if(conflictsByAge.has(JSON.stringify([key,p.id])))matches.delete(key);
     const ids = new Map<string, string>();
     for (const item of extraction.people) {
       const match = matches.get(item.key);
@@ -116,6 +122,7 @@ export async function saveDocumentExtraction(
           [id],
         );
       }
+      await tx.all("INSERT INTO document_detections(document_id,detection_id,original_name,target_id,decision) VALUES(?,?,?,?,?)",[documentId,id,item.name,id,match?"matched":"pending"]);
       await tx.all(
         "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",
         [documentId, id],
@@ -138,6 +145,7 @@ export async function saveDocumentExtraction(
       );
     }
     const seen = new Set<string>();
+    let ordinal = (raw.detected ?? raw).relationships.length;
     for (const relation of extraction.relationships) {
       const fromId = ids.get(relation.fromKey)!;
       const toId = ids.get(relation.toKey)!;
@@ -146,7 +154,13 @@ export async function saveDocumentExtraction(
         relationshipIdentityKey({ fromId, toId, type: relation.type }),
         relation.type,
       ]);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        await tx.all(
+          "INSERT INTO document_exclusions(document_id,kind,ordinal,label,reason) VALUES(?,'relation',?,'Vínculo repetido','La misma cita ya incluye este vínculo.')",
+          [documentId, ++ordinal],
+        );
+        continue;
+      }
       seen.add(key);
       await tx.all(
         "INSERT INTO document_relationships(id,document_id,family_id,person_a,person_b,type,claim_id) VALUES(?,?,?,?,?,?,?)",
@@ -246,6 +260,9 @@ export async function confirmDocumentClaim(
       throw new FamilyConflict(
         "Las fichas vinculadas han cambiado. Actualiza el documento y revisa el dato.",
       );
+    await captureDetections(tx,documentId);
+    const issue=await documentEvidenceIssue(tx,documentId,claimId,[...involved]);
+    if(issue)throw new FamilyConflict(issue);
     const reason = documentClaimError(
       claim.person_id,
       links,
@@ -320,6 +337,8 @@ export async function linkDocumentPerson(
           "El documento relaciona estas dos personas entre sí. Revisa las fichas.",
         );
     }
+    await captureDetections(tx,documentId);
+    await tx.all("UPDATE document_detections SET target_id=?,decision='linked' WHERE document_id=? AND target_id=?",[targetId,documentId,personId]);
     await tx.all(
       "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",
       [documentId, targetId],
@@ -395,10 +414,10 @@ export async function processNextDocument(
         "UPDATE documents SET status='reading',error=NULL WHERE id=? AND status<>'ready'",
         [doc.id],
       );
-      text = await providers.readDocumentText(
+      text = await inAttempt(job.attempts, async()=>providers.readDocumentText(
         await providers.readDocumentFile(doc.storage_path),
         doc.mime_type,
-      );
+      ));
       await db.all(
         "UPDATE documents SET extracted_text=? WHERE id=? AND status<>'ready'",
         [text, doc.id],
@@ -411,7 +430,7 @@ export async function processNextDocument(
     const people = await visibleTreePeople(db, doc.family_id);
     const relationships = await recordedRelations(db, doc.family_id);
     const extraction = text
-      ? await providers.extractDocumentFacts(text, people, relationships)
+      ? await inAttempt(job.attempts,()=>providers.extractDocumentFacts(text, people, relationships))
       : {
           summary: "No se encontró texto legible.",
           people: [],

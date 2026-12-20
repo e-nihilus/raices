@@ -25,7 +25,7 @@ const server = createApp(db).listen(
   process.env.HOST || "127.0.0.1",
   () =>
     console.log(
-      `Raíces API en puerto ${process.env.PORT || 3001}. IA ${aiConfigured() ? "configurada" : "pendiente de configurar"}.`,
+      `Origins API en puerto ${process.env.PORT || 3001}. IA ${aiConfigured() ? "configurada" : "pendiente de configurar"}.`,
     ),
 );
 for (const signal of ["SIGINT", "SIGTERM"] as const)

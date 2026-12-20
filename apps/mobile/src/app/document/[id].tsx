@@ -1,5 +1,10 @@
+import {Manuscript} from "../../components/Manuscript";
+import {MediaAccess} from "../../components/MediaAccess";
+import {DocumentPassages} from "../../components/DocumentPassages";
+import {DocumentAudit} from "../../components/DocumentAudit";
+import {History,EvidencePanel} from "../../components/Corrections";
 import { useState } from "react";
-import { Linking, TextInput, View } from "react-native";
+import { Linking, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   Badge,
@@ -8,9 +13,8 @@ import {
   Copy,
   Screen,
   colors,
-  styles,
 } from "../../components/ui";
-import { normalizeName, relationshipIdentityKey } from "@raices/shared";
+import { documentAudit,relationshipIdentityKey } from "@raices/shared";
 import { documentUrl, request } from "../../lib/api";
 import { useLibrary } from "../../state/LibraryProvider";
 
@@ -18,8 +22,6 @@ export default function DocumentDetail() {
   const { id, citation } = useLocalSearchParams<{ id: string; citation?: string }>();
   const lib = useLibrary();
   const [deleting, setDeleting] = useState(false);
-  const [searchId, setSearchId] = useState("");
-  const [query, setQuery] = useState("");
   const [distinct, setDistinct] = useState<string[]>([]);
   const doc = lib.data.documents?.find((x) => x.id === id);
   if (!doc)
@@ -42,12 +44,9 @@ export default function DocumentDetail() {
         method: "POST",
         body: JSON.stringify({ targetId }),
       });
-      setSearchId("");
-      setQuery("");
       await lib.refresh();
     });
-  const pending = doc.personIds.filter((personId) => !tree.has(personId));
-  const identified = doc.personIds.filter((personId) => tree.has(personId));
+  const audit=documentAudit(doc,lib.data.people,lib.data.relationships??[]);
   const claims = [...doc.claims].sort((a, b) => {
     const order = (c: typeof a) =>
       c.certainty === "confirmed" ? 2 : c.reviewReason ? 1 : 0;
@@ -57,7 +56,12 @@ export default function DocumentDetail() {
     <Screen back title="Fuente documental">
       <Badge warm>{doc.kind}</Badge>
       <Copy kind="title">{doc.title}</Copy>
-      {source && <Card><Copy kind="label">Cita del archivo</Copy><Copy>{source.originalQuote ?? source.quote}</Copy></Card>}
+      <MediaAccess key={doc.id+"-"+doc.media?.revision} item={doc}/>
+      {doc.status==="ready"&&<Manuscript key={doc.id} text={doc.originalText??doc.text}/>}
+      <History/>
+      {doc.identicalFiles?.map(id=><Copy key={id}>Archivo idéntico a «{lib.data.documents?.find(d=>d.id===id)?.title}». Ambas copias cuentan como una sola fuente.</Copy>)}
+      {doc.status==="ready"&&<Copy kind="small">Para distintas fotos o escaneos del mismo original, usa la misma procedencia al valorar las citas.</Copy>}
+      {source && <Card><Copy kind="label">Cita del archivo</Copy><Copy>{source.originalQuote ?? source.quote}</Copy>{source.passages?.map((p,i)=><Copy key={i}>Página {p.page} · {p.zone} · «{p.quote}»</Copy>)}</Card>}
       <Copy kind="small">
         {doc.fileName} · {new Date(doc.createdAt).toLocaleDateString("es-ES")}
       </Copy>
@@ -110,131 +114,7 @@ export default function DocumentDetail() {
           <Copy>{doc.summary}</Copy>
         </Card>
       )}
-      {doc.status === "ready" && !!identified.length && (
-        <Card>
-          <Copy kind="heading">Fichas del árbol</Copy>
-          {identified.map((personId) => (
-            <Button
-              key={personId}
-              secondary
-              label={name(personId)}
-              onPress={() =>
-                router.push({
-                  pathname: "/person/[id]",
-                  params: { id: personId },
-                })
-              }
-            />
-          ))}
-        </Card>
-      )}
-      {!!pending.length && (
-        <Card>
-          <Copy kind="heading">Personas por identificar</Copy>
-          <Copy kind="small">
-            Vincula cada mención a su ficha. Las personas nuevas se incorporan
-            al confirmar el parentesco que las conecta con el árbol.
-          </Copy>
-          {pending.map((personId) => {
-            const matches = people.get(personId)?.matches || [];
-            const isNew = distinct.includes(personId);
-            const search = normalizeName(query);
-            const context = doc.relationships.find(
-              (r) => r.fromId === personId || r.toId === personId,
-            );
-            return (
-              <View key={personId} style={{ gap: 8, marginTop: 10 }}>
-                <Copy kind="label">{name(personId)}</Copy>
-                {context && (
-                  <Copy kind="small">
-                    {name(context.fromId)} · {context.type} de{" "}
-                    {name(context.toId)}
-                  </Copy>
-                )}
-                {matches.map((match) => (
-                  <View key={match.id} style={{ gap: 4 }}>
-                    <Copy kind="small">{match.reason}</Copy>
-                    <Button
-                      secondary
-                      label={`Ver ficha de ${name(match.id)}`}
-                      onPress={() =>
-                        router.push({
-                          pathname: "/person/[id]",
-                          params: { id: match.id },
-                        })
-                      }
-                    />
-                    <Button
-                      secondary
-                      label={`Vincular con ${name(match.id)}`}
-                      onPress={() => link(personId, match.id)}
-                    />
-                  </View>
-                ))}
-                {!!tree.size && (
-                  <Button
-                    secondary
-                    icon="search"
-                    label={
-                      searchId === personId
-                        ? "Cerrar búsqueda"
-                        : "Buscar otra ficha"
-                    }
-                    onPress={() => {
-                      setSearchId(searchId === personId ? "" : personId);
-                      setQuery("");
-                    }}
-                  />
-                )}
-                {searchId === personId && (
-                  <>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Nombre o apodo"
-                      accessibilityLabel="Buscar en el árbol"
-                      placeholderTextColor={colors.muted}
-                      value={query}
-                      onChangeText={setQuery}
-                    />
-                    {!!search &&
-                      lib.data.people
-                        .filter((p) =>
-                          [p.name, ...p.aliases].some((alias) =>
-                            normalizeName(alias).includes(search),
-                          ),
-                        )
-                        .map((p) => (
-                          <Button
-                            key={p.id}
-                            secondary
-                            label={`Vincular con ${p.name}`}
-                            onPress={() => link(personId, p.id)}
-                          />
-                        ))}
-                  </>
-                )}
-                {!!matches.length && (
-                  <Button
-                    secondary={!isNew}
-                    label={
-                      isNew
-                        ? "Persona distinta · Deshacer"
-                        : "Es una persona distinta"
-                    }
-                    onPress={() =>
-                      setDistinct((ids) =>
-                        isNew
-                          ? ids.filter((id) => id !== personId)
-                          : [...ids, personId],
-                      )
-                    }
-                  />
-                )}
-              </View>
-            );
-          })}
-        </Card>
-      )}
+      {doc.status==="ready"&&<DocumentAudit key={doc.id} doc={doc} audit={audit} distinct={distinct} toggle={id=>setDistinct(ids=>ids.includes(id)?ids.filter(k=>k!==id):[...ids,id])} link={link}/>}
       {!!claims.length && (
         <Card>
           <Copy kind="heading">Datos y parentescos</Copy>
@@ -249,11 +129,14 @@ export default function DocumentDetail() {
               (id) => people.get(id)?.matches?.length && !distinct.includes(id),
             );
             const reason = unresolved.length
-              ? `Revisa las coincidencias de ${unresolved.map(name).join(", ")} en Personas por identificar.`
+              ? `Revisa las coincidencias de ${unresolved.map(name).join(", ")} en Revisión de detecciones.`
               : claim.reviewReason;
             return (
               <View key={claim.id} style={{ gap: 6, marginTop: 8 }}>
+                <Copy kind="label">C{String(audit.claims.indexOf(claim)+1).padStart(2,"0")}</Copy>
                 <Copy>{claim.statement}</Copy>
+                <DocumentPassages key={claim.id+"-"+claim.passageRevision} doc={doc} claim={claim}/>
+                <EvidencePanel info={claim.evidence} id={claim.id}/>
                 <Copy kind="small">“{claim.quote}”</Copy>
                 {claim.originalQuote && <Copy kind="small">Cita conservada · “{claim.originalQuote}”</Copy>}
                 {links.map((r) => (
