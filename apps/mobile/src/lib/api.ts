@@ -100,6 +100,11 @@ async function token() {
   if (activeSession) return activeSession.token;
   return "";
 }
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+  }
+}
 export async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -121,10 +126,13 @@ export async function request<T>(
     });
     if (!response.ok) {
       let message = "No se pudo conectar con el servidor";
+      let code: string | undefined;
       try {
-        message = (await response.json()).error || message;
+        const body = await response.json();
+        message = body.error || message;
+        code = body.code;
       } catch {}
-      throw new Error(message);
+      throw new ApiError(message, response.status, code);
     }
     return (await response.json()) as T;
   } finally {

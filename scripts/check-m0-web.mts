@@ -434,7 +434,26 @@ try {
   await button("Editar pasajes").waitFor();
   await page.reload();
   await page.getByText("Página 1 · Centro", { exact: true }).waitFor();
+  const libraryUrl = "http://127.0.0.1:39771/library";
+  await page.route(libraryUrl, (route) =>
+    route.fulfill({
+      status: 503,
+      headers: { "access-control-allow-origin": web },
+      json: { code: "SCHEMA_MISSING" },
+    }),
+  );
   await page.goto(web + "/family");
+  await page.getByText(/Falta actualizar la base de datos/).waitFor();
+  await button("Centrar en otra persona").waitFor();
+  if (await page.getByText(/No encontramos una única ficha/).count())
+    throw Error("Aviso de identidad prematuro");
+  await page.unroute(libraryUrl);
+  await button("Reintentar sincronización").click();
+  await button("Reintentar sincronización").waitFor({ state: "hidden" });
+  await page
+    .getByText(/Falta actualizar la base de datos/)
+    .waitFor({ state: "hidden" });
+  console.log("Sincronización · caché, migración y reintento OK");
   await button("Centrar en otra persona").click();
   await button("Rosa").click();
   await button("Ver recorrido entre personas").click();

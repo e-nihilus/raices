@@ -1,3 +1,4 @@
+import { useLibrary } from "../state/LibraryProvider";
 import { useCallback, useEffect, useState } from "react";
 import { Switch, TextInput, View } from "react-native";
 import { request } from "../lib/api";
@@ -27,6 +28,7 @@ const blank: Profile = {
 };
 
 export function AccountProfile() {
+  const { refresh } = useLibrary();
   const [profile, setProfile] = useState<Profile>(blank);
   const [requests, setRequests] = useState<LinkRequest[]>([]);
   const [message, setMessage] = useState("");
@@ -128,7 +130,10 @@ export function AccountProfile() {
                   method: "PUT",
                   body: JSON.stringify(profile),
                 });
-                setMessage("Perfil guardado.");
+                await refresh().then(
+                  () => setMessage("Perfil guardado."),
+                  () => setMessage("Perfil guardado. Falta actualizar el árbol en Familia."),
+                );
               } catch (e) {
                 setMessage(
                   e instanceof Error ? e.message : "No se pudo guardar",

@@ -1450,6 +1450,16 @@ export function createApp(db: Sql) {
   });
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      if (_req.path === "/library") {
+        const code = error instanceof Error && "code" in error ? String(error.code) : "";
+        const schema = code === "42P01" || code === "42703";
+        console.error("GET /library", schema ? code : "INTERNAL");
+        if (schema) return res.status(503).json({
+          code: "SCHEMA_MISSING",
+          error: "El servidor necesita una actualización de la base de datos.",
+        });
+        return res.status(500).json({ error: "No se pudo cargar la biblioteca." });
+      }
       if (error instanceof FamilyConflict) return res.status(409).json({ error: error.message });
       if (error instanceof z.ZodError || error instanceof SyntaxError)
         return res

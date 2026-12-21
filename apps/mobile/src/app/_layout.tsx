@@ -13,7 +13,8 @@ import { colors, Copy, Icon } from "../components/ui";
 import { apiUrl } from "../lib/api";
 import Settings from "./settings";
 function Shell() {
-  const { error, setError, loaded, user } = useLibrary();
+  const { error: actionError, setError, loaded, user, syncError, setSyncError } = useLibrary();
+  const error = actionError || syncError;
   if (!loaded)
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
@@ -42,7 +43,10 @@ function Shell() {
         <Pressable
           accessibilityRole="button"
           accessibilityLiveRegion="assertive" accessibilityLabel={error+". Cerrar aviso"}
-          onPress={() => setError("")}
+          onPress={() => {
+            if (actionError) setError("");
+            if (!actionError || syncError.startsWith(actionError)) setSyncError("");
+          }}
           style={{
             position: "absolute",
             top: 70,

@@ -13,7 +13,8 @@ function openPerson(id: string) {
 
 export default function Family() {
   const compact = useWindowDimensions().width < 560;
-  const { data, demo } = useLibrary();
+  const { data, demo, syncState, refresh } = useLibrary();
+  const [retrying, setRetrying] = useState(false);
 
   const [center, setCenter] = useState("");
   const focus = data.people.some((p) => p.id === center) ? center : "";
@@ -55,11 +56,21 @@ export default function Family() {
           />
         )}
       </View>
-      {!demo && !data.people.length && <ReferencePerson />}
-      {!demo && data.people.length > 0 && !data.referencePersonId && (
+      {!demo && syncState === "pending" && <Copy>Actualizando el árbol y tu ficha…</Copy>}
+      {!demo && syncState === "failed" && (
+        <>
+          <Copy>Falta comprobar tu ficha y los parentescos con el servidor.</Copy>
+          <Button secondary disabled={retrying} label={retrying ? "Actualizando…" : "Reintentar sincronización"}
+            onPress={() => {
+              setRetrying(true);
+              void refresh().catch(() => {}).finally(() => setRetrying(false));
+            }} />
+        </>
+      )}
+      {!demo && syncState === "ready" && !data.people.length && <ReferencePerson />}
+      {!demo && syncState === "ready" && data.people.length > 0 && !data.referencePersonId && (
         <Copy kind="small">
-          No se ha podido identificar tu ficha de forma inequívoca. Completa tu
-          nombre y apellidos en Ajustes para mostrar los parentescos.
+          No encontramos una única ficha para tu cuenta. Comprueba en Ajustes que tu nombre y tus dos apellidos coincidan con una sola persona del árbol.
         </Copy>
       )}
       {data.people.length > 0 && (

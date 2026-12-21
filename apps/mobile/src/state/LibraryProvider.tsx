@@ -1,3 +1,4 @@
+import { syncMessage } from "../lib/sync-error";
 import React, {
   createContext,
   useCallback,
@@ -20,6 +21,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { router, type Href } from "expo-router";
 import type { Conversation, Library } from "@raices/shared";
 import {
+  ApiError,
   apiUrl,
   onAuthChange,
   request,
@@ -29,7 +31,6 @@ import {
 import { persistAudio, removeAudio, shareJson } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
-const refreshError = "No se pudo actualizar la biblioteca. Se muestra la última copia guardada; comprueba la conexión e inténtalo de nuevo.";
 function useLibraryState() {
   const [data, setData] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
@@ -37,6 +38,8 @@ function useLibraryState() {
       process.env.EXPO_PUBLIC_DEMO_MODE === "true" ||
         !process.env.EXPO_PUBLIC_API_URL,
     ),
+    [syncState, setSyncState] = useState<"pending" | "ready" | "failed">("pending"),
+    [syncError, setSyncError] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [networkBusy, setNetworkBusy] = useState(false),
@@ -96,30 +99,42 @@ function useLibraryState() {
     const generation = scope.current;
     const sequence = ++refreshSequence.current;
     const stale = () => generation !== scope.current || sequence < latestResponse.current;
-    let remote: Library;
+    let phase = "request";
     try {
-      remote = await request<Library>("/library");
-    } catch (error) {
+      const remote = await request<Library>("/library");
       if (stale()) return;
-      throw error;
+      phase = "invalid";
+      if (!Array.isArray(remote?.conversations) || !Array.isArray(remote.people) || !Array.isArray(remote.documents))
+        throw new Error();
+      latestResponse.current = sequence;
+      phase = "storage";
+      const ids = new Set(remote.conversations.map((c) => c.id));
+      await commit((previous) => ({
+        ...remote,
+        conversations: [
+          ...remote.conversations.map((c) => ({
+            ...c,
+            audioUri: previous.conversations.find((x) => x.id === c.id)?.audioUri,
+          })),
+          ...previous.conversations.filter(
+            (c) => c.status === "local" && !ids.has(c.id),
+          ),
+        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      }));
+      if (stale()) return;
+      setSyncState("ready");
+      setSyncError("");
+    } catch (cause) {
+      if (stale()) return;
+      const message = cause instanceof ApiError
+        ? syncMessage(cause.status, cause.code)
+        : syncMessage(undefined, phase !== "request" ? phase :
+            cause instanceof SyntaxError ? "invalid" : cause instanceof Error ? cause.name : undefined);
+      setSyncState("failed");
+      setSyncError(message + (current.current.people.length || current.current.conversations.length || current.current.documents?.length
+        ? " Se muestra la última copia guardada." : ""));
+      throw new Error(message);
     }
-    if (stale()) return;
-    latestResponse.current = sequence;
-    const ids = new Set(remote.conversations.map((c) => c.id));
-    await commit((previous) => ({
-      ...remote,
-      conversations: [
-        ...remote.conversations.map((c) => ({
-          ...c,
-          audioUri: previous.conversations.find((x) => x.id === c.id)?.audioUri,
-        })),
-        ...previous.conversations.filter(
-          (c) => c.status === "local" && !ids.has(c.id),
-        ),
-      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    }));
-    if (stale()) return;
-    setError((message) => message === refreshError ? "" : message);
   }, [commit]);
   useEffect(() => {
     let active = true;
@@ -128,6 +143,8 @@ function useLibraryState() {
       loadedIdentity.current = nextIdentity;
       setParticipantIds([]);
       setLoaded(false);
+      setSyncState("pending");
+      setSyncError("");
       const identity = nextIdentity;
       const key = `raices-library-${identity || "local"}-v1`;
       const generation = ++scope.current;
@@ -167,14 +184,13 @@ function useLibraryState() {
   useEffect(() => {
     if (!loaded || !apiUrl || !user) return;
     let polling = false;
-    let active = true;
     const poll = async () => {
       if (polling) return;
       polling = true;
       try {
         await refresh();
       } catch {
-        if (active) setError((message) => message || refreshError);
+        // refresh already reports the failure and keeps the previous copy.
       } finally {
         polling = false;
       }
@@ -196,7 +212,6 @@ function useLibraryState() {
         void poll();
     }, 5000);
     return () => {
-      active = false;
       clearInterval(timer);
     };
   }, [loaded, user, refresh]);
@@ -408,6 +423,7 @@ function useLibraryState() {
     loaded,
     error,
     setError,
+    syncState, syncError, setSyncError,
     busy,
     networkBusy,
     recording,
