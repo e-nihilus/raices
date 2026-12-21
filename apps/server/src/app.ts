@@ -614,7 +614,7 @@ export function createApp(db: Sql) {
     const { fromId, toId, type } = input;
     if (fromId === toId) return res.status(400).json({ error: "Selecciona dos personas distintas." });
     const family = res.locals.familyId;
-    const error = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       await lockFamily(tx, family);
       const visible = new Set((await visibleTreePeople(tx, family)).map(p => p.id));
       if (!visible.has(fromId) || !visible.has(toId)) return "missing";
@@ -624,18 +624,19 @@ export function createApp(db: Sql) {
       if (conflict) return conflict;
       const manual = links.filter(r => !r.claimId && directKind(r.type) === "partner" &&
         ((r.fromId === fromId && r.toId === toId) || (r.fromId === toId && r.toId === fromId)));
+      const id = manual[0]?.id ?? randomUUID();
       if (!manual.length) {
         await tx.all("INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)",
-          [randomUUID(), family, fromId, toId, type]);
+          [id, family, fromId, toId, type]);
       }
       for (const row of manual) {
         await tx.all("UPDATE manual_relationships SET type=? WHERE family_id=? AND id=?", [type, family, row.id]);
       }
-      return null;
+      return { id, fromId: manual[0]?.fromId ?? fromId, toId: manual[0]?.toId ?? toId, type, claimId: "" };
     });
-    if (error === "missing") return res.sendStatus(404);
-    if (error) return res.status(409).json({ error });
-    res.json({ ok: true });
+    if (result === "missing") return res.sendStatus(404);
+    if (typeof result === "string") return res.status(409).json({ error: result });
+    res.json({ ok: true, relationship: result });
   });
   app.post("/family/relationships", async (req, res) => {
     const input = z.object({ fromId: z.uuid(), toId: z.uuid(), type: directRelativeType, ...sharedChildrenFields }).parse(req.body);

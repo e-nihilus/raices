@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { coupleTypes, personCouples, type CoupleType } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";
-import { request } from "../lib/api";
 import { Card, Copy, Icon, colors, styles } from "./ui";
 import { CoupleIcon } from "./FamilyArt";
 
@@ -30,11 +29,7 @@ export function CoupleEditor({ personId }: { personId: string }) {
     setBusy(true);
     setError("");
     try {
-      await request("/family/relationships/status", {
-        method: "PUT",
-        body: JSON.stringify({ fromId: personId, toId, type }),
-      });
-      await lib.refresh();
+      await lib.saveCouple(personId, toId, type);
       setOpen(null);
     } catch (e) {
       setError(

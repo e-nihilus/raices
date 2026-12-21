@@ -19,7 +19,7 @@ import {
 } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import { router, type Href } from "expo-router";
-import type { Conversation, Library } from "@raices/shared";
+import { coupleKey, coupleType, type CoupleType, type Relationship, type Conversation, type Library } from "@raices/shared";
 import {
   ApiError,
   apiUrl,
@@ -410,6 +410,36 @@ function useLibraryState() {
     });
     await refresh();
   };
+  const saveCouple = async (fromId: string, toId: string, type: CoupleType) => {
+    const generation = scope.current;
+    const { relationship } = await request<{ relationship?: Relationship }>(
+      "/family/relationships/status",
+      { method: "PUT", body: JSON.stringify({ fromId, toId, type }) },
+    );
+    if (generation !== scope.current) return;
+    // Older servers only acknowledge the write. Never invent a local relationship ID.
+    if (!relationship) return refresh();
+    latestResponse.current = ++refreshSequence.current;
+    const pair = coupleKey(fromId, toId);
+    try {
+      await commit((previous) => ({
+        ...previous,
+        relationships: [
+          ...(previous.relationships ?? []).filter(
+            (r) => !coupleType(r.type) || coupleKey(r.fromId, r.toId) !== pair,
+          ),
+          relationship,
+        ],
+      }));
+    } catch {
+      if (generation !== scope.current) return;
+      setSyncState("failed");
+      setSyncError("Relación guardada en el servidor. No se pudo actualizar la copia local. Reintenta la sincronización en Familia.");
+      return;
+    }
+    // Refresh derived data without keeping the editor locked.
+    if (generation === scope.current) void refresh().catch(() => {});
+  };
   const distinct = async (id: string) => {
     await request(`/people/${id}/distinct`, { method: "POST" });
     await refresh();
@@ -434,6 +464,7 @@ function useLibraryState() {
     bookmarks,
     run,
     refresh,
+    saveCouple,
     start,
     finish,
     importAudio,

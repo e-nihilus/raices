@@ -249,7 +249,7 @@ export default function Person() {
           await lib.refresh();
         })} />
       </Card>}
-      {!lib.demo && <CoupleEditor key={person.id} personId={person.id} />}
+      {!lib.demo && <CoupleEditor key={`couple:${person.id}`} personId={person.id} />}
       {!lib.demo && <AddRelative person={person} />}
       {lib.user && !lib.demo && <PersonSharing personId={person.id} />}
       {lib.user && !lib.demo && (
@@ -292,7 +292,7 @@ export default function Person() {
       <Button secondary label="Cronología personal" icon="calendar" onPress={()=>router.push({pathname:"/timeline" as never,params:{personId:person.id}})} />
       {!lib.demo && (
         <SourceResearch
-          key={person.id}
+          key={`research:${person.id}`}
           personId={person.id}
           name={person.name}
           suggestions={conversations.flatMap((conversation) =>

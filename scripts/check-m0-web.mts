@@ -27,7 +27,7 @@ const { createAccount } = await import("../apps/server/src/auth.ts");
 const web = "http://127.0.0.1:39772";
 process.env.ALLOWED_ORIGINS = web;
 const db = createDatabase(":memory:");
-const api = createApp(db).listen(39771, "127.0.0.1");
+let api = createApp(db).listen(39771, "127.0.0.1");
 let old = true;
 const legacy = express.static(legacyRoot);
 const current = express.static(currentRoot);
@@ -648,6 +648,61 @@ try {
   await button("Borrar ensayo y permisos").click();
   await button("Empezar selección manual").waitFor();
   console.log("M6 · revisión, límites, selección manual y revocación OK");
+  // Isolate this flow from the preceding scenarios' per-minute request quota.
+  // Keep the database and browser session to exercise a real reload.
+  await new Promise<void>((resolve) => api.close(() => resolve()));
+  api = createApp(db).listen(39771, "127.0.0.1");
+  await new Promise<void>((resolve) => api.once("listening", resolve));
+  const partner = randomUUID();
+  await db.all("INSERT INTO people(id,name,family_id) VALUES(?,'Luis',?)", [
+    partner,
+    f,
+  ]);
+  for (const [other, type] of [
+    [relative, "cónyuge"],
+    [p, "padre"],
+  ]) {
+    await db.all(
+      "INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)",
+      [randomUUID(), f, partner, other, type],
+    );
+  }
+  await page.goto(web + "/person/" + relative);
+  await button("Editar relación con Luis, Matrimonio").waitFor();
+  // Hold library reads until the editor has shown the confirmed writes.
+  let resume!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(libraryUrl, async (route) => {
+    await paused;
+    await route.continue();
+  });
+  const title = page.getByText("Relaciones de Rosa", { exact: true });
+  for (const [before, after] of [
+    ["Matrimonio", "Pareja"],
+    ["Pareja", "Separación"],
+    ["Separación", "Divorcio"],
+  ]) {
+    await button("Editar relación con Luis, " + before).click();
+    await button(after).click();
+    await button("Editar relación con Luis, " + after).waitFor();
+    if (
+      (await title.count()) !== 1 ||
+      (await page.getByText("Guardando…", { exact: true }).count())
+    )
+      throw Error("Tarjeta duplicada o bloqueada");
+    await page.getByText("En común · Eva Pérez", { exact: true }).waitFor();
+  }
+  resume();
+  await page.unroute(libraryUrl);
+  await page.goto(web + "/person/" + partner);
+  await button("Editar relación con Rosa, Divorcio").waitFor();
+  await page.reload();
+  await button("Editar relación con Rosa, Divorcio").waitFor();
+  console.log(
+    "Relaciones · tarjeta única, hijos compartidos y ambas fichas OK",
+  );
   await page.context().clearCookies();
   await page.evaluate(() => localStorage.clear());
   await page.goto(web);
