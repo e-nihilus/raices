@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import {
+  overlapsAssistant, type AssistantRange,
   extractionSchema,
   type Person,
   type Relationship,
@@ -63,7 +64,7 @@ export const aiConfigured = () =>
   Boolean(process.env.ELEVENLABS_API_KEY && process.env.OPENAI_API_KEY);
 
 // Keep one Scribe request per recording so speaker IDs remain consistent throughout it.
-export function segmentsFromScribe(data: unknown): Segment[] {
+export function segmentsFromScribe(data: unknown, ranges:AssistantRange[]=[]): Segment[] {
   const { words } = scribeTranscript.parse(data);
   const labels = new Map<string, string>();
   const segments: Segment[] = [];
@@ -83,6 +84,12 @@ export function segmentsFromScribe(data: unknown): Segment[] {
       continue;
     }
     if (item.type !== "word" || !item.text.trim()) continue;
+    // Separate family speech on either side of a query, even for one speaker.
+    if(overlapsAssistant(item,ranges)){
+      flush();
+      spacing="";
+      continue;
+    }
     const speakerId = item.speaker_id || null;
     if (speakerId && !labels.has(speakerId))
       labels.set(speakerId, `Hablante ${labels.size + 1}`);
@@ -109,7 +116,7 @@ export function segmentsFromScribe(data: unknown): Segment[] {
     spacing = "";
   }
   flush();
-  if (!segments.length) throw new Error("No se detectó voz en el audio");
+  if (!segments.length && !ranges.length) throw new Error("No se detectó voz en el audio");
   return segments;
 }
 
@@ -154,6 +161,7 @@ export async function transcribe(
   mimeType = "application/octet-stream",
   task: "turn"|"conversation"|"mix"|"dictation" = "dictation",
   duration = 0,
+  ranges: AssistantRange[]=[],
 ): Promise<Segment[]> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
   if (!apiKey) throw new Error("Falta ELEVENLABS_API_KEY");
@@ -180,7 +188,7 @@ export async function transcribe(
   });
   if (!response.ok)
     throw new Error(`ElevenLabs rechazó la transcripción (${response.status})`);
-  return segmentsFromScribe(await response.json());
+  return segmentsFromScribe(await response.json(),ranges);
   },segments=>Math.max(duration, segments.at(-1)?.end??0));
 }
 

@@ -1,3 +1,4 @@
+import {readMarks,writeMarks} from "@raices/shared";
 import {storageRoutes} from "./storage.ts";
 import { identityRoutes, linkRoutes } from "./identity.ts";
 import { securityRoutes } from "./security.ts";
@@ -28,6 +29,7 @@ import { sharedTree } from "./shared-tree.ts";
 import { ensureFamily, library, visibleTreePeople, lockFamily, recordedRelations, FamilyConflict, mergePeople, json, personFrom } from "./store.ts";
 import { cloud, saveAudio, deleteAudio, readAudio } from "./audio.ts";
 import { aiConfigured, reviewClaim, searchSources, transcribe } from "./ai.ts";
+import { connectInterview, liveConfigured } from "./live-interview.ts";
 import { combineInterviewAudio, interviewConfigured, nextInterviewQuestion, speakInterviewQuestion } from "./interview.ts";
 import {
   confirmDocumentClaim,
@@ -165,6 +167,7 @@ export function createApp(db: Sql) {
       release: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) || "sources-speakers-v1",
       aiConfigured: aiConfigured(),
       interviewConfigured: interviewConfigured(),
+      liveInterviewConfigured: liveConfigured(),
       storage: cloud ? "supabase" : "local",
     }),
   );
@@ -697,6 +700,18 @@ export function createApp(db: Sql) {
     if (result.existing) return res.json({ ok: true, existing: true });
     res.status(201).json({ ok: true });
   });
+  app.post("/interview/live", rateLimit({ windowMs: 60_000, limit: 6 }), async (req, res) => {
+    if (!liveConfigured()) return res.status(503).json({ error: "Falta configurar OpenAI para la entrevista en directo." });
+    const { sdp } = z.object({
+      sdp: z.string().max(65536).startsWith("v=0").regex(/^m=audio /m).refine(value => !/^m=video /m.test(value)),
+    }).strict().parse(req.body);
+    try {
+      res.set("Cache-Control", "no-store").json({ sdp: await connectInterview(sdp) });
+    } catch (error) {
+      console.warn("Entrevista en directo", error instanceof Error && /^Realtime HTTP [0-9]+$/.test(error.message) ? error.message : "Error de conexión");
+      res.status(502).json({ error: "OpenAI no pudo iniciar la conversación. Reintenta o usa la entrevista por turnos." });
+    }
+  });
   const turnResults=turnCache();
   const renderQuestion = async (question: string,tree=false) => {
     const audio = await speakInterviewQuestion(question,tree);
@@ -712,6 +727,20 @@ export function createApp(db: Sql) {
       speechUrl: `/interview/speech/${id}?expires=${expires}&sig=${signature(`interview:${id}`, String(expires))}`,
     };
   };
+  const voiceLimits = rateLimit({ windowMs: 60_000, limit: 30 });
+  app.post("/archive/voice/question", voiceLimits,
+    multer({limits:{fields:2,files:0,fieldSize:2*1024*1024}}).none(),async(req,res)=>{
+      const {audio,mime}=z.object({audio:z.string().min(8).base64(),mime:z.enum(["audio/webm","audio/mp4","audio/wav"])}).parse(req.body);
+      if(!process.env.ELEVENLABS_API_KEY)return res.status(503).json({error:"La transcripción de voz no está configurada."});
+      const segments=await transcribe(Buffer.from(audio,"base64"),mime,"turn");
+      res.set("Cache-Control","no-store").json({text:segments.map(s=>s.text).join(" ").trim().slice(0,300)});
+    });
+  app.post("/archive/voice/read",voiceLimits,async(req,res)=>{
+    const {text}=z.object({text:z.string().trim().min(1).max(500)}).strict().parse(req.body);
+    if(!process.env.ELEVENLABS_API_KEY)return res.status(503).json({error:"La lectura de voz no está configurada."});
+    const {speechUrl}=await renderQuestion(text);
+    res.set("Cache-Control","no-store").json({speechUrl});
+  });
   const spokenQuestion = async (history: z.infer<typeof interviewHistory>) => {
     if (!interviewConfigured()) throw new Error("La entrevista con voz no está configurada");
     return renderQuestion(await nextInterviewQuestion(history));
@@ -981,10 +1010,7 @@ export function createApp(db: Sql) {
       const createdAt = req.body.createdAt
         ? z.iso.datetime({ offset: true }).parse(req.body.createdAt)
         : new Date().toISOString();
-      const bookmarks = z
-        .array(z.number().nonnegative())
-        .max(100)
-        .parse(JSON.parse(req.body.bookmarks || "[]"));
+      const marks = readMarks(req.body.bookmarks || "[]");
       const mime = req.file.mimetype;
       if (
         ![
@@ -1025,7 +1051,7 @@ export function createApp(db: Sql) {
               "queued",
               path,
               mime,
-              json(bookmarks),
+              writeMarks(marks),
             ],
           );
           await registerPiece(tx,"audio",id,res.locals.userId);

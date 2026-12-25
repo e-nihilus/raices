@@ -1,3 +1,6 @@
+import {assistantName,followSeconds} from "../../lib/voice-dialogue";
+import {wakePhrase} from "../../lib/wake-phrase";
+import {useState} from "react";
 import {useDevice} from "../../state/DevicePreferences";
 import { Participants } from "../../components/Participants";
 import { useRecordingMode } from "../../state/usePreferences";
@@ -20,6 +23,8 @@ import { DailyPrompt } from "../../components/DailyPrompt";
 export default function Home() {
   const {palette}=useDevice();
   const lib = useLibrary();
+  const [withVoice,setWithVoice]=useState(false);
+  const [handsFree,setHandsFree]=useState(false);
   const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
   return (
     <Screen>
@@ -57,7 +62,7 @@ export default function Home() {
                 value: "interview",
                 label: "Entrevistar",
                 icon: "message-circle",
-                detail: "Preguntas en voz alta",
+                detail: "Voz en directo",
               },
             ] as const
           ).map((option) => {
@@ -110,6 +115,16 @@ export default function Home() {
             }
           />
         )}
+        {lib.pilot.voice&&mode==="listen"&&<>
+          <Pressable accessibilityRole="switch" accessibilityState={{checked:withVoice}} onPress={()=>{setHandsFree(false);setWithVoice(value=>!value)}} style={[styles.row,{padding:12}]}>
+            <Icon name={withVoice?"check-circle":"circle"}/><Copy kind="label">Consultas por voz · {withVoice?"Activadas":"Desactivadas"}</Copy>
+          </Pressable>
+          {withVoice&&lib.pilot.wake&&<Pressable accessibilityRole="switch" accessibilityState={{checked:handsFree}} onPress={()=>setHandsFree(value=>!value)} style={[styles.row,{padding:12}]}>
+            <Icon name={handsFree?"check-circle":"circle"}/><Copy kind="label">Activar con «{wakePhrase}» · Prueba</Copy>
+          </Pressable>}
+          {handsFree&&lib.pilot.wake&&<Copy kind="small">Antes de grabar, repite la frase dos veces. El ajuste es local y dura esta sesión. Un sonido parecido podría activar una consulta. Todos podrán oír las respuestas. Durante {followSeconds} segundos tras cada respuesta, la siguiente intervención se enviará a ElevenLabs como repregunta. Di «Gracias, {assistantName}» para cerrar.</Copy>}
+          {withVoice&&<Copy kind="small">Mantén la app abierta. Di «Marca este momento» o «Deshaz la última marca». Al preguntar, ElevenLabs recibe el audio de la consulta y el texto de la respuesta. La grabación se procesa según tus ajustes.</Copy>}
+        </>}
         <View
           style={{
             maxWidth: "100%",
@@ -150,7 +165,7 @@ export default function Home() {
                     : "Empezar a grabar en modo Entrevistar"
                 }
                 accessibilityState={{ disabled: lib.busy || !lib.loaded }}
-                onPress={() => void lib.run(() => lib.start(mode))}
+                onPress={() => void lib.run(() => lib.start(mode,withVoice,handsFree))}
                 style={({ pressed }) => ({
                   width: 184,
                   height: 184,
@@ -203,7 +218,7 @@ export default function Home() {
           Empezar a grabar
         </Copy>
         {!lib.demo && mode==="listen" && !lib.preferences.autoSend && <Copy kind="small">El audio se guardará aquí hasta que decidas enviarlo.</Copy>}
-        {!lib.demo && mode==="interview" && <Copy kind="small">La entrevista envía las respuestas para transcribirlas y preparar preguntas en línea.</Copy>}
+        {!lib.demo && mode==="interview" && <Copy kind="small">En directo, OpenAI escucha tu voz y te hace preguntas. Tú decides cuándo empezar.</Copy>}
         <Copy kind="small">Antes de grabar, pide permiso a quienes participen.</Copy>
         <Button
           secondary

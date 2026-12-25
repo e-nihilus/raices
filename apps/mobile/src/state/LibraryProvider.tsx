@@ -1,3 +1,5 @@
+import {recordingPilot, updateMarks, type Mark, type MarkAction} from "../lib/recording-actions";
+import {useListenVoice} from "./useListenVoice";
 import { usePreferences } from "./usePreferences";
 import { preferencesSchema } from "@raices/shared";
 import { syncMessage } from "../lib/sync-error";
@@ -292,12 +294,14 @@ function useLibraryState() {
     duration: number,
     mimeType: string,
     marks = bookmarks,
+    title = "Una conversación familiar",
+    assistantRanges?:Conversation["assistantRanges"],
   ) => {
     const id = randomUUID();
     const audioUri = await persistAudio(uri, id, mimeType);
     const c: Conversation = {
       id,
-      title: "Una conversación familiar",
+      title,
       createdAt: new Date().toISOString(),
       duration,
       status: "local",
@@ -309,6 +313,7 @@ function useLibraryState() {
       claims: [],
       events: [],
       bookmarks: marks,
+      assistantRanges,
       participantIds,
     };
     await commit((previous) => ({
@@ -323,11 +328,30 @@ function useLibraryState() {
     if (apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
       void run(() => send(c, true));
   };
-  const start = async (mode: "listen" | "interview" = "listen") => {
+  const pilot = recordingPilot(process.env.EXPO_PUBLIC_LISTEN_PILOT, Platform.OS, demo ? null : user, __DEV__);
+  const marks = useRef<Mark[]>([]);
+  const [markMessage,setMarkMessage] = useState("");
+  function resetMarks() {
+    marks.current = [];
+    setBookmarks([]);
+    setMarkMessage("");
+  }
+  function bookmark(action: MarkAction, at: number, byVoice = true) {
+    const result = updateMarks(marks.current, action, at, byVoice);
+    marks.current = result.marks;
+    setBookmarks(result.marks.map(mark => mark.at));
+    setMarkMessage(result.message);
+    return result.message;
+  }
+  const voice=useListenVoice(data,user,async clip=>{
+    await save(clip.uri,clip.seconds,clip.mime,marks.current.map(mark => mark.at),"Una conversación familiar",clip.ranges);
+    setRecording(false);
+  },setError,()=>setRecording(false),bookmark);
+  const start = async (mode: "listen" | "interview" = "listen", withVoice=false, handsFree=false) => {
     if (mode === "interview") {
       if (recording) throw new Error("Termina primero la grabación en curso");
-      const health = await request<{ interviewConfigured: boolean }>("/health");
-      if (!health.interviewConfigured) throw new Error("Configura OpenAI y ElevenLabs en el servidor para usar la entrevista");
+      const health = await request<{ interviewConfigured: boolean; liveInterviewConfigured?: boolean }>("/health");
+      if (!health.liveInterviewConfigured && !health.interviewConfigured) throw new Error("Configura OpenAI y ElevenLabs en el servidor para usar la entrevista");
       // Expo refreshes generated route types when the development server starts.
       router.push("/interview" as Href);
       return;
@@ -340,18 +364,28 @@ function useLibraryState() {
     actionLock.current = true;
     setBusy(true);
     try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted)
+      withVoice = withVoice && pilot.voice;
+      handsFree = handsFree && pilot.wake;
+      // The web bridge obtains permission when it opens its single microphone.
+      const bridgeRequestsPermission = withVoice && user && !demo && Platform.OS==="web";
+      if (!bridgeRequestsPermission && !(await AudioModule.requestRecordingPermissionsAsync()).granted)
         throw new Error(
           "Activa el permiso del micrófono en los ajustes del dispositivo",
         );
+      if(withVoice&&user&&!demo){
+        resetMarks();
+        setRecording(true);
+        voice.start(handsFree);
+        router.push({pathname:"/recording",params:{mode}});
+        return;
+      }
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
         allowsBackgroundRecording: Platform.OS !== "web",
         interruptionMode: "doNotMix",
       });
-      setBookmarks([]);
+      resetMarks();
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
@@ -362,6 +396,7 @@ function useLibraryState() {
     }
   };
   const finish = async () => {
+    if(voice.active)return voice.finish();
     if (actionLock.current) return;
     actionLock.current = true;
     setBusy(true);
@@ -393,7 +428,7 @@ function useLibraryState() {
     const file = picked.assets[0];
     if ((file.size || 0) > 100 * 1024 * 1024)
       throw new Error("El archivo debe ocupar menos de 100 MB");
-    setBookmarks([]);
+    if (!recording) resetMarks();
     await save(file.uri, 0, file.mimeType || "audio/mp4", []);
   };
   const rename = async (id: string, title: string) => {
@@ -539,13 +574,15 @@ function useLibraryState() {
     busy,
     networkBusy,
     recording,
-    recorderState,
+    recorderState:voice.active?voice.status:recorderState,
+    voice,
     user,
     username,
     aiConfigured,
     bookmarks,
     run,
     refresh,
+    saveLiveInterview: (uri: string, duration: number, mime: string) => save(uri, duration, mime, [], "Una entrevista familiar"),
     saveCouple,
     start,
     finish,
@@ -556,10 +593,12 @@ function useLibraryState() {
     retry,
     merge,
     distinct,
-    pause: () => recorder.pause(),
-    resume: () => recorder.record(),
-    bookmark: () =>
-      setBookmarks((old) => [...old, recorderState.durationMillis / 1000]),
+    pause: voice.active?voice.pause:() => recorder.pause(),
+    resume: voice.active?voice.resume:() => recorder.record(),
+    pilot,
+    markMessage,
+    bookmark: () => bookmark("mark", (voice.active?voice.status:recorderState).durationMillis / 1000, false),
+    undoBookmark: () => bookmark("undo", (voice.active?voice.status:recorderState).durationMillis / 1000, false),
   };
 }
 type Context = ReturnType<typeof useLibraryState>;
@@ -567,7 +606,7 @@ const LibraryContext = createContext<Context | null>(null);
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const value = useLibraryState();
   return (
-    <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>
+    <LibraryContext.Provider value={value}>{value.voice.bridge}{children}</LibraryContext.Provider>
   );
 }
 export function useLibrary() {

@@ -1,54 +1,36 @@
-# Arquitectura del MVP
+# Arquitectura de Origins
 
-## Flujo
+[Índice](README.md) · [Configuración](CONFIGURACION.md) · [Validación](VALIDACION.md)
 
-1. La app solicita permiso de micrófono y graba una conversación.
-2. Al terminar, guarda el original en almacenamiento persistente local y su metadata en AsyncStorage.
-3. Si hay backend configurado, sube audio y metadata con un UUID estable. Un reintento de ese UUID no crea una segunda conversación.
-4. El API verifica la sesión, determina el espacio familiar del usuario y guarda el archivo y un trabajo en cola.
-5. Un worker adquiere un trabajo con lease; los trabajos abandonados pueden volver a procesarse después de que caduque.
-6. FFmpeg produce fragmentos MP3 mono de diez minutos para la transcripción. El original se conserva intacto.
-7. El transcriptor devuelve texto y tiempos; no asigna nombres a voces.
-8. El LLM extrae personas, relaciones, afirmaciones y eventos siguiendo un esquema estricto.
-9. Zod valida la estructura. La aplicación valida claves únicas, referencias, citas literales y fuentes de cada evento.
-10. Una transacción guarda segmentos, afirmaciones, personas, relaciones, eventos y sus vínculos. Marca el trabajo como finalizado.
-11. La app consulta estados mientras haya trabajos pendientes y presenta fuentes y controles de revisión.
+| Componente | Responsabilidad |
+| --- | --- |
+| [Aplicación Expo](../apps/mobile/src) | Interfaz web, iOS y Android, grabación, biblioteca local y sincronización. |
+| [API de Express](../apps/server/src/app.ts) | Sesiones, permisos familiares, archivos, consultas y acciones de revisión. |
+| [Procesamiento](../apps/server/src/worker.ts) | Cola de audio, reintentos y coordinación de la extracción. |
+| [Código compartido](../packages/shared/src) | Tipos y validación de datos entre cliente y servidor. |
+| [Persistencia](../apps/server/src/db.ts) | SQLite y archivos en disco para desarrollo o PostgreSQL y almacenamiento privado de Supabase. |
 
-En modo entrevista, la app graba respuestas por turnos. El backend transcribe cada turno con Scribe, usa OpenAI para redactar una pregunta contextual y ElevenLabs Text to Speech para pronunciarla. La app pasa al siguiente turno tras una pausa detectada por el nivel del micrófono o al tocar el botón. Al terminar, FFmpeg reúne las respuestas en un MP3 y crea una conversación con un UUID estable; el mismo worker la procesa. Los archivos de respuesta permanecen en el dispositivo hasta que el guardado final termina. La pregunta sintetizada no se incluye en el audio almacenado.
+## De la grabación al recuerdo
 
-## Datos
+1. La aplicación guarda el audio en el dispositivo. Para grabaciones libres e importadas comprueba la preferencia de envío. Si el envío es manual o no puede confirmarla, el archivo queda pendiente.
+2. La API valida la sesión y la familia. Un identificador estable permite reintentar la subida sin duplicar la conversación. La sincronización por sí sola no envía grabaciones pendientes.
+3. El servidor guarda el original y encola el trabajo. El proceso de audio reserva la tarea por tiempo limitado y renueva la reserva mientras trabaja. Si se interrumpe, la tarea puede recuperarse.
+4. ElevenLabs devuelve segmentos con tiempos y etiquetas de voz. OpenAI propone personas, afirmaciones, eventos y relaciones. El servidor valida estructura, referencias y citas antes de guardar los resultados.
+5. La cola conserva la transcripción y la extracción terminadas para reutilizarlas si falla un paso posterior. Tras tres intentos fallidos, el usuario puede revisar el error y reintentar desde la aplicación.
 
-Una afirmación guarda `conversation_id`, `segment_id`, cita, interpretación, persona opcional y certeza. Un acontecimiento puede apoyarse en varias afirmaciones, enlazadas mediante `event_claims`. Una persona puede intervenir en varios eventos mediante `event_people`.
+Los documentos siguen un [flujo de lectura y extracción](../apps/server/src/document-ai.ts) independiente. El [dictado del árbol](../apps/server/src/voice-tree.ts) genera propuestas temporales. Solo la confirmación escribe los cambios familiares.
 
-Cada segmento conserva inicio y fin. La conversación conserva su fecha y archivo original. Esta estructura permite llegar de un acontecimiento a la frase y al minuto donde se contó.
+## Cómo se interpreta una fuente
 
-El JSON bruto de extracción se conserva en la conversación para auditoría. Las consultas de producto usan las tablas relacionadas. Los audios viven en disco privado en local o en Supabase Storage privado en cloud; no en columnas de la base de datos.
+- Cada fragmento de audio tiene tiempos y una etiqueta de voz. En **Recuerdo → Transcripción** puedes asignar o retirar una ficha por conversación. Marcar participantes antes de grabar no identifica automáticamente a quien habla.
+- El [Archivo](../apps/mobile/src/lib/archive-answer.ts) consulta la biblioteca disponible y permite abrir la cita de origen. Cuando una identidad o una relación es ambigua, revisa el pasaje antes de aceptar la propuesta. Una cita acredita lo que dice la fuente.
+- Las copias iniciales de segmentos, afirmaciones y textos documentales permiten comparar correcciones. `baseline` identifica la versión disponible al migrar, que ya podía estar corregida. `capture` identifica la primera captura o lectura conservada. Estas copias no registran cada edición.
+- Una coincidencia de nombre puede requerir revisión. Tener hijos en común no demuestra matrimonio. Los vínculos de pareja y las filiaciones se gestionan por separado.
 
-## Identidad y memoria
+## Acceso y conservación
 
-La memoria inicial reutiliza una coincidencia única de nombre completo dentro de la misma familia. Nombres cortos coincidentes crean una ficha provisional con candidatos y requieren revisión. Una fusión confirmada actualiza afirmaciones, parentescos y eventos, y conserva los alias.
+El servidor gestiona las [cuentas y sesiones](../apps/server/src/auth.ts). Las claves de proveedores permanecen en el servidor. Trata los enlaces temporales de audio como información privada. El árbol compartido y el acceso a los archivos tienen permisos distintos.
 
-Esta heurística todavía necesita validación con homónimos y apodos. No infiere automáticamente el narrador, parentescos no declarados ni fechas de nacimiento. No usa embeddings.
+La demo utiliza datos de ejemplo. En instalaciones conectadas, las preferencias de cuenta se guardan en el servidor y los [ajustes del dispositivo](../apps/mobile/src/state/DevicePreferences.tsx) en almacenamiento local. Protege las copias descargadas y el acceso al dispositivo. La eliminación remota no borra archivos ya exportados.
 
-Las distintas versiones de eventos se conservan. Para nombres de persona resueltos, fechas diferentes de nacimiento/fallecimiento o de un evento con descripción, tipo y lugar idénticos se señalan como contradictorias. La detección no cubre toda la diversidad del lenguaje natural. No se elige una fecha automáticamente.
-
-## Procesamiento y errores
-
-Los trabajos tienen `attempts`, `available_at`, `lease_until`, `status` y un error legible. El worker renueva el lease durante el procesamiento y reintenta hasta tres veces con espera creciente. El usuario puede solicitar otro intento desde la interfaz.
-
-La escritura final es transaccional y una conversación lista no se inserta de nuevo. El archivo permanece guardado si falla la IA. Esta entrega utiliza un worker por instancia y no está pensada para desplegar varias réplicas sin revisar concurrencia y leases.
-
-## Acceso
-
-El API registra cuentas con nombre único y contraseña protegida mediante scrypt y sal aleatoria. Emite sesiones con tokens aleatorios; sólo el hash del token se conserva en la base de datos. Cada cuenta tiene su propio espacio familiar y las consultas filtran por él. SQLite y PostgreSQL usan el mismo acceso por nombre. La API sigue aceptando sesiones antiguas de Supabase Auth para las cuentas ya existentes. Las tablas de usuarios, sesiones y trabajos no son accesibles a clientes mediante Supabase.
-
-El audio usa enlaces firmados de diez minutos; el enlace es una autorización temporal y debe tratarse como privado. Las credenciales de IA, PostgreSQL y servicio Supabase sólo están en el servidor. Los mensajes de error evitan volcar transcripciones o respuestas del proveedor en logs.
-
-## Referencias de implementación
-
-- Audio Expo SDK 57: https://docs.expo.dev/versions/v57.0.0/sdk/audio/
-- Transcripción Scribe v2: https://elevenlabs.io/docs/api-reference/speech-to-text/convert
-- Voz ElevenLabs: https://elevenlabs.io/docs/api-reference/text-to-speech/convert
-- JSON estructurado: https://developers.openai.com/api/docs/guides/structured-outputs
-- RLS: https://supabase.com/docs/guides/database/postgres/row-level-security
-- Storage privado: https://supabase.com/docs/guides/storage/security/access-control
+El [esquema local](../apps/server/src/schema.sql) y las [migraciones de PostgreSQL](../supabase/migrations) se mantienen por separado. El procedimiento de publicación está en la [guía de configuración](CONFIGURACION.md).

@@ -1,3 +1,4 @@
+import {familySegments, readMarks} from "@raices/shared";
 import { inAttempt } from "./usage.ts";
 import type { Segment, Extraction } from "@raices/shared";
 import { isPublicProcessingError } from "./ai-evidence.ts";
@@ -57,6 +58,7 @@ export async function processNext(
         "SELECT * FROM audio_progress WHERE conversation_id=?",
         [conversation.id],
       );
+      const {assistantRanges}=readMarks(conversation.bookmarks);
       let segments: Segment[];
       if (progress) segments = JSON.parse(progress.transcript);
       else {
@@ -72,8 +74,10 @@ export async function processNext(
             conversation.mime_type,
             turn ? "mix" : "conversation",
             conversation.duration,
+            assistantRanges,
           ),
         );
+        segments = familySegments(segments,assistantRanges);
         const inserted = await db.all(
           "INSERT INTO audio_progress(conversation_id,transcript) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING conversation_id",
           [conversation.id, JSON.stringify(segments)],
@@ -87,6 +91,9 @@ export async function processNext(
       );
       let extraction: Extraction & { title?: string };
       if (progress?.facts) extraction = JSON.parse(progress.facts);
+      else if (!segments.length && assistantRanges?.length) {
+        extraction={summary:"Los fragmentos coinciden con consultas de voz. Revisa el audio original.",people:[],claims:[],relationships:[],events:[]};
+      }
       else {
         const [people, relationships] = await Promise.all([
           visibleTreePeople(db, conversation.family_id),

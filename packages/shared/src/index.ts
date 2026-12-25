@@ -120,6 +120,7 @@ export type Conversation = {
   claims: Claim[];
   events: FamilyEvent[];
   bookmarks: number[];
+  assistantRanges?: import("./recording-marks.ts").AssistantRange[];
   demo?: boolean;
   pendingPeople?: Person[];
   speakers?: { label: string; personId: string | null; revision: number }[];
@@ -349,3 +350,5 @@ export * from "./passages.ts";
 
 export * from "./media.ts";
 export * from "./manuscript.ts";
+
+export * from "./recording-marks.ts";

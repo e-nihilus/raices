@@ -21,9 +21,9 @@ dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 footer,small{font-size:.92rem;color:#42574b}footer{margin-top:24px}
 @media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}label{flex-wrap:wrap}strong{font-size:2rem}}
 </style>
-<header>ORIGINS &nbsp; / &nbsp; 19 DIC 2026</header>
+<header>ORIGINS &nbsp; / &nbsp; SIMULACIÓN</header>
 <h1>Presupuesto mensual</h1>
-<p>Modifica el volumen de actividad y los planes. Las cifras se calculan aquí, sin enviar datos a internet.</p>
+<p>Usa estos precios de ejemplo para comparar escenarios. El cálculo es local y no consulta las tarifas de los proveedores.</p>
 <main>
 <section>
 <h2>Actividad del mes</h2>
@@ -31,10 +31,9 @@ footer,small{font-size:.92rem;color:#42574b}footer{margin-top:24px}
 <label>Conversaciones de 10 min<input name="short" type="number" value="0" min="0"></label>
 <label>Conversaciones de 30 min<input name="medium" type="number" value="20" min="0"></label>
 <label>Conversaciones de 60 min<input name="long" type="number" value="0" min="0"></label>
-<label>Entrevistas de 30 min<input name="talk" type="number" value="4" min="0"></label>
+<label>Entrevistas por turnos de 30 min<input name="talk" type="number" value="4" min="0"></label>
 <label>Documentos de 10 páginas<input name="docs" type="number" value="10" min="0"></label>
 <label>Personas investigadas<input name="people" type="number" value="5" min="0"></label>
-<label>Archivo IA · preguntas internas<input name="queries" type="number" value="100" min="0"></label>
 <hr>
 <h2>Archivo acumulado</h2>
 <label>Horas de audio guardadas<input name="hours" type="number" min="0" step="any" value="100"></label>
@@ -42,7 +41,7 @@ footer,small{font-size:.92rem;color:#42574b}footer{margin-top:24px}
 <label>Otros archivos en GB<input name="extra" type="number" min="0" step="any" value="0"></label>
 <hr>
 <h2>Infraestructura</h2>
-<p>Supabase Pro incluido por 25 USD. Se cuentan 100 GB de archivos antes de aplicar el exceso.</p>
+<p>Supuesto para Supabase: 25 USD por 100 GB y 0,0213 USD por GB adicional.</p>
 <label>Railway<select name="rail"><option value="5">Hobby · 5 USD</option><option value="20">Pro · 20 USD</option></select></label>
 <label>Consumo estimado de Railway en USD<input name="usage" type="number" min="0" step="any" value="5"></label>
 <label>Vercel<select name="web"><option value="0">Hobby · 0 USD</option><option value="20">Pro · 20 USD</option></select></label>
@@ -72,7 +71,7 @@ footer,small{font-size:.92rem;color:#42574b}footer{margin-top:24px}
 <small>Se aplica el mayor entre el mínimo de Railway y el consumo indicado. El total se redondea después de sumar. Los planes se contabilizan una vez al mes.</small>
 </aside>
 </main>
-<footer>Estimación antes de impuestos. Cada investigación supone tres búsquedas. El cálculo usa los volúmenes de tokens y turnos de la sección I de la auditoría. Añade manualmente transferencias adicionales, reintentos, copias, licencias y soporte si procede. La cantidad de preguntas internas no altera el coste de IA.</footer>
+<footer>Estimación antes de impuestos. Cada investigación supone tres búsquedas. Añade en «Otros costes» las sesiones en directo, las consultas por voz, los reintentos y los servicios adicionales. Las preguntas escritas al archivo se resuelven localmente.</footer>
 <script>
 const form=document.querySelector('form');
 const show=(id,value,decimals=4,unit='USD')=>{

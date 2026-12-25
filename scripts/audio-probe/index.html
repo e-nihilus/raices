@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prueba de captura compartida</title>
+  <style>
+    body {
+      max-width: 38rem;
+      margin: auto;
+      padding: 1rem;
+      font: 18px/1.5 system-ui;
+      color: #183a36;
+      background: #faf9f2;
+    }
+    button,
+    input {
+      font: inherit;
+      padding: 0.6rem;
+      border: 1px solid #536a62;
+      border-radius: 0.5rem;
+      margin: 0.25rem;
+    }
+    button:enabled {
+      color: white;
+      background: #225749;
+    }
+    audio {
+      width: 100%;
+    }
+    pre {
+      white-space: pre-wrap;
+      font-size: 14px;
+    }
+  </style>
+  <h1>Prueba de audio</h1>
+  <p>
+    Usa una voz de prueba con permiso. El audio queda en esta página hasta
+    recargarla. No se envía al servidor.
+  </p>
+  <label>Nombre de la app <input id="brand" value="Origins" /></label
+  ><br />
+  <label>Frase de prueba <input id="phrase" value="Oye, Origins" /></label>
+  <p id="profile"></p>
+  <p>
+    La frase es una etiqueta. Para simular una consulta, sigue hablando y pulsa
+    «Respuesta». Se oirá un tono breve. Repite diez veces, contando en voz alta.
+    Prueba también con auriculares.
+  </p>
+  <button id="start">Grabar</button>
+  <button id="reply" disabled>Respuesta</button>
+  <button id="pause" disabled>Pausar</button>
+  <button id="stop" disabled>Terminar</button>
+  <p id="status" role="status">En espera</p>
+  <audio controls></audio>
+  <pre></pre>
+  <script src="probe.js"></script>
+</html>

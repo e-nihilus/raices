@@ -269,3 +269,57 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
     await db.close();
   }
 });
+
+test("la entrevista en directo autentica, negocia solo audio y permite interrumpir", async () => {
+  const db = createDatabase(":memory:");
+  const server = createApp(db).listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No address");
+  const url = "http://127.0.0.1:" + address.port;
+  const local = globalThis.fetch;
+  const key = process.env.OPENAI_API_KEY;
+  const sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+  try {
+    process.env.OPENAI_API_KEY = "test-live-key";
+    const account = await local(url + "/fixtures/legacy", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ username:"VozDirecta",password:randomUUID() }),
+    });
+    const token = (await account.json()).token;
+    const call = (auth:string, body:object) => local(url + "/interview/live", {
+      method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+auth},
+      body:JSON.stringify(body),
+    });
+    let calls=0;
+    globalThis.fetch = async (target,init) => {
+      calls++;
+      assert.equal(String(target),"https://api.openai.com/v1/realtime/calls");
+      assert.equal(new Headers(init?.headers).get("Authorization"),"Bearer test-live-key");
+      const form = init?.body as FormData;
+      assert.equal(form.get("sdp"),sdp);
+      const session = JSON.parse(String(form.get("session")));
+      assert.deepEqual(session.audio.input.turn_detection, {
+        type:"semantic_vad",eagerness:"auto",interrupt_response:true,create_response:true,
+      });
+      return calls===1 ? new Response("v=0\r\ns=answer") : new Response("test-live-key",{status:429});
+    };
+    assert.equal((await call("none",{sdp})).status,401);
+    assert.equal((await call(token,{sdp,model:"other"})).status,400);
+    assert.equal((await call(token,{sdp:sdp+"m=video 9"})).status,400);
+    assert.equal(calls,0);
+    const response=await call(token,{sdp});
+    assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{sdp:"v=0\r\ns=answer"});
+    const rejected=await call(token,{sdp});
+    assert.equal(rejected.status,502);
+    assert.doesNotMatch(await rejected.text(),/test-live-key/);
+  } finally {
+    globalThis.fetch=local;
+    if(key===undefined)delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY=key;
+    await new Promise<void>(resolve=>server.close(()=>resolve()));
+    await db.close();
+  }
+});

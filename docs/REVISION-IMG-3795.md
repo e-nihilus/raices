@@ -1,6 +1,8 @@
 # IMG_3795 · Revisión de detecciones
 
-**Las 127 propuestas permanecen pendientes.** La revisión automatizada se hizo en una copia aislada del respaldo del 19 de diciembre de 2026. Se comparó cada registro con el texto conservado y el árbol. En aquella revisión inicial no se volvió a interpretar la imagen ni se tomaron decisiones de identidad por la familia. Se omiten nombres y citas privadas.
+[Índice](README.md)
+
+**Informe histórico.** Las 127 propuestas estaban pendientes al realizar la revisión. Para conocer su estado actual, consulta el documento en la aplicación. La revisión automatizada se hizo en una copia aislada del respaldo del 19 de diciembre de 2026. Se comparó cada registro con el texto conservado y el árbol. En aquella revisión inicial no se volvió a interpretar la imagen ni se tomaron decisiones de identidad por la familia. Se omiten nombres y citas privadas.
 
 ## Revisión visual de M3 · 20 de diciembre de 2026
 

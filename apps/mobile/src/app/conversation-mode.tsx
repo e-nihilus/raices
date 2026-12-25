@@ -56,7 +56,7 @@ export default function ConversationMode() {
         onPress={() => void lib.run(() => lib.start(mode))}
       />
       <Copy kind="small" style={{ textAlign: "center" }}>
-        La entrevista necesita conexión. Las respuestas se envían a ElevenLabs para transcribirlas y a OpenAI para preparar preguntas; se guardan como recuerdo al terminar.
+        La entrevista necesita conexión. En directo, OpenAI recibe el audio del micrófono. También puedes elegir la entrevista por turnos.
       </Copy>
     </Screen>
   );

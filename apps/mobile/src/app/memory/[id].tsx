@@ -396,6 +396,13 @@ export default function Memory() {
           )}
         </>
       )}
+      {!!c.assistantRanges?.length && <Card>
+        <Copy kind="heading">Consultas de voz · Revisar audio</Copy>
+        <Copy kind="small">Los fragmentos que coinciden con estas intervenciones se omiten de la transcripción y del análisis. Escucha el original para revisar las voces superpuestas.</Copy>
+        {c.assistantRanges.map((range,index)=><Pressable key={index} accessibilityRole="button" onPress={()=>setSeek({time:range.start,nonce:Date.now()})}>
+          <Copy kind="label">{formatTime(range.start)} – {formatTime(range.end)} · {range.kind==="question"?"Pregunta":"Respuesta del asistente"}</Copy>
+        </Pressable>)}
+      </Card>}
       {c.bookmarks.length > 0 && (
         <>
           <Copy kind="heading">Tus momentos marcados</Copy>

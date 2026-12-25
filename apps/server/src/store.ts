@@ -1,3 +1,4 @@
+import {readMarks} from "@raices/shared";
 import {compareTurns} from "./interview-originals.ts";
 import {captureDetections} from "./detections.ts";
 import { annotateEvidence } from "./evidence.ts";
@@ -353,7 +354,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       summary: c.summary,
       error: c.error,
       mimeType: c.mime_type,
-      bookmarks: parse(c.bookmarks),
+      ...readMarks(c.bookmarks),
       segments,
       claims,
       events,

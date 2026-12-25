@@ -552,6 +552,12 @@ try {
     route.fulfill({ status: 503, json: { error: "Corte simulado" } }),
   );
   await page.goto(web + "/interview");
+  await page.route(apiRoot + "live", (route) =>
+    route.fulfill({ status: 502, json: { error: "Voz sin conexión" } }),
+  );
+  await button("Empezar en directo").click();
+  await page.getByText("Voz sin conexión", { exact: true }).waitFor();
+  await button("Entrevista por turnos").click();
   await button("Activar entrevista natural").click();
   await page.getByText(/Grabando respuesta/).waitFor({ timeout: 10000 });
   await button("Necesito más tiempo").click();
@@ -559,6 +565,7 @@ try {
   await button("Terminar respuesta").click();
   await page.getByText("Corte simulado", { exact: true }).waitFor();
   await page.reload();
+  await button("Recuperar entrevista por turnos").click();
   await page.getByText(/Se han recuperado las respuestas/).waitFor();
   await page.route(apiRoot + "turn", (route) =>
     route.fulfill({
@@ -588,6 +595,7 @@ try {
   await button("Terminar y guardar entrevista").click();
   await page.getByText("Confirmación perdida", { exact: true }).waitFor();
   await page.reload();
+  await button("Recuperar entrevista por turnos").click();
   await button("Reintentar guardado").click();
   await page.waitForURL(/saved/);
   if (

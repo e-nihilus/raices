@@ -1,3 +1,4 @@
+import { LiveInterview } from "../components/LiveInterview";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { initialWindow, voiceWindow } from "../lib/interview-flow";
 import { monitorInterruption } from "../lib/interrupt";
@@ -26,6 +27,7 @@ type Phase =
   "loading" | "speaking" | "ready" | "recording" | "processing" | "saving";
 
 export default function Interview() {
+  const [classic, setClassic] = useState(false);
   const lib = useLibrary();
   if (!lib.user || lib.demo)
     return (
@@ -33,6 +35,7 @@ export default function Interview() {
         <Copy>Inicia sesión para hacer una entrevista.</Copy>
       </Screen>
     );
+  if (!classic) return <LiveInterview key={lib.user} onClassic={() => setClassic(true)} />;
   return <Session key={lib.user} account={lib.user} />;
 }
 function Session({ account }: { account: string }) {

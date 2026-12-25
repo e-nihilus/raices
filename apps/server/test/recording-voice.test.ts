@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeMarks, readMarks, type AssistantRange } from "@raices/shared";
+import { createDatabase } from "../src/db.ts";
+import { processNext } from "../src/worker.ts";
+import { ensureFamily, library } from "../src/store.ts";
+import { segmentsFromScribe } from "../src/ai.ts";
+
+const assistantRanges: AssistantRange[] = [
+  { kind: "question", start: 2, end: 4 },
+  { kind: "answer", start: 6, end: 7 },
+];
+const marks = { bookmarks: [1, 9], assistantRanges };
+test("Las marcas antiguas siguen siendo listas y las exclusiones se validan", () => {
+  assert.equal(writeMarks({ bookmarks: [1, 9] }), "[1,9]");
+  assert.deepEqual(readMarks("[1,9]").bookmarks, [1, 9]);
+  assert.deepEqual(readMarks(writeMarks(marks)), marks);
+  assert.throws(() =>
+    readMarks(
+      writeMarks({
+        ...marks,
+        assistantRanges: [{ kind: "answer", start: 8, end: 3 }],
+      }),
+    ),
+  );
+});
+test("La misma voz se conserva a ambos lados de la consulta sin unir las frases", () => {
+  const words = ["Antes", "Pregunta", "Entre", "Respuesta", "Después"].map(
+    (text, index) => ({
+      type: "word",
+      text,
+      start: index * 2,
+      end: index * 2 + 0.5,
+      speaker_id: "uno",
+    }),
+  );
+  assert.deepEqual(
+    segmentsFromScribe({ words }, assistantRanges).map((s) => s.text),
+    ["Antes", "Después"],
+  );
+  const safe = segmentsFromScribe(
+    {
+      words: [
+        words[0],
+        words[1],
+        { ...words[2], start: 5, end: 5.2 },
+        words[3],
+        words[4],
+      ],
+    },
+    assistantRanges,
+  );
+  assert.deepEqual(
+    safe.map((s) => s.text),
+    ["Antes", "Entre", "Después"],
+  );
+});
+test("Ni preguntas hipotéticas ni respuestas ni solapamientos llegan a los hechos o al archivo", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "demo");
+    await db.all(
+      "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type,bookmarks) VALUES('voice',?,'Prueba','2026','queued','original','audio/webm',?)",
+      [family, writeMarks(marks)],
+    );
+    await db.all(
+      "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES('job','voice','2000')",
+    );
+    const seen: string[] = [];
+    await processNext(db, {
+      readAudio: async () => Buffer.from("original"),
+      transcribe: async () =>
+        ["Familia", "Pregunta", "Solapamiento", "Asistente", "Cierre"].map(
+          (text, i) => ({
+            id: String(i),
+            text,
+            start: i * 2,
+            end: i * 2 + 0.8,
+            speaker: "A",
+          }),
+        ),
+      extract: async (segments) => {
+        seen.push(...segments.map((s) => s.text));
+        return {
+          summary: "Recuerdo",
+          people: [],
+          claims: [],
+          relationships: [],
+          events: [],
+        };
+      },
+    });
+    const saved = (await library(db, family)).conversations[0];
+    assert.equal(saved.status, "ready");
+    assert.deepEqual(seen, ["Familia", "Cierre"]);
+    assert.deepEqual(
+      saved.segments.map((s) => s.text),
+      seen,
+    );
+    assert.deepEqual(saved.assistantRanges, assistantRanges);
+    assert.deepEqual(saved.bookmarks, marks.bookmarks);
+  } finally {
+    await db.close();
+  }
+});

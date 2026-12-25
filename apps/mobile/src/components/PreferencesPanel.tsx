@@ -20,7 +20,7 @@ const panels = {
       key: "silenceSeconds",
       title: "Pausa en entrevistas naturales",
       description:
-        "Tiempo de silencio antes de pasar a la siguiente pregunta. El modo natural se activa dentro de cada entrevista.",
+        "Solo para la opción natural de la entrevista por turnos. La voz en directo detecta cuándo terminas de hablar.",
       options: [
         [8, "8 segundos"],
         [15, "15 segundos"],
@@ -30,7 +30,7 @@ const panels = {
   intelligence: [
     {
       key: "autoSend",
-      title: "Audios de Escuchar e importaciones",
+      title: "Grabaciones, entrevistas en directo e importaciones",
       description:
         "El envío automático sube el audio para transcribirlo y organizar los recuerdos. En modo manual se queda en este dispositivo hasta que elijas enviarlo.",
       options: [

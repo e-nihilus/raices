@@ -1,3 +1,4 @@
+import {writeMarks} from "@raices/shared";
 import { sessionStorage } from "./session-storage";
 import { Platform } from "react-native";
 import type { Conversation } from "@raices/shared";
@@ -169,7 +170,7 @@ export async function uploadConversation(c: Conversation) {
   data.append("title", c.title);
   data.append("createdAt", c.createdAt);
   data.append("duration", String(c.duration));
-  data.append("bookmarks", JSON.stringify(c.bookmarks));
+  data.append("bookmarks", writeMarks(c));
   if(c.participantIds?.length)data.append("participantIds",JSON.stringify(c.participantIds));
   try {
     if (Platform.OS === "web")
@@ -181,7 +182,7 @@ export async function uploadConversation(c: Conversation) {
     else
       data.append("audio", {
         uri,
-        name: "audio.m4a",
+        name: c.mimeType?.includes("webm") ? "audio.webm" : "audio.m4a",
         type: c.mimeType || "audio/mp4",
       } as unknown as Blob);
     return await request<{ id: string; status: Conversation["status"] }>(

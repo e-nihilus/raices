@@ -92,6 +92,7 @@ function Diagnostics() {
       const h = await request<{
         ok: boolean;
         aiConfigured: boolean;
+        liveInterviewConfigured?: boolean;
         interviewConfigured: boolean;
       }>("/health", {}, 10000);
       results.push(
@@ -99,9 +100,10 @@ function Diagnostics() {
         h.aiConfigured
           ? "IA y transcripción configuradas"
           : "Falta configurar la IA o la transcripción",
+        h.liveInterviewConfigured ? "Voz en directo configurada" : "Voz en directo sin configurar",
         h.interviewConfigured
-          ? "Entrevistas por voz configuradas"
-          : "Entrevistas por voz sin configurar",
+          ? "Entrevistas por turnos configuradas"
+          : "Entrevistas por turnos sin configurar",
       );
     } catch {
       results.push("No se pudo comprobar el servidor.");

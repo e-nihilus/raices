@@ -305,3 +305,83 @@ test("una rectificación explícita solo atribuye la maternidad afirmada", () =>
     assert.match(ask().text, /suficiente/);
   }
 });
+
+import { recordingAnswers } from "../../mobile/src/lib/recording-archive.ts";
+
+test("grabación · fecha documentada con cita y exclusión previa al análisis", () => {
+  const text = "Alba nació en 1954.";
+  const doc: NonNullable<Library["documents"]>[number] = {
+    id: "doc",
+    title: "Partida",
+    fileName: "partida.pdf",
+    kind: "Carta",
+    mimeType: "application/pdf",
+    createdAt: "",
+    status: "ready",
+    summary: "",
+    text,
+    error: null,
+    personIds: ["Alba"],
+    relationships: [],
+    events: [],
+    claims: [
+      {
+        id: "fecha",
+        personId: "Alba",
+        statement: text,
+        quote: text,
+        certainty: "confirmed",
+      },
+    ],
+  };
+  const ask = () =>
+    recordingAnswers(
+      { people, conversations: [], documents: [doc] },
+      "¿Cuándo nació Alba?",
+    )[0];
+  assert.match(ask().text, /1954/);
+  assert.equal(ask().sources[0].citation, "fecha");
+  doc.media = {
+    revision: 1,
+    policy: "exclude",
+    canEdit: true,
+    subjects: [],
+    tags: [],
+  };
+  assert.doesNotMatch(JSON.stringify(ask()), /1954|partida.pdf/);
+  assert.deepEqual(ask().sources, []);
+});
+
+test("grabación · aclara parentescos y homónimos, distingue versiones y omite audio excluido", () => {
+  const library = structuredClone(data);
+  const question = "¿Quién es la madre de Alba?";
+  const ask = () => recordingAnswers(library, question)[0];
+  assert.match(
+    recordingAnswers(library, "¿Quién es mi abuelo?")[0].text,
+    /Escribe el nombre/,
+  );
+  assert.deepEqual(
+    recordingAnswers(library, "¿Dónde nació Juana?")[0].sources,
+    [],
+  );
+  assert.equal(ask().sources[0].start, 69);
+  const c = library.conversations[0];
+  c.segments.push({ ...segment, id: "otro", text: "Zoe es madre de Alba." });
+  assert.equal(ask().versions?.length, 2);
+  library.people.push({ ...people[0], id: "otra", name: "Alba Sierra" });
+  assert.equal(ask().choices?.length, 2);
+  assert.equal(
+    recordingAnswers(library, question, { 0: "otra" })[0].sources.length,
+    0,
+  );
+  library.people.pop();
+  c.media = {
+    revision: 1,
+    policy: "exclude",
+    canEdit: false,
+    subjects: [],
+    tags: [],
+  };
+  assert.deepEqual(ask().sources, []);
+  assert.doesNotMatch(ask().text, /Vera|Zoe/);
+});
