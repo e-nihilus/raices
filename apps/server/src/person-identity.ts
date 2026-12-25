@@ -1,4 +1,5 @@
 import {
+  nickname,
   directKind,
   normalizeName,
   relationshipIdentityKey,
@@ -111,7 +112,11 @@ export function corroboratedIdentity(
   if (candidates.length !== 1) return undefined;
   const candidate = candidates[0];
   const mention = words(item.name);
-  if (!candidate.aliases.map(words).includes(mention)) return undefined;
+  if (
+    nickname(item.name, candidate.name) ||
+    !candidate.aliases.map(words).includes(mention)
+  )
+    return undefined;
   for (const r of extraction.relationships) {
     if (r.fromKey !== item.key && r.toKey !== item.key) continue;
     const outgoing = r.fromKey === item.key;

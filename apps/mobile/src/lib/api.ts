@@ -206,9 +206,10 @@ export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">
 export async function uploadDocument(
   asset: DocumentPickerAsset,
   title: string,
-  kind: string,
+  kind: string, author="",perspective="",preventDuplicate=true,
 ) {
   const data = new FormData();
+  data.append("preventDuplicate",String(preventDuplicate));data.append("author",author);data.append("perspective",perspective);
   data.append("title", title);
   data.append("kind", kind);
   if (Platform.OS === "web") {

@@ -18,6 +18,7 @@ export type TimelineEntry = {
   document: boolean;
   description: string;
   year: number | null;
+  endYear?: number;
   day?: number;
   month?: number;
   place: string | null;
@@ -42,6 +43,18 @@ function precision(
     citations.some((c) => c.revised)
   )
     return {};
+  const literal = normalizeName(citations.map((c) => c.quote).join(" "));
+  const range = literal.match(
+    /\b(?:entre (\d{4}) y (\d{4})|(\d{4})\s*(?:-|–|a|hasta)\s*(\d{4}))\b/,
+  );
+  if (
+    range &&
+    Number(range[1] ?? range[3]) === year &&
+    Number(range[2] ?? range[4]) > year &&
+    literal.match(/\b\d{4}\b/g)?.length === 2 &&
+    !/\b(no|creo|quizas)\b|[¿?]/.test(literal)
+  )
+    return { endYear: Number(range[2] ?? range[4]) };
   const dates = new Map<string, { day: number; month: number }>();
   for (const c of citations) {
     const text = normalizeName(c.quote);
@@ -67,14 +80,25 @@ function precision(
       dates.set(month + "-" + day, { day, month });
     }
   }
+  const partial = literal.match(/\b([a-z]+) de (\d{4})\b/);
+  if (
+    !dates.size &&
+    partial &&
+    Number(partial[2]) === year &&
+    months.includes(partial[1]) &&
+    literal.match(/\b\d{4}\b/g)?.length === 1
+  )
+    return { month: months.indexOf(partial[1]) + 1 };
   return dates.size === 1 ? [...dates.values()][0] : {};
 }
 export function displayDate(
-  e: Pick<TimelineEntry, "year" | "day" | "month" | "certainty">,
+  e: Pick<TimelineEntry, "year" | "day" | "month" | "endYear" | "certainty">,
 ) {
   if (!e.year) return "Sin fecha";
   if (e.certainty === "approximate") return "Hacia " + e.year;
   if (e.certainty === "inferred") return e.year + " · Inferido";
+  if (e.endYear) return e.year + "–" + e.endYear;
+  if (e.month && !e.day) return months[e.month - 1] + " de " + e.year;
   return e.day && e.month
     ? e.day + " de " + months[e.month - 1] + " de " + e.year
     : String(e.year);
@@ -88,7 +112,49 @@ export function timeline(data: Library, personId?: string) {
   for (const item of [...data.conversations, ...(data.documents ?? [])]) {
     if (item.status !== "ready") continue;
     const doc = !("segments" in item);
-    for (const event of item.events) {
+    const linked = new Set(item.events.flatMap((e) => e.claimIds));
+    const dated = item.claims.flatMap((c) => {
+      const quote = c.originalQuote ?? c.quote;
+      const years = quote.match(/\b[12]\d{3}\b/g);
+      if (
+        linked.has(c.id) ||
+        !years ||
+        c.originalQuote != null ||
+        c.evidence?.stale ||
+        /[¿?]|\b(no|nunca|quizas)\b/.test(normalizeName(quote)) ||
+        !/\b(nacio|murio|fallecio|se caso|se mudo|vivio|trabajo|emigro|naci|vivi|me case|me mude|nacimiento|matrimonio|defuncion)\b/.test(
+          normalizeName(quote),
+        )
+      )
+        return [];
+      if (
+        years.length > 1 &&
+        !(
+          years.length === 2 &&
+          /\b(?:entre \d{4} y \d{4}|\d{4}\s*(?:-|–|a|hasta)\s*\d{4})\b/.test(
+            quote,
+          )
+        )
+      )
+        return [];
+      return [
+        {
+          id: "claim-" + c.id,
+          description: "Fecha por revisar",
+          type: "mención",
+          year: Number(years[0]),
+          place: null,
+          personIds: c.personId ? [c.personId] : [],
+          claimIds: [c.id],
+          certainty: /\b(hacia|sobre|aproximadamente|alrededor)\b/.test(
+            normalizeName(quote),
+          )
+            ? ("approximate" as const)
+            : ("pending" as const),
+        },
+      ];
+    });
+    for (const event of [...item.events, ...dated]) {
       if (personId && !event.personIds.includes(personId)) continue;
       const citations: Citation[] = [];
       let certainty = event.certainty;

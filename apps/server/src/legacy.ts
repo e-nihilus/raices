@@ -49,6 +49,8 @@ async function pack(
       "image/png": "png",
       "image/webp": "webp",
       "application/pdf": "pdf",
+  "video/mp4":"mp4","text/plain":"txt","text/markdown":"md","text/vnd.familysearch.gedcom":"ged",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx",
       "audio/mp4": "m4a",
       "audio/mpeg": "mp3",
       "audio/webm": "webm",

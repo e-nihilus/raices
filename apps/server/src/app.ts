@@ -32,7 +32,7 @@ import { aiConfigured, reviewClaim, searchSources, transcribe } from "./ai.ts";
 import { connectInterview, liveConfigured } from "./live-interview.ts";
 import { combineInterviewAudio, interviewConfigured, nextInterviewQuestion, speakInterviewQuestion } from "./interview.ts";
 import {
-  confirmDocumentClaim,
+  reviewImport,confirmDocumentClaim,
   linkDocumentPerson,
   deleteDocumentFile,
   readDocumentFile,
@@ -64,7 +64,7 @@ const upload = multer({
 });
 const documentUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 3 },
+  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 6 },
 });
 const interviewTurnUpload = multer({
   storage: multer.memoryStorage(),
@@ -840,15 +840,17 @@ export function createApp(db: Sql) {
       if (!req.file)
         return res
           .status(400)
-          .json({ error: "Selecciona un PDF o una imagen" });
-      const mime = req.file.mimetype;
+          .json({ error: "Selecciona un archivo" });
+      const ext=req.file.originalname.toLowerCase().split(".").pop()??"";
+      const types:Record<string,string>={txt:"text/plain",md:"text/markdown",markdown:"text/markdown",ged:"text/vnd.familysearch.gedcom",gedcom:"text/vnd.familysearch.gedcom"};
+      const mime = Object.hasOwn(types,ext)?types[ext]:req.file.mimetype;
       if (
         !supportedDocuments.includes(mime) ||
         !validDocumentFile(req.file.buffer, mime)
       )
         return res
           .status(400)
-          .json({ error: "Usa un PDF, JPG, PNG o WebP válido" });
+          .json({ error: "Revisa el formato. Para TXT, Markdown y GEDCOM usa UTF-8 y hasta 300 000 caracteres." });
       const title = z.string().trim().min(1).max(180).parse(req.body.title);
       const kind = z
         .string()
@@ -859,6 +861,9 @@ export function createApp(db: Sql) {
       const id = randomUUID();
       const family = res.locals.familyId;
       const path = `${family}/${id}`;
+      const author=z.string().trim().max(180).parse(req.body.author??"");
+      const perspective=req.body.perspective?uuid.parse(req.body.perspective):null;
+      const digest=createHash("sha256").update(req.file.buffer).digest("hex");
       await saveDocumentFile(path, req.file.buffer, mime);
       try {
         await db.transaction(async (tx) => {
@@ -876,9 +881,14 @@ export function createApp(db: Sql) {
               "queued",
             ],
           );
+          await lockFamily(tx,family);
+          if(perspective&&!(await visibleTreePeople(tx,family)).some(p=>p.id===perspective))throw new FamilyConflict("Revisa la persona de referencia.");
+          const [same]=await tx.all("SELECT d.id FROM document_fingerprints f JOIN documents d ON d.id=f.document_id WHERE d.family_id=? AND f.digest=? AND d.kind=?",[family,digest,kind]);
+          if(same&&req.body.preventDuplicate==="true")throw new FamilyConflict("Este archivo ya está en la biblioteca con la misma categoría.");
+          await tx.all("INSERT INTO document_context(document_id,author,perspective_id) VALUES(?,?,?)",[id,author,perspective]);
           await registerPiece(tx,"document",id,res.locals.userId);
           await tx.all("INSERT INTO document_fingerprints(document_id,digest) VALUES(?,?)",
-            [id,createHash("sha256").update(req.file!.buffer).digest("hex")]);
+            [id,digest]);
           await tx.all(
             "INSERT INTO document_processing_jobs(id,document_id,available_at) VALUES(?,?,?)",
             [randomUUID(), id, new Date().toISOString()],
@@ -936,6 +946,12 @@ export function createApp(db: Sql) {
     const status=await savePassages(db,res.locals.familyId,uuid.parse(req.params.id),uuid.parse(req.params.claimId),req.body);
     if(status===200)return res.json({ok:true});
     res.status(status).json({error:status===422?"Comprueba la página, el texto literal y los pasajes repetidos.":status===409?"El documento ha cambiado. Actualiza la biblioteca y revisa los pasajes.":"Cita no disponible."});
+  });
+  app.post("/documents/:id/review",async(req,res)=>{
+    const input=z.object({undo:z.boolean(),items:z.array(z.object({id:uuid,reviewedIds:z.array(uuid)})).min(1),distinct:z.array(uuid)}).parse(req.body);
+    if(!input.undo&&input.items.length>30)throw new FamilyConflict("Revisa hasta 30 propuestas por grupo.");
+    await reviewImport(db,res.locals.familyId,uuid.parse(req.params.id),input.items,input.distinct,input.undo);
+    res.json({ok:true});
   });
   app.post("/documents/:id/claims/:claimId/confirm", async (req, res) => {
     const doc = await document(req.params.id as string, res.locals.familyId);

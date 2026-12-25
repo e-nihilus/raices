@@ -8,6 +8,7 @@ Para instalar la aplicación o probar la demo, empieza por el [README del proyec
 | Entender dónde se guardan los datos y cómo se procesan | [Arquitectura](ARQUITECTURA.md) |
 | Elegir modelos, revisar el consumo o estimar un presupuesto | [IA y costes](AUDITORIA-IA-ORIGINS.md) |
 | Comprobar una versión antes de publicarla | [Validación](VALIDACION.md) |
+| Consultar la segunda auditoría y sus regresiones | [Informe de la versión 0.2.0](AUDITORIA-2.md) |
 | Consultar el archivo mientras grabo | [Consultas durante la grabación](PLAN-OYE-ORIGINS.md) |
 
 ## Estado del proyecto

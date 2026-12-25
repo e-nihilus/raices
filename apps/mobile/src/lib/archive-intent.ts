@@ -20,7 +20,10 @@ const timeline =
   /^(?:que (?:acontecimientos|eventos|hechos) (?:hay|conocemos) (?:de|sobre)|que (?:le paso a|ocurrio con)|historia de) (.+)$/;
 
 export function parseQuestion(text: string) {
-  const q = words(text);
+  const q = words(text).replace(
+    /^(de|a) que (?:lado|rama)(?: familiar)? (es|era|pertenece|viene) (?:(?:el|la|mi) (?:tio|tia|abuelo|abuela|primo|prima) )?/,
+    "$1 que rama $2 ",
+  );
   const byContext = q.match(/^que (?:paso|ocurrio|sucedio) en (.+)$/);
   if (byContext) return { role: "event", subject: byContext[1], context: true };
   const relation = q.match(kinship) ?? q.match(branch);

@@ -13,6 +13,8 @@ const extensions: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "application/pdf": "pdf",
+  "text/plain":"txt","text/markdown":"md","text/vnd.familysearch.gedcom":"ged",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx",
   "audio/mp4": "m4a",
   "audio/m4a": "m4a",
   "audio/x-m4a": "m4a",

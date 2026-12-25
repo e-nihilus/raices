@@ -1,4 +1,4 @@
-import { type Library, type Person } from "@raices/shared";
+import { formatTime, type Library, type Person } from "@raices/shared";
 import {
   eventMeaning,
   questionMeaning,
@@ -43,6 +43,7 @@ type Answer = {
   text: string;
   sources: Source[];
   choices?: Person[];
+  testimony?: boolean;
   versions?: { text: string; sources: Source[] }[];
 };
 
@@ -255,7 +256,16 @@ export function answerArchive(
         const branch = line.match(
           /^(?:luego |y |pues )*por parte de mi (padre|madre) (?:esta |estaba |es )?mi (?:tio|tia|primo|prima|abuelo|abuela) (.+)$/,
         );
-        if (!branch) continue;
+        if (!branch) {
+          const reverse = line.match(
+            /^(?:mi |el |la )?(?:tio|tia|primo|prima|abuelo|abuela) (.+?) (?:es|era) (?:por parte de mi (padre|madre)|del lado (materno|paterno))$/,
+          );
+          if (reverse && variants.has(reverse[1]))
+            add(
+              `Según el testimonio, ${target?.name ?? reverse[1]} pertenece a la rama ${reverse[2] === "padre" || reverse[3] === "paterno" ? "paterna" : "materna"} de ${s.narratorId ? s.speaker : "quien habla"}.`,
+            );
+          continue;
+        }
         const named = branch[2].split(/ (?:con|y|que) /)[0];
         if (!variants.has(named)) continue;
         const perspective = s.narratorId ? s.speaker : "quien habla";
@@ -324,9 +334,47 @@ export function answerQuestions(
   input: string,
   choices: Record<number, string> = {},
 ): Answer[] {
-  return input
-    .split(
-      /\s+y\s+(?=¿?(?:qui[eé]n |de qu[eé] rama |c[oó]mo se llama |cu[aá]ndo |qu[eé] ocurri[oó] ))/i,
+  const scoped = input
+    .trim()
+    .replace(/^«|»$/g, "")
+    .match(/^seg[uú]n el recuerdo\s+(.+?),\s*(.+)$/is);
+  if (scoped)
+    data = {
+      ...data,
+      documents: [],
+      conversations: data.conversations.filter(
+        (c) => clean(c.title) === clean(scoped[1]),
+      ),
+    };
+  const query = (scoped?.[2] ?? input).replace(
+    /\?\s*(?:indica|incluye|dime)\s+(?:los )?(?:minutos|tiempos|qu[eé] queda por confirmar).*$/is,
+    "?",
+  );
+  const parts = query.split(
+    /(?:\s+y\s+|\?\s*)(?=¿?(?:qui[eé]n |de qu[eé] (?:rama|lado) |c[oó]mo se llama |cu[aá]ndo |qu[eé] ocurri[oó] ))/i,
+  );
+  return parts.map((part, index) => {
+    const answer = answerArchive(data, part, choices[index]);
+    if (
+      (!scoped && query === input) ||
+      answer.choices ||
+      answer.versions ||
+      !answer.sources.length ||
+      !answer.text.startsWith("Según")
     )
-    .map((part, index) => answerArchive(data, part, choices[index]));
+      return answer;
+    const times = [
+      ...new Set(
+        answer.sources.flatMap((s) =>
+          s.start == null ? [] : [formatTime(s.start)],
+        ),
+      ),
+    ];
+    if (!times.length) return answer;
+    return {
+      ...answer,
+      testimony: true,
+      text: times.join(", ") + " · " + answer.text,
+    };
+  });
 }

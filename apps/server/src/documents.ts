@@ -1,6 +1,11 @@
-import {inAttempt} from "./usage.ts";
-import {captureDetections,documentEvidenceIssue,saveExclusions} from "./detections.ts";
-import {birthConflicts} from "./person-identity.ts";
+import { digital, directText } from "./digital-document.ts";
+import { inAttempt } from "./usage.ts";
+import {
+  captureDetections,
+  documentEvidenceIssue,
+  saveExclusions,
+} from "./detections.ts";
+import { birthConflicts } from "./person-identity.ts";
 import { isPublicProcessingError } from "./ai-evidence.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
@@ -30,12 +35,30 @@ import {
 
 const directory = join(dataDir, "documents");
 export const supportedDocuments = [
+  ...digital,
+  "video/mp4",
   "application/pdf",
   "image/jpeg",
   "image/png",
   "image/webp",
 ];
 export function validDocumentFile(buffer: Buffer, mime: string) {
+  if (digital.includes(mime)) {
+    try {
+      directText(buffer, mime);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (mime === "video/mp4")
+    return (
+      buffer.length > 16 &&
+      buffer.subarray(4, 8).toString() === "ftyp" &&
+      /^(isom|iso[2-9]|mp4[12]|avc1|M4V )$/.test(
+        buffer.subarray(8, 12).toString(),
+      )
+    );
   if (mime === "application/pdf")
     return buffer.subarray(0, 5).toString() === "%PDF-";
   if (mime === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8;
@@ -87,7 +110,7 @@ export async function deleteDocumentFile(path: string) {
 export async function saveDocumentExtraction(
   db: Sql,
   documentId: string,
-  raw: Extraction & {detected?:Extraction},
+  raw: Extraction & { detected?: Extraction },
 ) {
   await db.transaction(async (tx) => {
     const [document] = await tx.all("SELECT * FROM documents WHERE id=?", [
@@ -103,10 +126,21 @@ export async function saveDocumentExtraction(
     const people = await visibleTreePeople(tx, document.family_id);
     const known = await recordedRelations(tx, document.family_id);
     const extraction = documentEvidence(raw, current.extracted_text);
-    await saveExclusions(tx,documentId,current.extracted_text,raw.detected??raw,extraction);
+    await saveExclusions(
+      tx,
+      documentId,
+      current.extracted_text,
+      raw.detected ?? raw,
+      extraction,
+    );
     const matches = matchDocumentPeople(extraction, people, known);
-    const conflictsByAge=await birthConflicts(tx,document.family_id,extraction);
-    for(const [key,p] of matches)if(conflictsByAge.has(JSON.stringify([key,p.id])))matches.delete(key);
+    const conflictsByAge = await birthConflicts(
+      tx,
+      document.family_id,
+      extraction,
+    );
+    for (const [key, p] of matches)
+      if (conflictsByAge.has(JSON.stringify([key, p.id]))) matches.delete(key);
     const ids = new Map<string, string>();
     for (const item of extraction.people) {
       const match = matches.get(item.key);
@@ -122,7 +156,10 @@ export async function saveDocumentExtraction(
           [id],
         );
       }
-      await tx.all("INSERT INTO document_detections(document_id,detection_id,original_name,target_id,decision) VALUES(?,?,?,?,?)",[documentId,id,item.name,id,match?"matched":"pending"]);
+      await tx.all(
+        "INSERT INTO document_detections(document_id,detection_id,original_name,target_id,decision) VALUES(?,?,?,?,?)",
+        [documentId, id, item.name, id, match ? "matched" : "pending"],
+      );
       await tx.all(
         "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",
         [documentId, id],
@@ -230,74 +267,135 @@ async function documentLinks(
   }));
 }
 
-export async function confirmDocumentClaim(
-  db: Sql,
+async function approve(
+  tx: Sql,
   family: string,
   documentId: string,
   claimId: string,
   newPersonIds: string[],
   reviewedIds?: string[],
 ) {
-  return db.transaction(async (tx) => {
-    await lockFamily(tx, family);
-    const [claim] = await tx.all(
-      "SELECT c.* FROM document_claims c JOIN documents d ON d.id=c.document_id WHERE c.id=? AND d.id=? AND d.family_id=? AND d.status='ready'",
-      [claimId, documentId, family],
+  const [claim] = await tx.all(
+    "SELECT c.* FROM document_claims c JOIN documents d ON d.id=c.document_id WHERE c.id=? AND d.id=? AND d.family_id=? AND d.status='ready'",
+    [claimId, documentId, family],
+  );
+  if (!claim) return false;
+  if (claim.certainty === "confirmed") return true;
+  const people = await visibleTreePeople(tx, family);
+  const known = await recordedRelations(tx, family);
+  const proposals = await documentLinks(tx, documentId);
+  const links = proposals.filter((r) => r.claimId === claimId);
+  const involved = new Set(links.flatMap((r) => [r.fromId, r.toId]));
+  if (claim.person_id) involved.add(claim.person_id);
+  if (
+    reviewedIds &&
+    (reviewedIds.length !== involved.size ||
+      [...involved].some((id) => !reviewedIds.includes(id)))
+  )
+    throw new FamilyConflict(
+      "Las fichas vinculadas han cambiado. Actualiza el documento y revisa el dato.",
     );
-    if (!claim) return false;
-    if (claim.certainty === "confirmed") return true;
-    const people = await visibleTreePeople(tx, family);
-    const known = await recordedRelations(tx, family);
-    const proposals = await documentLinks(tx, documentId);
-    const links = proposals.filter((r) => r.claimId === claimId);
-    const involved = new Set(links.flatMap((r) => [r.fromId, r.toId]));
-    if (claim.person_id) involved.add(claim.person_id);
-    if (
-      reviewedIds &&
-      (reviewedIds.length !== involved.size ||
-        [...involved].some((id) => !reviewedIds.includes(id)))
-    )
-      throw new FamilyConflict(
-        "Las fichas vinculadas han cambiado. Actualiza el documento y revisa el dato.",
-      );
-    await captureDetections(tx,documentId);
-    const issue=await documentEvidenceIssue(tx,documentId,claimId,[...involved]);
-    if(issue)throw new FamilyConflict(issue);
-    const reason = documentClaimError(
-      claim.person_id,
-      links,
-      people,
-      known,
-      claim.certainty,
-    );
-    if (reason) throw new FamilyConflict(reason);
-    const visible = new Set(people.map((p) => p.id));
-    const pending = (
-      await tx.all(
-        `SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id
+  await captureDetections(tx, documentId);
+  const issue = await documentEvidenceIssue(tx, documentId, claimId, [
+    ...involved,
+  ]);
+  if (issue) throw new FamilyConflict(issue);
+  const reason = documentClaimError(
+    claim.person_id,
+    links,
+    people,
+    known,
+    claim.certainty,
+  );
+  if (reason) throw new FamilyConflict(reason);
+  const visible = new Set(people.map((p) => p.id));
+  const pending = (
+    await tx.all(
+      `SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id
        JOIN document_pending_people q ON q.person_id=p.id
        WHERE dp.document_id=? AND p.family_id=?`,
-        [documentId, family],
+      [documentId, family],
+    )
+  ).map(personFrom);
+  for (const id of involved) {
+    if (visible.has(id)) continue;
+    const person = pending.find((p) => p.id === id);
+    if (!person)
+      throw new FamilyConflict(
+        "Revisa la identidad de las personas de este dato.",
+      );
+    const matches = documentCandidates(person, proposals, people, known);
+    if (matches.length && !newPersonIds.includes(id))
+      throw new FamilyConflict(
+        `Revisa las posibles coincidencias de ${person.name} antes de crear otra ficha.`,
+      );
+  }
+  await tx.all(
+    "INSERT INTO document_approvals(claim_id,previous) VALUES(?,?) ON CONFLICT(claim_id) DO UPDATE SET previous=excluded.previous",
+    [claimId, claim.certainty],
+  );
+  await tx.all(
+    "UPDATE document_claims SET certainty='confirmed' WHERE id=? AND document_id=?",
+    [claimId, documentId],
+  );
+  return true;
+}
+
+export function confirmDocumentClaim(
+  db: Sql,
+  family: string,
+  doc: string,
+  id: string,
+  distinct: string[],
+  reviewed?: string[],
+) {
+  return db.transaction(async (tx) => {
+    await lockFamily(tx, family);
+    return approve(tx, family, doc, id, distinct, reviewed);
+  });
+}
+export function reviewImport(
+  db: Sql,
+  family: string,
+  doc: string,
+  items: { id: string; reviewedIds: string[] }[],
+  distinct: string[],
+  undo = false,
+) {
+  return db.transaction(async (tx) => {
+    await lockFamily(tx, family);
+    if (undo) {
+      const rows = await tx.all(
+        "SELECT c.id,c.certainty,a.previous FROM document_approvals a JOIN document_claims c ON c.id=a.claim_id JOIN documents d ON c.document_id=d.id WHERE d.id=? AND d.family_id=? AND c.certainty='confirmed'",
+        [doc, family],
+      );
+      if (
+        !rows.length ||
+        rows.length !== items.length ||
+        rows.some(
+          (r) =>
+            r.certainty !== "confirmed" || !items.some((i) => i.id === r.id),
+        )
       )
-    ).map(personFrom);
-    for (const id of involved) {
-      if (visible.has(id)) continue;
-      const person = pending.find((p) => p.id === id);
-      if (!person)
         throw new FamilyConflict(
-          "Revisa la identidad de las personas de este dato.",
+          "Las aprobaciones han cambiado. Actualiza el documento.",
         );
-      const matches = documentCandidates(person, proposals, people, known);
-      if (matches.length && !newPersonIds.includes(id))
-        throw new FamilyConflict(
-          `Revisa las posibles coincidencias de ${person.name} antes de crear otra ficha.`,
-        );
+      for (const row of rows) {
+        await tx.all("UPDATE document_claims SET certainty=? WHERE id=?", [
+          row.previous,
+          row.id,
+        ]);
+        await tx.all("DELETE FROM document_approvals WHERE claim_id=?", [
+          row.id,
+        ]);
+      }
+      return;
     }
-    await tx.all(
-      "UPDATE document_claims SET certainty='confirmed' WHERE id=? AND document_id=?",
-      [claimId, documentId],
-    );
-    return true;
+    for (const item of items)
+      if (
+        !(await approve(tx, family, doc, item.id, distinct, item.reviewedIds))
+      )
+        throw new FamilyConflict("La propuesta ya no está disponible.");
   });
 }
 
@@ -337,8 +435,11 @@ export async function linkDocumentPerson(
           "El documento relaciona estas dos personas entre sí. Revisa las fichas.",
         );
     }
-    await captureDetections(tx,documentId);
-    await tx.all("UPDATE document_detections SET target_id=?,decision='linked' WHERE document_id=? AND target_id=?",[targetId,documentId,personId]);
+    await captureDetections(tx, documentId);
+    await tx.all(
+      "UPDATE document_detections SET target_id=?,decision='linked' WHERE document_id=? AND target_id=?",
+      [targetId, documentId, personId],
+    );
     await tx.all(
       "INSERT INTO document_people(document_id,person_id) VALUES(?,?) ON CONFLICT DO NOTHING",
       [documentId, targetId],
@@ -415,10 +516,12 @@ export async function processNextDocument(
         "UPDATE documents SET status='reading',error=NULL WHERE id=? AND status<>'ready'",
         [doc.id],
       );
-      text = await inAttempt(job.attempts, async()=>providers.readDocumentText(
-        await providers.readDocumentFile(doc.storage_path),
-        doc.mime_type,
-      ));
+      text = await inAttempt(job.attempts, async () =>
+        providers.readDocumentText(
+          await providers.readDocumentFile(doc.storage_path),
+          doc.mime_type,
+        ),
+      );
       await db.all(
         "UPDATE documents SET extracted_text=? WHERE id=? AND status<>'ready'",
         [text, doc.id],
@@ -430,10 +533,24 @@ export async function processNextDocument(
     );
     const people = await visibleTreePeople(db, doc.family_id);
     const relationships = await recordedRelations(db, doc.family_id);
+    const [context] = await db.all(
+      "SELECT perspective_id FROM document_context WHERE document_id=?",
+      [doc.id],
+    );
     const extraction = text
-      ? await inAttempt(job.attempts,()=>providers.extractDocumentFacts(text, people, relationships))
+      ? await inAttempt(job.attempts, () =>
+          providers.extractDocumentFacts(
+            text,
+            people,
+            relationships,
+            context?.perspective_id,
+          ),
+        )
       : {
-          summary: "No se encontró texto legible.",
+          summary:
+            doc.mime_type === "video/mp4"
+              ? "Vídeo conservado sin transcripción."
+              : "No se encontró texto legible.",
           people: [],
           claims: [],
           relationships: [],
@@ -441,10 +558,9 @@ export async function processNextDocument(
         };
     await saveDocumentExtraction(db, doc.id, extraction);
   } catch (error) {
-    const message =
-      isPublicProcessingError(error)
-        ? error.message
-        : "No se pudo procesar el documento. Revisa el archivo y la configuración de OpenAI.";
+    const message = isPublicProcessingError(error)
+      ? error.message
+      : "No se pudo procesar el documento. Revisa el archivo y la configuración de OpenAI.";
     const retry = job.attempts < 3;
     await db.all(
       "UPDATE document_processing_jobs SET status=?,error=?,lease_until=NULL,available_at=? WHERE id=? AND status<>'done'",

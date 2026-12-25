@@ -1,3 +1,5 @@
+import { MediaAccess } from "./MediaAccess";
+import { effectiveVoice, voiceMap } from "../lib/speaker-review";
 import { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { router } from "expo-router";
@@ -30,6 +32,7 @@ function Thumbnail({ id }: { id: string }) {
 }
 export function Multimedia({ person }: { person: string }) {
   const lib = useLibrary();
+  const [linking, link] = useState(false);
   const [open, setOpen] = useState(false);
   const [story, setStory] = useState<Story>();
   const [busy, setBusy] = useState(false);
@@ -71,6 +74,66 @@ export function Multimedia({ person }: { person: string }) {
   return (
     <Card>
       <Copy kind="heading">Perfil multimedia</Copy>
+      <Copy kind="small">
+        Para mostrar una pieza aquí, autoriza su uso y revisa las personas
+        vinculadas.
+      </Copy>
+      {[
+        "Fotografía antigua",
+        "Vídeo",
+        "Documento familiar",
+        "Objeto familiar",
+      ].map((kind) => (
+        <Button
+          key={kind}
+          secondary
+          label={"Añadir · " + kind}
+          onPress={() =>
+            router.push({
+              pathname: "/relic",
+              params: { kind, subject: person },
+            })
+          }
+        />
+      ))}
+      <Button
+        secondary
+        disabled={lib.busy || !!lib.recording}
+        label="Añadir audio"
+        onPress={() => void lib.run(() => lib.importAudio(person))}
+      />
+      <Button
+        secondary
+        disabled={lib.busy || !!lib.recording}
+        label={
+          "Grabar recuerdo sobre " +
+          lib.data.people.find((p) => p.id === person)?.name
+        }
+        onPress={() =>
+          void lib.run(() => lib.start("listen", false, false, person))
+        }
+      />
+      <Button
+        secondary
+        label={linking ? "Cerrar selección" : "Vincular material existente"}
+        onPress={() => link(!linking)}
+      />
+      {linking &&
+        [...lib.data.conversations, ...(lib.data.documents ?? [])]
+          .filter(
+            (i) =>
+              i.status === "ready" && i.media?.canEdit && !pieces.includes(i),
+          )
+          .map((i) => (
+            <View key={i.id}>
+              <Copy>{i.title}</Copy>
+              <MediaAccess
+                key={i.id + i.media?.revision}
+                item={i}
+                subject={person}
+              />
+            </View>
+          ))}
       {!pieces.length && (
         <Copy>
           Desde un recuerdo o documento, abre «Revisar permisos y perfiles»,
@@ -81,10 +144,18 @@ export function Multimedia({ person }: { person: string }) {
         <View key={item.id} style={{ gap: 6 }}>
           <Copy kind="label">
             {"segments" in item
-              ? "Audio"
-              : photo(item)
-                ? "Fotografía"
-                : "Documento"}
+              ? item.segments.some(
+                  (s) => effectiveVoice(s, voiceMap(item)) === person,
+                )
+                ? "Recuerdo contado por esta persona"
+                : "Recuerdo sobre esta persona"
+              : item.kind === "Objeto familiar"
+                ? "Objeto familiar"
+                : item.mimeType.startsWith("video/")
+                  ? "Vídeo"
+                  : photo(item)
+                    ? "Fotografía"
+                    : "Documento histórico"}
           </Copy>
           {photo(item) && (
             <Thumbnail key={item.id + item.media?.revision} id={item.id} />

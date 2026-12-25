@@ -1,3 +1,4 @@
+import {ImportPreview} from "../../components/ImportPreview";
 import {Manuscript} from "../../components/Manuscript";
 import {MediaAccess} from "../../components/MediaAccess";
 import {DocumentPassages} from "../../components/DocumentPassages";
@@ -19,7 +20,7 @@ import { documentUrl, request } from "../../lib/api";
 import { useLibrary } from "../../state/LibraryProvider";
 
 export default function DocumentDetail() {
-  const { id, citation } = useLocalSearchParams<{ id: string; citation?: string }>();
+  const { id, citation,subject } = useLocalSearchParams<{ id: string; citation?: string;subject?:string }>();
   const lib = useLibrary();
   const [deleting, setDeleting] = useState(false);
   const [distinct, setDistinct] = useState<string[]>([]);
@@ -56,7 +57,7 @@ export default function DocumentDetail() {
     <Screen back title="Fuente documental">
       <Badge warm>{doc.kind}</Badge>
       <Copy kind="title">{doc.title}</Copy>
-      <MediaAccess key={doc.id+"-"+doc.media?.revision} item={doc}/>
+      <MediaAccess key={doc.id+"-"+doc.media?.revision} item={doc} subject={subject}/>
       {doc.status==="ready"&&<Manuscript key={doc.id} text={doc.originalText??doc.text}/>}
       <History/>
       {doc.identicalFiles?.map(id=><Copy key={id}>Archivo idéntico a «{lib.data.documents?.find(d=>d.id===id)?.title}». Ambas copias cuentan como una sola fuente.</Copy>)}
@@ -114,6 +115,7 @@ export default function DocumentDetail() {
           <Copy>{doc.summary}</Copy>
         </Card>
       )}
+      {doc.status==="ready"&&<ImportPreview key={doc.id+JSON.stringify(doc.claims)+JSON.stringify(doc.relationships)} doc={doc} distinct={distinct}/>}
       {doc.status==="ready"&&<DocumentAudit key={doc.id} doc={doc} audit={audit} distinct={distinct} toggle={id=>setDistinct(ids=>ids.includes(id)?ids.filter(k=>k!==id):[...ids,id])} link={link}/>}
       {!!claims.length && (
         <Card>

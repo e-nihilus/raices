@@ -205,6 +205,7 @@ export function createsAncestryCycle(parentsByChild: Map<string, Set<string>>, p
   return false;
 }
 export type FamilyDocument = {
+  author?:string; perspectiveId?:string; approvedIds?:string[];
   media?: import("./media.ts").MediaSettings;
   identicalFiles?: string[];
   exclusions?:{kind:"person"|"relation";ordinal:number;label:string;reason:string}[];

@@ -1,7 +1,8 @@
-import {useDevice} from "../state/DevicePreferences";
+import { useDevice } from "../state/DevicePreferences";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { Field as TextInput ,
+import {
+  Field as TextInput,
   Badge,
   Button,
   Card,
@@ -12,22 +13,32 @@ import { Field as TextInput ,
   styles,
 } from "../components/ui";
 import * as DocumentPicker from "expo-document-picker";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { uploadDocument } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 
 export default function Relic() {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const lib = useLibrary();
-  const [kind, setKind] = useState("Documento familiar");
+  const params = useLocalSearchParams<{ kind?: string; subject?: string }>();
+  const [kind, setKind] = useState(params.kind ?? "Documento familiar");
+  const [author, setAuthor] = useState(""),
+    [perspective, select] = useState(""),
+    [query, search] = useState("");
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(
     null,
   );
   const [title, setTitle] = useState("");
+  const [prevent, setPrevent] = useState(true);
   const [saving, setSaving] = useState(false);
   const choose = async () => {
     const result = await DocumentPicker.getDocumentAsync({
-      type: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+      type:
+        kind === "Vídeo"
+          ? "video/mp4"
+          : kind === "Fotografía antigua"
+            ? "image/*"
+            : "*/*",
       copyToCacheDirectory: true,
     });
     if (!result.canceled) {
@@ -49,11 +60,18 @@ export default function Relic() {
     setSaving(true);
     try {
       await lib.run(async () => {
-        const result = await uploadDocument(file, title.trim(), kind);
+        const result = await uploadDocument(
+          file,
+          title.trim(),
+          kind,
+          author,
+          perspective,
+          prevent,
+        );
         await lib.refresh();
         router.replace({
           pathname: "/document/[id]",
-          params: { id: result.id },
+          params: { id: result.id, subject: params.subject },
         } as never);
       });
     } finally {
@@ -65,8 +83,8 @@ export default function Relic() {
       <Badge warm>▧ FUENTE FAMILIAR</Badge>
       <Copy kind="title">Añadir al archivo familiar</Copy>
       <Copy style={{ color: colors.muted }}>
-        Sube una foto de un documento, carta o PDF. Leeremos el texto y
-        propondremos personas y parentescos con citas.
+        Los documentos se analizan para proponer personas y parentescos con
+        citas. Los vídeos se guardan sin transcripción.
       </Copy>
       <View style={[styles.row, { flexWrap: "wrap" }]}>
         {[
@@ -75,6 +93,7 @@ export default function Relic() {
           "Documento oficial",
           "Carta",
           "Objeto familiar",
+          "Vídeo",
         ].map((item) => (
           <Pressable
             key={item}
@@ -111,11 +130,12 @@ export default function Relic() {
           {file?.name || "Tu documento"}
         </Copy>
         <Copy kind="small" style={{ textAlign: "center" }}>
-          PDF, JPG, PNG o WebP · hasta 20 MB · original privado
+          PDF, TXT, Markdown, GEDCOM en UTF-8, DOCX, JPG, PNG, WebP o MP4 ·
+          hasta 20 MB · original privado
         </Copy>
         <Button
           secondary
-          label={file ? "Cambiar archivo" : "Elegir foto o PDF"}
+          label={file ? "Cambiar archivo" : "Elegir archivo"}
           icon="upload"
           onPress={() => void choose()}
         />
@@ -129,6 +149,52 @@ export default function Relic() {
           style={styles.input}
         />
       </View>
+      <Card>
+        <Copy kind="label">Autor original (opcional)</Copy>
+        <TextInput
+          style={styles.input}
+          maxLength={180}
+          value={author}
+          onChangeText={setAuthor}
+          placeholder="Nombre del autor"
+        />
+        <Copy kind="label">
+          ¿Desde qué persona está escrito este documento?
+        </Copy>
+        {perspective ? (
+          <Button
+            secondary
+            label={
+              (lib.data.people.find((p) => p.id === perspective)?.name ??
+                "Referencia") + " · Cambiar"
+            }
+            onPress={() => select("")}
+          />
+        ) : (
+          <>
+            <TextInput
+              style={styles.input}
+              value={query}
+              onChangeText={search}
+              placeholder="Buscar en el árbol (opcional)"
+            />
+            {!!query &&
+              lib.data.people
+                .filter((p) =>
+                  p.name.toLowerCase().includes(query.toLowerCase()),
+                )
+                .slice(0, 8)
+                .map((p) => (
+                  <Button
+                    secondary
+                    key={p.id}
+                    label={p.name}
+                    onPress={() => select(p.id)}
+                  />
+                ))}
+          </>
+        )}
+      </Card>
       <Card style={{ backgroundColor: palette.soft, borderWidth: 0 }}>
         <Copy kind="label">Revisión de identidades</Copy>
         <Copy kind="small">
@@ -137,6 +203,15 @@ export default function Relic() {
           separados para que puedas revisarlos.
         </Copy>
       </Card>
+      <Button
+        secondary
+        label={
+          prevent
+            ? "Evitar archivos repetidos · Sí"
+            : "Evitar archivos repetidos · No"
+        }
+        onPress={() => setPrevent(!prevent)}
+      />
       <Button
         label={saving ? "Guardando…" : "Guardar y analizar"}
         icon="bookmark"

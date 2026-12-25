@@ -154,6 +154,11 @@ function About() {
     <Card>
       <Copy kind="title">Origins</Copy>
       <Copy>Versión {Constants.expoConfig?.version ?? "local"}</Copy>
+      <Copy>Compilación · {Constants.expoConfig?.extra?.build??"local"}</Copy>
+      <Copy>Actualización · {Constants.expoConfig?.extra?.updated??"Sin fecha"}</Copy>
+      <Copy kind="heading">Historial de cambios</Copy>
+      <Copy>0.2.0 · Consultas compuestas, apodos, lectura digital, revisión por grupos, perfiles y fechas.</Copy>
+      <Copy>0.1.0 · Archivo familiar, árbol, grabaciones y revisión de fuentes.</Copy>
       <Copy kind="small">
         Un espacio para conservar tus conversaciones, documentos e historias
         familiares.

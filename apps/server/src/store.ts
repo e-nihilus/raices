@@ -6,7 +6,7 @@ import { proposeSummary } from "./branch-evidence.ts";
 import { documentCandidates, documentClaimError } from "./document-review.ts";
 import { randomUUID } from "node:crypto";
 import {
-  directionIssue,citationIssue,identityIndex,normalizeName,
+  nickname,directionIssue,citationIssue,identityIndex,normalizeName,
   directKind,
   familyLinkError,
   type Relationship,
@@ -157,7 +157,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   const explicitReference = userId ? (await db.all("SELECT person_id FROM family_reference_people WHERE family_id=? AND user_id=?", [familyId, userId]))[0]?.person_id : null;
   result.documents = [];
   for (const d of await db.all(
-    "SELECT d.*, o.extracted_text AS original, o.origin FROM documents d LEFT JOIN source_documents o ON o.id=d.id WHERE d.family_id=? ORDER BY d.created_at DESC",
+    "SELECT d.*, ctx.author,ctx.perspective_id,o.extracted_text AS original, o.origin FROM documents d LEFT JOIN document_context ctx ON ctx.document_id=d.id LEFT JOIN source_documents o ON o.id=d.id WHERE d.family_id=? ORDER BY d.created_at DESC",
     [familyId],
   )) {
     const documentRelationships = (
@@ -209,6 +209,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       });
     const detections=await db.all("SELECT detection_id,original_name,target_id,decision FROM document_detections WHERE document_id=? ORDER BY detection_id",[d.id]);
     result.documents.push({
+      author:d.author??undefined,perspectiveId:d.perspective_id??undefined,
+      approvedIds:(await db.all("SELECT c.id FROM document_claims c JOIN document_approvals a ON c.id=a.claim_id WHERE c.document_id=? AND c.certainty='confirmed'",[d.id])).map(r=>r.id),
       exclusions:(await db.all("SELECT kind,ordinal,label,reason FROM document_exclusions WHERE document_id=? ORDER BY kind,ordinal",[d.id])).map(x=>({kind:x.kind,ordinal:x.ordinal,label:x.label,reason:x.reason})),
       detections:detections.map(x=>({id:x.detection_id,name:x.original_name,targetId:x.target_id,decision:x.decision})),
       id: d.id,
@@ -368,8 +370,9 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   for(const d of result.documents??[])for(const p of d.people??[]){
     if(!visible.has(p.id))p.matches=rank(p,d.relationships);
   }
-  for(const p of result.people)if(p.candidateIds.length){
-    p.matches=rank(p,result.relationships??[],result.people.filter(other=>p.candidateIds.includes(other.id)));
+  for(const p of result.people){
+    const choices=result.people.filter(other=>p.candidateIds.includes(other.id)||nickname(p.name,other.name));
+    if(choices.length)p.matches=rank(p,result.relationships??[],choices);
   }
   const locations=new Map((await db.all(`SELECT p.* FROM document_passages p
     JOIN document_claims c ON p.claim_id=c.id JOIN documents d ON c.document_id=d.id WHERE d.family_id=?`,[familyId])).map(row=>[row.claim_id,row]));
@@ -461,6 +464,7 @@ export async function saveExtraction(
       const match = established && !collapsesLink && !duplicated.has(established.id) && !usedIds.has(established.id) ? established : undefined;
       const candidateIds = new Set(candidates.filter((p) => !proposedIds.has(p.id)).map((p) => p.id));
       for (const parent of parents) candidateIds.add(parent);
+      for(const p of people)if(!proposedIds.has(p.id)&&nickname(item.name,p.name))candidateIds.add(p.id);
       const id = match?.id || randomUUID();
       personIds.set(item.key, id);
       usedIds.add(id);
@@ -655,6 +659,7 @@ export async function mergePeople(
       throw new FamilyConflict("Las fichas tienen fechas de nacimiento distintas. Revísalas antes de unirlas.");
     if (birthdays.length === 1 && birthdays[0].person_id === sourceId)
       await tx.all("UPDATE person_birthdays SET person_id=? WHERE person_id=?", [targetId,sourceId]);
+    await tx.all("UPDATE document_context SET perspective_id=? WHERE perspective_id=?",[targetId,sourceId]);
     await tx.all("UPDATE segment_speakers SET person_id=?, revision=revision+1 WHERE person_id=?",[targetId,sourceId]);
     await tx.all("INSERT INTO conversation_participants(conversation_id,person_id) SELECT conversation_id,? FROM conversation_participants WHERE person_id=? ON CONFLICT DO NOTHING",[targetId,sourceId]);
     await tx.all("UPDATE conversation_speakers SET person_id=?, revision=revision+1 WHERE person_id=? AND conversation_id IN (SELECT id FROM conversations WHERE family_id=?)", [targetId, sourceId, familyId]);

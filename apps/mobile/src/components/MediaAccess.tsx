@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
+import { Field as TextInput, Button, Card, Copy, colors } from "./ui";
 import {
   normalizeName,
   photo,
@@ -21,7 +21,13 @@ const input = {
   fontSize: 16,
   minHeight: 46,
 };
-export function MediaAccess({ item }: { item: Piece }) {
+export function MediaAccess({
+  item,
+  subject,
+}: {
+  item: Piece;
+  subject?: string;
+}) {
   const lib = useLibrary();
   const [open, setOpen] = useState(false);
   const current = item.media;
@@ -29,7 +35,14 @@ export function MediaAccess({ item }: { item: Piece }) {
     current?.policy ?? "archive",
   );
   const [tags, setTags] = useState(current?.tags.join(", ") ?? "");
-  const [subjects, setSubjects] = useState(current?.subjects ?? []);
+  const [subjects, setSubjects] = useState([
+    ...new Set([
+      ...(current?.subjects ?? []),
+      ...(subject && lib.data.people.some((p) => p.id === subject)
+        ? [subject]
+        : []),
+    ]),
+  ]);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(5);
   const [busy, setBusy] = useState(false);

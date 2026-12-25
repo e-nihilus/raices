@@ -108,10 +108,17 @@ export async function saveExclusions(
       continue;
     }
     const quote = raw.claims.find((c) => c.key === r.claimKey)?.quote;
+    const endpoints = [r.fromKey, r.toKey].map(
+      (k) => raw.people.find((p) => p.key === k)?.name,
+    );
     const reason =
       !quote?.trim() || !text.includes(quote)
         ? "Sin cita literal válida."
-        : "Los nombres, el parentesco o su dirección no se verificaron en la cita.";
+        : endpoints.some((n) => !n || !literalName(text, n))
+          ? "Nombre incompleto en el documento."
+          : endpoints.some((n) => !literalName(quote, n!))
+            ? "Nombre fuera de la cita. Comprueba el encabezado y la entrada de la lista."
+            : "No se verificó el parentesco o su dirección en la cita.";
     await insert("relation", i, "Vínculo sin verificar", reason);
   }
 }

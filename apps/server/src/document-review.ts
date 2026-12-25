@@ -1,5 +1,5 @@
 import {
-  directionIssue, directKind, explicitVariant,familyVariant,
+  nickname, directionIssue, directKind, explicitVariant,familyVariant,
   familyLinkError,
   normalizeName,
   parentChildEdge,
@@ -167,6 +167,7 @@ export function documentCandidates(
   );
   const names = new Map(people.map((p) => [p.id, p.name]));
   const { candidates } = matchPersonName(person, people);
+  for(const p of people)if(nickname(person.name,p.name))results.set(p.id,"Posible apodo");
   const matchingNames = new Set(candidates.map((p) => p.id));
   const familyName = surnames(person.name);
   for (const r of incident) {

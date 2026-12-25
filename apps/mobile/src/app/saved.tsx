@@ -1,3 +1,4 @@
+import {MediaAccess} from "../components/MediaAccess";
 import { apiUrl } from "../lib/api";
 import { useState } from "react";
 import { View } from "react-native";
@@ -14,7 +15,7 @@ import { Field as TextInput ,
 import { router, useLocalSearchParams } from "expo-router";
 import { useLibrary } from "../state/LibraryProvider";
 export default function Saved() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id,subject } = useLocalSearchParams<{ id: string;subject?:string }>();
   const lib = useLibrary();
   const c = lib.actualData.conversations.find((c) => c.id === id);
   const [title, setTitle] = useState("");
@@ -28,6 +29,7 @@ export default function Saved() {
     );
   return (
     <Screen title="Resumen de conversación">
+      {!!subject&&<Card><Copy>Sobre {lib.data.people.find(p=>p.id===subject)?.name} · Autoriza el vínculo cuando se haya subido el audio.</Copy><MediaAccess key={c.id+"-"+c.media?.revision} item={c} subject={subject}/></Card>}
       <View style={{ alignItems: "center", gap: 22, paddingTop: 12 }}>
         <View
           style={{

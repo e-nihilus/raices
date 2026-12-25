@@ -20,6 +20,29 @@ const plain = (name: string) =>
 const join = (r: Relationship, id: string) =>
   r.fromId === id ? r.toId : r.toId === id ? r.fromId : null;
 
+const variants = [
+  ["dani", "daniel", "daniela"],
+  ["pepe", "jose"],
+  ["paco", "francisco"],
+  ["fran", "francisco"],
+  ["lola", "dolores"],
+  ["manolo", "manuel"],
+  ["carmen", "carmela"],
+  ["alex", "alejandro", "alejandra"],
+];
+export function nickname(a: string, b: string) {
+  const x = plain(a).split(" ")[0],
+    y = plain(b).split(" ")[0];
+  return (
+    x !== y &&
+    variants.some(
+      (group) =>
+        group.includes(x) &&
+        group.includes(y) &&
+        (x === group[0] || y === group[0]),
+    )
+  );
+}
 export function identityIndex(data: Library) {
   type Context = {
     births: Set<number>;
@@ -87,6 +110,8 @@ export function identityIndex(data: Library) {
             : "Coincide el nombre de pila",
         );
       else if (parts[0] === tokens[0]) add(10, "Coincide el nombre de pila");
+      const variant = nickname(name, other);
+      if (variant) add(16, "Posible apodo · " + parts[0] + " / " + tokens[0]);
       const alias =
         p.aliases
           .map(plain)
@@ -127,7 +152,8 @@ export function identityIndex(data: Library) {
         if (place) add(5, "Lugar compartido · " + place);
       for (const id of intersect(x.others, y.others))
         if (names.has(id)) add(6, "Acontecimientos con " + names.get(id));
-      const similar = parts[0] === tokens[0] || common.length >= 2 || alias;
+      const similar =
+        variant || parts[0] === tokens[0] || common.length >= 2 || alias;
       for (const link of incident) {
         const relative = join(link, person.id)!;
         if (relative === p.id) {
@@ -161,6 +187,7 @@ export function identityIndex(data: Library) {
         );
       }
       const suggested =
+        variant ||
         person.candidateIds.includes(p.id) ||
         alias ||
         name === other ||

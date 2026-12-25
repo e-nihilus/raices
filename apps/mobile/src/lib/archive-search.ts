@@ -82,7 +82,7 @@ export function searchArchive(data: Library, question: string) {
   const pending = q === "que historias siguen sin comprobar";
   const general = q === "que sabemos de nuestra familia";
   const intent = parseQuestion(q);
-  const branch = /\b(rama|patern[ao]|matern[ao])\b/.test(q);
+  const branch = intent?.role === "rama" || /\b(rama|patern[ao]|matern[ao])\b/.test(q);
   const role =
     branch || intent?.role === "event"
       ? undefined

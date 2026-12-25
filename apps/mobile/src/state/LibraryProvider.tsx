@@ -289,6 +289,7 @@ function useLibraryState() {
     },
     [commit, refresh],
   );
+  const recordingSubject=useRef<string|undefined>(undefined);
   const save = async (
     uri: string,
     duration: number,
@@ -296,6 +297,7 @@ function useLibraryState() {
     marks = bookmarks,
     title = "Una conversación familiar",
     assistantRanges?:Conversation["assistantRanges"],
+    subject?:string,
   ) => {
     const id = randomUUID();
     const audioUri = await persistAudio(uri, id, mimeType);
@@ -324,7 +326,7 @@ function useLibraryState() {
     setParticipantIds([]);
     if (Platform.OS !== "web" && uri !== audioUri)
       await removeAudio(uri).catch(() => {});
-    router.replace({ pathname: "/saved", params: { id } });
+    router.replace({ pathname: "/saved", params: { id,subject } });
     if (apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
       void run(() => send(c, true));
   };
@@ -347,7 +349,7 @@ function useLibraryState() {
     await save(clip.uri,clip.seconds,clip.mime,marks.current.map(mark => mark.at),"Una conversación familiar",clip.ranges);
     setRecording(false);
   },setError,()=>setRecording(false),bookmark);
-  const start = async (mode: "listen" | "interview" = "listen", withVoice=false, handsFree=false) => {
+  const start = async (mode: "listen" | "interview" = "listen", withVoice=false, handsFree=false,subject?:string) => {
     if (mode === "interview") {
       if (recording) throw new Error("Termina primero la grabación en curso");
       const health = await request<{ interviewConfigured: boolean; liveInterviewConfigured?: boolean }>("/health");
@@ -387,6 +389,7 @@ function useLibraryState() {
       });
       resetMarks();
       await recorder.prepareToRecordAsync();
+      recordingSubject.current=subject;
       recorder.record();
       setRecording(true);
       router.push({ pathname: "/recording", params: { mode } });
@@ -412,14 +415,14 @@ function useLibraryState() {
       await save(
         recorder.uri,
         duration,
-        Platform.OS === "web" ? "audio/webm" : "audio/mp4",
+        Platform.OS === "web" ? "audio/webm" : "audio/mp4",undefined,undefined,undefined,recordingSubject.current,
       );
     } finally {
       actionLock.current = false;
       setBusy(false);
     }
   };
-  const importAudio = async () => {
+  const importAudio = async (subject?:string) => {
     const picked = await DocumentPicker.getDocumentAsync({
       type: "audio/*",
       copyToCacheDirectory: true,
@@ -429,7 +432,7 @@ function useLibraryState() {
     if ((file.size || 0) > 100 * 1024 * 1024)
       throw new Error("El archivo debe ocupar menos de 100 MB");
     if (!recording) resetMarks();
-    await save(file.uri, 0, file.mimeType || "audio/mp4", []);
+    await save(file.uri, 0, file.mimeType || "audio/mp4", [],undefined,undefined,subject);
   };
   const rename = async (id: string, title: string) => {
     const c = current.current.conversations.find((c) => c.id === id);

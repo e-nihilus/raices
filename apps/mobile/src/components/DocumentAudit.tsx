@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
+import { Field as TextInput, Button, Card, Copy, styles } from "./ui";
 import { router } from "expo-router";
 import {
   auditLabels,
@@ -65,6 +65,15 @@ export function DocumentAudit({
         Cada detección conserva su referencia. Una coincidencia de nombre
         requiere revisión. Los filtros pueden solaparse.
       </Copy>
+      {kind === "relations" &&
+        [...new Set(rows.map((r) => r.evidenceKind))].map(
+          (k) =>
+            k && (
+              <Copy key={k} kind="small">
+                {k} · {rows.filter((r) => r.evidenceKind === k).length}
+              </Copy>
+            ),
+        )}
       <View style={[styles.row, { flexWrap: "wrap" }]}>
         {(["persons", "relations"] as const).map((k) => (
           <Button
@@ -129,6 +138,7 @@ export function DocumentAudit({
               .filter(Boolean)
               .join(" · ")}
           </Copy>
+          {r.evidenceKind && <Copy kind="label">{r.evidenceKind}</Copy>}
           <Copy>{r.reason}</Copy>
           {selected === r && (
             <>

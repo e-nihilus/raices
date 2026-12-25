@@ -345,3 +345,12 @@ CREATE TABLE IF NOT EXISTS account_preferences (
   inferred_names INTEGER NOT NULL DEFAULT 1 CHECK (inferred_names IN (0,1)),
   kinship_labels INTEGER NOT NULL DEFAULT 1 CHECK (kinship_labels IN (0,1))
 );
+CREATE TABLE IF NOT EXISTS document_context (
+ document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+ author TEXT NOT NULL,
+ perspective_id TEXT REFERENCES people(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS document_approvals (
+ claim_id TEXT PRIMARY KEY REFERENCES document_claims(id) ON DELETE CASCADE,
+ previous TEXT NOT NULL
+);

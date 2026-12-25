@@ -19,6 +19,7 @@ export default function Archive() {
   const [draft, setDraft] = useState("");
   const [picked,setPicked]=useState<Record<number,string>>({});
   const answers = useMemo(() => answerQuestions(data, question,picked), [data, question,picked]);
+  const testimonies=answers.filter(a=>a.testimony).length;
   const [limit, setLimit] = useState(6);
   const ask = (value: string) => { setLimit(6); setPicked({}); setDraft(value); setQuestion(value.trim()); };
   return (
@@ -60,7 +61,7 @@ export default function Archive() {
             ))}
             {sources.length > limit && <Pressable accessibilityRole="button" onPress={() => setLimit(limit + 6)}><Copy kind="label">Ver más fuentes</Copy></Pressable>}
             </View>)}
-            <Copy kind="small">Esta respuesta no completa huecos ni convierte testimonios en hechos documentados.</Copy>
+            {testimonies ? <Copy kind="small">{testimonies} de {answers.length} respuestas con testimonio explícito. Queda por comprobar si hay documentos independientes que respalden cada dato.</Copy> : <Copy kind="small">Esta respuesta no completa huecos ni convierte testimonios en hechos documentados.</Copy>}
           </Card>
         </>
       ) : (

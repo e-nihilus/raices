@@ -1,5 +1,7 @@
 import {
   normalizeName,
+  parentChildEdge,
+  directionIssue,
   relationshipIdentityKey,
   type FamilyDocument,
   type Person,
@@ -54,6 +56,7 @@ export type AuditEntry = {
   claimIds: string[];
   endpoints: string[];
   literal: boolean;
+  evidenceKind?: string;
 };
 const code = (prefix: string, i: number) =>
   prefix + String(i + 1).padStart(2, "0");
@@ -174,6 +177,38 @@ export function documentAudit(
     const issue = c
       ? citationIssue(text, original(c), [r.fromId, r.toId], detections)
       : "Falta la cita.";
+    const quote = c ? original(c) : "";
+    const located = !!quote.trim() && text.includes(quote);
+    const complete = [r.fromId, r.toId].every((id) =>
+      detections.some((p) => p.targetId === id && literalName(text, p.name)),
+    );
+    const structured =
+      located &&
+      complete &&
+      (/(?:^|\n)\s*\d+(?:\.\d+)+\b|[|\t]|\bhijos?\s*:/im.test(quote) ||
+        c?.evidence?.reasoning === "inferred");
+    const role = plain(r.type).replace(/ de$/, "");
+    const explicit =
+      located &&
+      !issue &&
+      literalName(quote, role) &&
+      !directionIssue(quote, names(r.fromId), names(r.toId), r.type) &&
+      !disputed(c!) &&
+      !/\b(no|quizas|posible)\b|[¿?]/.test(plain(quote)) &&
+      !/[¿?]/.test(quote) &&
+      c?.certainty !== "inferred" &&
+      (!c?.evidence || c.evidence.reasoning === "direct");
+    const evidenceKind = explicit
+      ? "Parentesco explícito por verificar"
+      : structured
+        ? "Posible inferencia por estructura"
+        : !located
+          ? "Cita ausente o no localizada"
+          : !complete
+            ? "Nombre incompleto en el documento"
+            : issue
+              ? "Nombre fuera de la cita"
+              : "Parentesco sin evidencia suficiente";
     const incorporated =
       c?.certainty === "confirmed" &&
       known.some((k) => relationshipIdentityKey(k) === key);
@@ -184,6 +219,7 @@ export function documentAudit(
         ? "Dato confirmado y vínculo visible."
         : (issue ?? c?.reviewReason ?? "Pendiente de confirmación explícita.");
     return {
+      evidenceKind,
       code: code("R", i),
       label: names(r.fromId) + " · " + r.type + " de " + names(r.toId),
       status: conflict ? "conflict" : incorporated ? "incorporated" : "pending",
@@ -212,4 +248,81 @@ export function documentAudit(
     });
   }
   return { persons, relations, claims };
+}
+
+export function relativeGenerations(text: string) {
+  return [
+    ...text.matchAll(
+      /\bmis?\s+(padres?|madres?|((?:tatar|bis)?)abuel[oa]s?)\b/gi,
+    ),
+  ].map((m) => ({
+    phrase: m[0],
+    generation:
+      m[2] === undefined
+        ? 1
+        : m[2].toLowerCase() === "tatar"
+          ? 4
+          : m[2].toLowerCase() === "bis"
+            ? 3
+            : 2,
+  }));
+}
+
+export function ancestors(root: string, links: Relationship[]) {
+  const parents = new Map<string, Set<string>>();
+  for (const r of links) {
+    const edge = parentChildEdge(r.fromId, r.toId, r.type);
+    if (!edge) continue;
+    const group = parents.get(edge[1]) ?? new Set<string>();
+    group.add(edge[0]);
+    parents.set(edge[1], group);
+  }
+  const levels = new Map([[root, 0]]);
+  for (const [id, n] of levels)
+    for (const parent of parents.get(id) ?? [])
+      if (!levels.has(parent)) levels.set(parent, n + 1);
+  return levels;
+}
+
+// Structural references never become literal testimony or automatic tree links.
+export function gedcomFamilies(text: string) {
+  const names = new Map<string, string>(),
+    seen = new Set<string>(),
+    ambiguous = new Set<string>();
+  const families: { id: string; parents: string[]; children: string[] }[] = [];
+  let person = "",
+    family: (typeof families)[number] | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const [level, tag, ...values] = line.trim().split(/\s+/);
+    if (level === "0") {
+      person = "";
+      family = undefined;
+      if (!/^@[^@]+@$/.test(tag)) continue;
+      if (seen.has(tag)) ambiguous.add(tag);
+      seen.add(tag);
+      if (values[0] === "INDI") person = tag;
+      if (values[0] === "FAM") {
+        family = { id: tag, parents: [], children: [] };
+        families.push(family);
+      }
+    } else if (level === "1") {
+      if (person && tag === "NAME" && !names.has(person))
+        names.set(person, values.join(" ").replaceAll("/", "").trim());
+      if (family && values[0]) {
+        if (tag === "HUSB" || tag === "WIFE") family.parents.push(values[0]);
+        if (tag === "CHIL") family.children.push(values[0]);
+      }
+    }
+  }
+  const describe = (id: string) =>
+    id +
+    " · " +
+    (ambiguous.has(id)
+      ? "Referencia duplicada"
+      : names.get(id) || "Sin identificar");
+  return families.map((f) => ({
+    id: f.id,
+    parents: f.parents.map(describe),
+    children: f.children.map(describe),
+  }));
 }

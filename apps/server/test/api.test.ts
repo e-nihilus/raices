@@ -121,6 +121,10 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       ).status,
       404,
     );
+    documentForm.set("preventDuplicate","true");
+    const blockedCopy=await fetch(url+"/documents",{method:"POST",headers,body:documentForm});
+    assert.equal(blockedCopy.status,409);
+    documentForm.delete("preventDuplicate");
     const duplicate = await fetch(url + "/documents", {
       method: "POST",
       headers,
