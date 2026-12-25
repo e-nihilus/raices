@@ -354,3 +354,15 @@ CREATE TABLE IF NOT EXISTS document_approvals (
  claim_id TEXT PRIMARY KEY REFERENCES document_claims(id) ON DELETE CASCADE,
  previous TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS voice_profiles (
+  family_id TEXT NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role='owner'),
+  model TEXT NOT NULL,
+  encrypted TEXT NOT NULL,
+  version TEXT NOT NULL,
+  consent_at TEXT NOT NULL,
+  PRIMARY KEY (family_id,user_id,person_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS voice_owner ON voice_profiles(family_id,user_id) WHERE role='owner';

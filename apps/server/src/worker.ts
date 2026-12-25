@@ -1,4 +1,5 @@
 import {familySegments, readMarks} from "@raices/shared";
+import { recognizeOwner } from "./voice-profiles.ts";
 import { inAttempt } from "./usage.ts";
 import type { Segment, Extraction } from "@raices/shared";
 import { isPublicProcessingError } from "./ai-evidence.ts";
@@ -30,7 +31,7 @@ export async function processNext(
   let stage: "audio" | "transcription" | "extraction" | "save" = "audio";
   try {
     const [conversation] = await db.all(
-      `SELECT c.*, p.summary_style FROM conversations c
+      `SELECT c.*, m.manager, p.summary_style FROM conversations c
        LEFT JOIN media_permissions m ON m.conversation_id=c.id
        LEFT JOIN account_preferences p ON CAST(p.user_id AS TEXT)=m.manager
        WHERE c.id=?`,
@@ -60,9 +61,11 @@ export async function processNext(
       );
       const {assistantRanges}=readMarks(conversation.bookmarks);
       let segments: Segment[];
+      let audio: Buffer | undefined;
       if (progress) segments = JSON.parse(progress.transcript);
       else {
-        const audio = await providers.readAudio(conversation.audio_path);
+        const original = await providers.readAudio(conversation.audio_path);
+        audio = original;
         const [turn] = await db.all(
           "SELECT position FROM interview_originals WHERE conversation_id=? LIMIT 1",
           [conversation.id],
@@ -70,7 +73,7 @@ export async function processNext(
         stage = "transcription";
         segments = await inAttempt(job.attempts, () =>
           providers.transcribe(
-            audio,
+            original,
             conversation.mime_type,
             turn ? "mix" : "conversation",
             conversation.duration,
@@ -84,6 +87,12 @@ export async function processNext(
         );
         if (!inserted.length) return true;
       }
+      const match = await recognizeOwner(db, conversation.family_id, conversation.manager, segments,
+        async () => audio ?? providers.readAudio(conversation.audio_path),
+      ).catch(() => {
+        console.warn("No se pudo comparar la voz. Se conserva la transcripción sin identificar.");
+        return undefined;
+      });
       stage = "extraction";
       await db.all(
         "UPDATE conversations SET status='extracting' WHERE id=? AND status<>'ready'",
@@ -100,7 +109,8 @@ export async function processNext(
           recordedRelations(db, conversation.family_id),
         ]);
         extraction = await inAttempt(job.attempts, () =>
-          providers.extract(segments, people, relationships, conversation.summary_style ?? "standard"),
+          providers.extract(segments, people, relationships, conversation.summary_style ?? "standard",
+            match && { label: match.label, name: match.name }),
         );
         await db.all(
           "UPDATE audio_progress SET facts=? WHERE conversation_id=?",
@@ -108,7 +118,7 @@ export async function processNext(
         );
       }
       stage = "save";
-      await saveExtraction(db, conversation.id, segments, extraction);
+      await saveExtraction(db, conversation.id, segments, extraction, match);
     } finally {
       clearInterval(heartbeat);
     }

@@ -1,3 +1,4 @@
+import { verifyVoiceSetup } from "./voice-profiles.ts";
 import { cleanAccountFiles } from "./account-deletion.ts";
 import { createDatabase } from "./db.ts";
 import { createApp } from "./app.ts";
@@ -20,6 +21,7 @@ if (
     "El modo cloud requiere PostgreSQL, Supabase Auth y Storage configurados juntos.",
   );
 const db = createDatabase();
+await verifyVoiceSetup(db);
 const stop = startWorker(db);
 let cleaning = false;
 async function clean() {

@@ -1,3 +1,4 @@
+import { VoiceProfile } from "./VoiceProfile";
 import {useDevice} from "../state/DevicePreferences";
 import { useEffect, useState } from "react";
 import { Image, Platform, View } from "react-native";
@@ -283,6 +284,7 @@ export function ProfileEditor() {
             </Copy>
           )}
       </Card>
+      <VoiceProfile />
       {person && <Birthday key={person.id} personId={person.id} />}
     </>
   );

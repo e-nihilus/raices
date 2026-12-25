@@ -410,6 +410,7 @@ export async function saveExtraction(
   conversationId: string,
   segments: Segment[],
   extraction: Extraction & { title?: string },
+  match?: { label: string; personId: string; user: string; version: string },
 ) {
   await db.transaction(async (tx) => {
     const [conversation] = await tx.all(
@@ -500,6 +501,15 @@ export async function saveExtraction(
         "INSERT INTO segments(id,conversation_id,start_time,end_time,text,speaker) VALUES(?,?,?,?,?,?)",
         [s.id, conversationId, s.start, s.end, s.text, s.speaker],
       );
+    if (match && people.some(p => p.id === match.personId) && segments.some(s => s.speaker === match.label)) {
+      // Recheck consent and ownership after extraction. Never replace a manual assignment.
+      await tx.all(`INSERT INTO conversation_speakers(conversation_id,speaker,person_id,revision,changed_by)
+        SELECT m.conversation_id,?,v.person_id,1,m.manager FROM voice_profiles v
+        JOIN media_permissions m ON m.manager=CAST(v.user_id AS TEXT)
+        WHERE m.conversation_id=? AND v.family_id=? AND v.user_id=? AND v.person_id=?
+        AND v.version=? AND v.role='owner' ON CONFLICT DO NOTHING`,
+        [match.label, conversationId, conversation.family_id, match.user, match.personId, match.version]);
+    }
     const claimIds = new Map<string, string>();
     for (const c of extraction.claims) {
       const id = randomUUID();

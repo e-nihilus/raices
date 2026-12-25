@@ -2,6 +2,7 @@ import {readMarks,writeMarks} from "@raices/shared";
 import {storageRoutes} from "./storage.ts";
 import { identityRoutes, linkRoutes } from "./identity.ts";
 import { securityRoutes } from "./security.ts";
+import { voiceConfigured, voiceRoutes } from "./voice-profiles.ts";
 import { accountSettings } from "./account-settings.ts";
 import {legacyRoutes} from "./legacy.ts";
 import {mediaRoutes,registerPiece,archiveExport} from "./media.ts";
@@ -166,6 +167,7 @@ export function createApp(db: Sql) {
       ok: true,
       release: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) || "sources-speakers-v1",
       aiConfigured: aiConfigured(),
+      voiceConfigured: voiceConfigured(),
       interviewConfigured: interviewConfigured(),
       liveInterviewConfigured: liveConfigured(),
       storage: cloud ? "supabase" : "local",
@@ -292,6 +294,7 @@ export function createApp(db: Sql) {
   securityRoutes(app,db);
   linkRoutes(app,db);
   accountSettings(app,db);
+  voiceRoutes(app,db);
   storageRoutes(app,db);
   // Profiles and invitations use app accounts only; no library is shared by a request.
   app.get("/profile", async (_req, res) => {

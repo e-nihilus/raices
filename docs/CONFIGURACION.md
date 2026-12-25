@@ -169,3 +169,25 @@ En Ajustes → En este dispositivo, Origins guarda la apariencia, la accesibilid
 Los avisos están desactivados de inicio. Con Origins abierto, la biblioteca puede avisar cuando detecta que un análisis pendiente ha terminado o ha fallado. Los recordatorios diarios o de los domingos usan la hora local. En la web aparecen dentro de Origins el día correspondiente, a partir de la hora elegida. En iOS y Android se programan en el dispositivo con permiso del usuario y siguen activos al cerrar sesión. Se pueden desactivar en Ajustes → En este dispositivo → Notificaciones.
 
 Para distribuir estos cambios hay que publicar la web y generar nuevas compilaciones móviles con expo-notifications y expo-system-ui. Los recordatorios locales funcionan sin credenciales de envío remoto, tareas programadas en Railway ni cambios en Supabase.
+
+## Reconocer la voz del titular
+
+En **Ajustes → Información personal → Mi voz**, el titular confirma su ficha de referencia y acepta grabar una muestra de 15 a 30 segundos. Si la ficha sugerida no es la suya, debe cambiar la referencia antes de aceptar. La huella queda ligada a la ficha confirmada. Cambiar después la referencia no traslada la huella. Eliminar la ficha o la cuenta elimina la huella. Para vincularla a otra ficha hay que repetir el registro.
+
+### Activación
+
+1. En PostgreSQL, aplica `supabase/migrations/202612250002_voice_profiles.sql` antes de desplegar. SQLite crea la tabla al arrancar.
+2. Docker instala FFmpeg y descarga los modelos verificando sus hashes. En desarrollo, desde `apps/server`, ejecuta `sh voice-models.sh` con Node, curl y FFmpeg disponibles. Si usas otro directorio, exporta `VOICE_MODEL_DIR` tanto para el script como para el servicio. Por defecto el script usa `.data/voice` y el servidor busca en `DATA_DIR/voice`.
+3. Genera una clave con `openssl rand -hex 32`. Guárdala como secreto estable `VOICE_PROFILE_KEY` en la API y en todos los procesos de la cola. Reinicia el servidor. No la publiques en Expo ni en Git. Perderla o sustituirla sin volver a cifrar los datos obliga a registrar las voces de nuevo.
+
+La muestra se procesa en el servidor con Silero VAD y CAMPPlus mediante sherpa-onnx. El servidor elimina el archivo temporal al terminar y guarda el vector cifrado con AES-256-GCM junto con la ficha, el modelo, la versión y la fecha de consentimiento. La muestra de registro no se envía a ElevenLabs ni a OpenAI. El procesamiento habitual de los recuerdos continúa usando esos proveedores. OpenAI recibe el nombre y la etiqueta del hablante reconocido como contexto para interpretar testimonios en primera persona.
+
+Solo se compara la huella del titular que subió el audio, dentro de su familia. La comparación se hace durante el procesamiento de los recuerdos, sin revisar el archivo histórico. Se omiten fragmentos muy cortos y se exige un mínimo de tres segundos de voz por candidato. Se analizan hasta 24 fragmentos y 15 segundos por etiqueta. Con más de 12 candidatos, un fallo del motor o sin configuración se mantiene la diarización normal. El umbral inicial de similitud coseno es 0,60 con una diferencia mínima de 0,12 respecto al segundo candidato. Son parámetros de partida, no probabilidades. Conviene validarlos con grabaciones reales y distintos micrófonos. Nunca uses esta coincidencia para autenticar a alguien.
+
+La asignación se puede corregir desde el recuerdo. Eliminar la huella desactiva futuras comparaciones y conserva las asignaciones anteriores. Corregir una etiqueta no recalcula automáticamente los parentescos ya extraídos.
+
+### Pruebas y ampliación
+
+Desde `apps/server`, en macOS con las voces Mónica y Paulina instaladas, ejecuta `sh test-voice-macos.sh`. Genera muestras temporales y ejecuta la suite con el motor real y con transcripción y extracción simuladas. Sin los audios indicados por `VOICE_TEST_SAMPLE` y `VOICE_TEST_MIX`, la suite normal omite esa prueba de integración.
+
+La clave de cada perfil incluye familia, cuenta y persona. El índice parcial limita a uno el perfil de titular. Para incorporar familiares habrá que ampliar la restricción de roles, registrar su consentimiento individual y comparar cada etiqueta con todos los perfiles autorizados, rechazando también coincidencias ambiguas entre personas. Actualmente la API admite solo el rol de titular.
