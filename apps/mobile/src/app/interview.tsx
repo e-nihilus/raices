@@ -39,7 +39,7 @@ function Session({ account }: { account: string }) {
   const lib = useLibrary();
   const storage = "origins-interview-v1/" + account;
   const [natural, enable] = useState(false);
-  const [pause, setPause] = useState(8);
+  const [pause, setPause] = useState<number>(lib.preferences.silenceSeconds);
   const [hold, setHold] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);

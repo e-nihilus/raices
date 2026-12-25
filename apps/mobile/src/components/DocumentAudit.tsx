@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
 import { router } from "expo-router";
 import {
   auditLabels,
@@ -9,7 +10,6 @@ import {
   type FamilyDocument,
   type documentAudit,
 } from "@raices/shared";
-import { Button, Card, Copy, styles } from "./ui";
 import { IdentityReview } from "./IdentityReview";
 import { useLibrary } from "../state/LibraryProvider";
 type Filter = AuditStatus | "all";

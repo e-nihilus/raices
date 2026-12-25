@@ -1,3 +1,4 @@
+import {useDevice} from "../state/DevicePreferences";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { coupleTypes, personCouples, type CoupleType } from "@raices/shared";
@@ -16,6 +17,7 @@ function iconFor(type: CoupleType) {
   return type === "pareja" ? "heart" : type === "cónyuge" ? "rings" : "broken";
 }
 export function CoupleEditor({ personId }: { personId: string }) {
+  const {palette}=useDevice();
   const lib = useLibrary();
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,12 +119,12 @@ export function CoupleEditor({ personId }: { personId: string }) {
                             paddingHorizontal: 9,
                             borderRadius: 14,
                             borderWidth: 1,
-                            borderColor: selected ? colors.sage : colors.line,
+                            borderColor: selected ? colors.sage : palette.line,
                             backgroundColor: selected
-                              ? colors.mint
+                              ? palette.mint
                               : pressed
-                                ? colors.soft
-                                : colors.white,
+                                ? palette.soft
+                                : palette.card,
                           },
                         ]}
                       >

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { type Library, type Extraction } from "@raices/shared";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { library } from "../src/store.ts";
 import {
   proposeSummary,
@@ -196,7 +196,7 @@ test("API de revisión aislada, aceptación explícita e historial sin modificar
   try {
     const register = async (username: string) =>
       (
-        await send("/auth/register", "POST", {
+        await send("/fixtures/legacy", "POST", {
           username,
           password: "password-123",
         })

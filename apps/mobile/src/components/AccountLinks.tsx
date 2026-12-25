@@ -1,15 +1,11 @@
-import { useLibrary } from "../state/LibraryProvider";
-import { useCallback, useEffect, useState } from "react";
-import { Switch, TextInput, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
 import { request } from "../lib/api";
-import { Button, Card, Copy, styles } from "./ui";
-
-type Profile = {
-  firstName: string;
-  surname1: string;
-  surname2: string;
-  discoverable: boolean;
-};
+import { PersonPicker, useAccountResource } from "./PersonalSettings";
+import { SettingsRow } from "./SettingsRow";
+import { useLibrary } from "../state/LibraryProvider";
+import type { Person } from "@raices/shared";
 type LinkRequest = {
   id: string;
   senderUsername: string;
@@ -20,184 +16,16 @@ type LinkRequest = {
   incoming: boolean;
 };
 type Match = { id: string; name: string; username: string };
-const blank: Profile = {
-  firstName: "",
-  surname1: "",
-  surname2: "",
-  discoverable: false,
-};
-
-export function AccountProfile() {
-  const { refresh } = useLibrary();
-  const [profile, setProfile] = useState<Profile>(blank);
-  const [requests, setRequests] = useState<LinkRequest[]>([]);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const [p, links] = await Promise.all([
-      request<{ profile: Profile | null }>("/profile"),
-      request<{ requests: LinkRequest[] }>("/family-links"),
-    ]);
-    setProfile(p.profile || blank);
-    setRequests(links.requests);
-  }, []);
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      request<{ profile: Profile | null }>("/profile"),
-      request<{ requests: LinkRequest[] }>("/family-links"),
-    ])
-      .then(([p, links]) => {
-        if (active) {
-          setProfile(p.profile || blank);
-          setRequests(links.requests);
-        }
-      })
-      .catch(() => {
-        if (active) setMessage("No se pudo cargar el perfil.");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  const respond = async (id: string, decision: "accepted" | "rejected") => {
-    setBusy(true);
-    setMessage("");
-    try {
-      await request(`/family-links/${id}/respond`, {
-        method: "POST",
-        body: JSON.stringify({ decision }),
-      });
-      await load();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo responder");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <Card>
-        <Copy kind="heading">Tu perfil</Copy>
-        <Copy kind="small">
-          Tu nombre y tus dos apellidos ayudan a tus familiares a encontrarte.
-          El nombre de usuario permite distinguir a personas con el mismo
-          nombre.
-        </Copy>
-        {(
-          [
-            ["firstName", "Nombre"],
-            ["surname1", "Primer apellido"],
-            ["surname2", "Segundo apellido"],
-          ] as const
-        ).map(([key, label]) => (
-          <TextInput
-            key={key}
-            accessibilityLabel={label}
-            placeholder={label}
-            value={profile[key]}
-            maxLength={80}
-            onChangeText={(value) =>
-              setProfile((old) => ({ ...old, [key]: value }))
-            }
-            style={styles.input}
-          />
-        ))}
-        <View style={[styles.row, { justifyContent: "space-between" }]}>
-          <Copy>Permitir que me encuentren</Copy>
-          <Switch
-            accessibilityLabel="Permitir que me encuentren"
-            value={profile.discoverable}
-            onValueChange={(value) =>
-              setProfile((old) => ({ ...old, discoverable: value }))
-            }
-          />
-        </View>
-        <Button
-          label="Guardar perfil"
-          disabled={
-            busy ||
-            !profile.firstName.trim() ||
-            !profile.surname1.trim() ||
-            !profile.surname2.trim()
-          }
-          onPress={() =>
-            void (async () => {
-              setBusy(true);
-              setMessage("");
-              try {
-                await request("/profile", {
-                  method: "PUT",
-                  body: JSON.stringify(profile),
-                });
-                await refresh().then(
-                  () => setMessage("Perfil guardado."),
-                  () => setMessage("Perfil guardado. Falta actualizar el árbol en Familia."),
-                );
-              } catch (e) {
-                setMessage(
-                  e instanceof Error ? e.message : "No se pudo guardar",
-                );
-              } finally {
-                setBusy(false);
-              }
-            })()
-          }
-        />
-        {!!message && <Copy kind="small">{message}</Copy>}
-      </Card>
-      <Card>
-        <Copy kind="heading">Solicitudes familiares</Copy>
-        <Copy kind="small">
-          Aceptar una solicitud no comparte todavía recuerdos, documentos ni
-          árboles.
-        </Copy>
-        {!requests.length && <Copy kind="small">No hay solicitudes.</Copy>}
-        {requests.map((item) => (
-          <View key={item.id} style={{ gap: 8 }}>
-            <Copy>
-              {item.incoming
-                ? `@${item.senderUsername} quiere vincularte con ${item.personName}.`
-                : `Solicitud a @${item.recipientUsername} para ${item.personName}.`}
-            </Copy>
-            <Copy kind="small">
-              Parentesco indicado: {item.relationship} ·{" "}
-              {item.status === "pending"
-                ? "Pendiente"
-                : item.status === "accepted"
-                  ? "Aceptada"
-                  : "Rechazada"}
-            </Copy>
-            {item.incoming && item.status === "pending" && (
-              <>
-                <Button
-                  label="Aceptar solicitud"
-                  disabled={busy}
-                  onPress={() => void respond(item.id, "accepted")}
-                />
-                <Button
-                  secondary
-                  label="Rechazar"
-                  disabled={busy}
-                  onPress={() => void respond(item.id, "rejected")}
-                />
-              </>
-            )}
-          </View>
-        ))}
-      </Card>
-    </>
-  );
-}
-
 export function FindRelative({
   personId,
   name,
+  expanded = false,
 }: {
   personId: string;
   name: string;
+  expanded?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   const [query, setQuery] = useState(name);
   const [relationship, setRelationship] = useState("");
   const [matches, setMatches] = useState<Match[]>([]);
@@ -208,7 +36,8 @@ export function FindRelative({
       <Copy kind="heading">Conectar con su cuenta</Copy>
       <Copy kind="small">
         Busca por nombre completo o nombre de usuario. Comprueba el usuario con
-        tu familiar antes de enviar una solicitud.
+        tu familiar antes de enviar una solicitud. Verá tu usuario, el nombre de
+        la ficha y el parentesco indicado.
       </Copy>
       <Button
         secondary
@@ -280,7 +109,7 @@ export function FindRelative({
                         }),
                       });
                       setMessage(
-                        "Solicitud enviada. No se ha compartido información.",
+                        "Solicitud enviada con el nombre de la ficha y el parentesco indicado.",
                       );
                       setMatches([]);
                     } catch (e) {
@@ -299,5 +128,207 @@ export function FindRelative({
       )}
       {!!message && <Copy kind="small">{message}</Copy>}
     </Card>
+  );
+}
+
+function ConnectionMenu() {
+  const { value } = useAccountResource<{ requests: LinkRequest[] }>(
+    "/family-links",
+  );
+  const pending = value?.requests?.filter(
+    (r) => r.incoming && r.status === "pending",
+  ).length;
+  return (
+    <Card style={{ paddingVertical: 4, gap: 0 }}>
+      <SettingsRow
+        section="requests"
+        icon="inbox"
+        detail={pending ? pending + " por responder" : undefined}
+      />
+      <SettingsRow section="find" icon="user-plus" />
+      <SettingsRow section="shared" icon="git-branch" last />
+    </Card>
+  );
+}
+export function Connections() {
+  const { value, notice } = useAccountResource<{ accounts: string[] }>(
+    "/family-links/network",
+  );
+  return (
+    <>
+      <ConnectionMenu />
+      <Card>
+        <Copy kind="heading">Quién puede ver mis fichas compartidas</Copy>
+        <Copy kind="small">
+          Incluye conexiones directas y las que pasan por otros familiares. Las
+          nuevas conexiones también verán las fichas que decidas compartir.
+        </Copy>
+        {notice ??
+          (value?.accounts?.length ? (
+            value.accounts.map((u) => <Copy key={u}>@{u}</Copy>)
+          ) : (
+            <Copy>Todavía no hay cuentas conectadas.</Copy>
+          ))}
+        <SettingsRow
+          section="privacy"
+          icon="shield"
+          detail="Revisar las fichas que comparto"
+          last
+        />
+      </Card>
+    </>
+  );
+}
+export function SearchFamily() {
+  const { data } = useLibrary();
+  const [chosen, setChosen] = useState<Person>();
+  return chosen ? (
+    <>
+      <Button
+        secondary
+        label="Elegir otra ficha"
+        onPress={() => setChosen(undefined)}
+      />
+      <Copy kind="heading">{chosen.name}</Copy>
+      <FindRelative
+        key={chosen.id}
+        expanded
+        personId={chosen.id}
+        name={chosen.name}
+      />
+    </>
+  ) : (
+    <Card>
+      <Copy kind="label">Elige a quién quieres conectar</Copy>
+      <Copy kind="small">
+        Selecciona la ficha de tu familiar y busca su cuenta de Origins. Para
+        enviar solicitudes debes completar tu perfil.
+      </Copy>
+      {data.people.length ? (
+        <PersonPicker select={setChosen} />
+      ) : (
+        <Copy>Primero añade a tu familiar al árbol.</Copy>
+      )}
+      <SettingsRow section="profile" icon="user" last />
+    </Card>
+  );
+}
+export function Requests() {
+  const { value, notice, reload } = useAccountResource<{
+    requests: LinkRequest[];
+  }>("/family-links");
+  const [confirm, setConfirm] = useState("");
+  const [message, setMessage] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function decide(
+    r: LinkRequest,
+    decision: "accepted" | "rejected" | "revoked",
+  ) {
+    setBusy(true);
+    setMessage("");
+    const cancel = decision === "revoked";
+    try {
+      await request(
+        "/family-links/" + r.id + (cancel ? "/revoke" : "/respond"),
+        {
+          method: "POST",
+          body: JSON.stringify(cancel ? { status: r.status } : { decision }),
+        },
+      );
+      setConfirm("");
+      reload();
+      setMessage("Solicitud actualizada.");
+    } catch (e) {
+      setMessage(
+        e instanceof Error ? e.message : "No se pudo actualizar la solicitud.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Copy kind="small">
+        Al aceptar, ambas familias podrán ver los nombres, alias y parentescos
+        de las fichas compartidas en la red. Los audios y documentos siguen
+        siendo privados.
+      </Copy>
+      {!!message && <Copy>{message}</Copy>}
+      {notice ??
+        (!value?.requests?.length ? (
+          <Copy>No hay solicitudes.</Copy>
+        ) : (
+          value.requests.map((r) => (
+            <Card key={r.id}>
+              <Copy kind="heading">
+                @{r.incoming ? r.senderUsername : r.recipientUsername}
+              </Copy>
+              <Copy>
+                {r.personName} · {r.relationship}
+              </Copy>
+              <Copy kind="small">
+                {r.incoming ? "Recibida" : "Enviada"} ·{" "}
+                {r.status === "accepted"
+                  ? "Conectados"
+                  : r.status === "pending"
+                    ? "Pendiente"
+                    : r.status === "rejected"
+                      ? "Rechazada"
+                      : "Retirada"}
+              </Copy>
+              {r.incoming && r.status === "pending" && (
+                <>
+                  <Button
+                    disabled={busy}
+                    label="Aceptar solicitud"
+                    onPress={() => void decide(r, "accepted")}
+                  />
+                  <Button
+                    secondary
+                    disabled={busy}
+                    label="Rechazar"
+                    onPress={() => void decide(r, "rejected")}
+                  />
+                </>
+              )}
+              {((!r.incoming && r.status === "pending") ||
+                r.status === "accepted") &&
+                (confirm === r.id ? (
+                  <>
+                    {r.status === "accepted" && (
+                      <Copy kind="small">
+                        Si existe otra conexión a través de familiares, esta
+                        cuenta aún podría ver tus fichas compartidas. Puedes
+                        retirarlas en Privacidad y permisos.
+                      </Copy>
+                    )}
+                    <Button
+                      disabled={busy}
+                      label="Confirmar retirada"
+                      onPress={() => void decide(r, "revoked")}
+                    />
+                    <Button
+                      disabled={busy}
+                      secondary
+                      label="Cancelar"
+                      onPress={() => setConfirm("")}
+                    />
+                  </>
+                ) : (
+                  <Button
+                    disabled={busy}
+                    secondary
+                    label={
+                      r.status === "pending"
+                        ? "Cancelar solicitud"
+                        : "Desconectar cuenta"
+                    }
+                    onPress={() => setConfirm(r.id)}
+                  />
+                ))}
+            </Card>
+          ))
+        ))}
+    </>
   );
 }

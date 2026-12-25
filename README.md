@@ -15,7 +15,7 @@ npm install
 npm run setup:local
 ```
 
-`setup:local` crea dos archivos `.env` sin sobrescribir los existentes. No necesita una cuenta externa. Al abrir la app, crea una cuenta con nombre de usuario y contraseña.
+`setup:local` crea dos archivos `.env` sin sobrescribir los existentes. Configura el envío de correo antes de crear cuentas. Consulta «Cuenta y seguridad».
 
 En dos terminales, desde esta carpeta:
 
@@ -90,7 +90,7 @@ Pega el resultado en `SUPABASE_CA_CERT_BASE64`. No copies el certificado ni las 
 EXPO_PUBLIC_API_URL=https://tu-api.up.railway.app
 ```
 
-5. Ejecuta las migraciones SQL en Supabase, incluida `supabase/migrations/202611080001_documents.sql` **antes de desplegar esta versión**. Actualiza `ALLOWED_ORIGINS` en Railway con tu dominio final de Vercel y vuelve a desplegar ambos proyectos. Crea la cuenta desde la app con un nombre y una contraseña.
+5. Ejecuta las migraciones SQL en Supabase, incluida `supabase/migrations/202611080001_documents.sql` **antes de desplegar esta versión**. Actualiza `ALLOWED_ORIGINS` en Railway con tu dominio final de Vercel y vuelve a desplegar ambos proyectos. Configura el acceso por correo según «Cuenta y seguridad».
 
 Las variables `EXPO_PUBLIC_*` se integran en el JavaScript de la web; sólo deben contener la URL pública del API. `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y las claves de IA permanecen exclusivamente en Railway. `TRANSCRIPTION_MODEL=whisper-1` ya no se utiliza; el servidor envía el audio a Scribe v2 cuando `ELEVENLABS_API_KEY` está configurada.
 
@@ -119,7 +119,7 @@ Para conectar un teléfono físico al backend local:
 - Pantallas de familia y línea temporal con fuentes.
 - Datos de ejemplo separados, activables desde el inicio o ajustes. No se insertan en la base de datos.
 - Exportación de JSON y del audio local, y eliminación de un recuerdo.
-- Backend local con SQLite, cuentas con nombre único y contraseña, sesiones privadas y cola persistente.
+- Backend local con SQLite, cuentas por correo, sesiones privadas y cola persistente.
 
 Si falta `ELEVENLABS_API_KEY` o `OPENAI_API_KEY`, los audios recibidos quedan **en cola**: no se inventan resúmenes, transcripciones ni progresos.
 
@@ -157,11 +157,11 @@ Los documentos admiten PDF, JPG, PNG y WebP. OpenAI lee su texto y extrae datos 
 3. Las migraciones crean las tablas, las cuentas de usuario, las políticas de lectura por familia y los buckets privados `family-audio` y `family-documents`.
 4. En `apps/server/.env`, configura `DATABASE_URL`, `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Usa la cadena PostgreSQL o pooler de **sesión**, manteniendo SSL verificado. Descarga el certificado raíz en **Database → Settings → SSL Configuration**, guárdalo como `apps/server/supabase-ca.crt` y configura `SUPABASE_CA_CERT_PATH=supabase-ca.crt`. La contraseña de la base de datos debe estar correctamente codificada en la URL.
 5. En `apps/mobile/.env`, configura `EXPO_PUBLIC_API_URL`.
-6. Reinicia ambos procesos. Crea una cuenta desde la aplicación con nombre de usuario y contraseña; no se pide correo.
+6. Reinicia ambos procesos. Crea una cuenta con correo verificado y contraseña.
 
 El servidor crea un espacio familiar personal al registrar la cuenta. El esquema permite varios miembros, pero las invitaciones y la selección de varios espacios aún no están implementadas.
 
-Las sesiones nuevas se validan en el backend mediante un token aleatorio guardado como hash en la base de datos. La contraseña se guarda con scrypt y sal aleatoria, nunca en claro. El nombre se compara sin distinguir mayúsculas y la restricción única de la base de datos evita duplicados simultáneos. Las escrituras pasan por el backend. La conexión PostgreSQL del servidor debe tener permisos suficientes para administrar estas tablas; nunca la distribuyas con la app. El servidor usa la clave de servicio para administrar el bucket privado. Las cuentas antiguas de Supabase Auth siguen siendo reconocidas por el API, pero el acceso nuevo desde la app utiliza las cuentas por nombre.
+Las sesiones nuevas se validan en el backend mediante un token aleatorio guardado como hash en la base de datos. La contraseña se guarda con scrypt y sal aleatoria, nunca en claro. El nombre se compara sin distinguir mayúsculas y la restricción única de la base de datos evita duplicados simultáneos. Las escrituras pasan por el backend. La conexión PostgreSQL del servidor debe tener permisos suficientes para administrar estas tablas; nunca la distribuyas con la app. El servidor usa la clave de servicio para administrar el bucket privado. Las cuentas antiguas de Supabase Auth siguen siendo reconocidas por el API, pero el acceso nuevo utiliza las cuentas de Origins.
 
 La migración de documentos debe aplicarse al proyecto Supabase antes de publicar este cambio. SQLite local no se migra automáticamente a Supabase. Exporta tus datos y audios antes de cambiar de modo; la importación de ese archivo JSON es trabajo posterior.
 
@@ -223,3 +223,57 @@ En Árbol → Editar árbol con voz, selecciona al hablante con el dictado vací
 El servidor genera un token de un solo uso para ElevenLabs Scribe Realtime. La clave privada permanece en el servidor. El audio se transmite directamente a ElevenLabs sin guardar un archivo. Cada actualización envía texto y contexto familiar a OpenAI, lo que puede aumentar el coste frente a la grabación. Si se corta el directo, se conserva en pantalla el texto recibido para corregirlo o continuarlo con el dictado normal. Los segundos de audio que no llegaron a transcribirse no se pueden recuperar.
 
 En web se necesita HTTPS o localhost, permiso de micrófono, AudioWorklet y acceso a WebSocket. En móvil se usa el flujo PCM de expo-audio. La clave de ElevenLabs debe permitir generar tokens de realtime_scribe. La variable opcional LIVE_TREE_MODEL solo cambia las propuestas en directo y por defecto usa gpt-6-luna. No hay migraciones adicionales para esta fase.
+
+### Ajustes, perfil y conexiones
+
+Aplica `supabase/migrations/202612240001_account_avatars.sql` antes de publicar la API del perfil. Las imágenes JPG y PNG de hasta 8 MB se convierten en miniaturas privadas de 320 × 320 mediante Sharp. Conserva las dependencias opcionales de npm al instalar el servidor. El perfil admite un solo apellido y la ficha elegida en Ajustes tiene prioridad sobre la coincidencia de nombres.
+
+En Familia → Herramientas se gestionan las solicitudes, la búsqueda y el árbol compartido. En Ajustes → Privacidad y permisos se retiran fichas compartidas y se revisa el uso de cada pieza del archivo. Desconectar una cuenta no impide que siga conectada por otra rama.
+
+Las pruebas de archivo y voces solo aparecen en desarrollo o en una compilación de pruebas con `EXPO_PUBLIC_ENABLE_PILOTS=true`. Para ejecutar ese tramo de `scripts/check-m0-web.mts`, usa la variable tanto al exportar la web como al lanzar el recorrido. En producción déjala sin definir.
+
+### Cuenta y seguridad
+
+Antes de actualizar el servidor, aplica `supabase/migrations/202612240002_account_security.sql`. Las sesiones anteriores siguen vigentes hasta su vencimiento o revocación. En Ajustes → Cuenta y seguridad puedes consultar la actividad aproximada de cada sesión, cerrar otras sesiones y cambiar tu contraseña.
+
+Aplica también `supabase/migrations/202612240003_email_login.sql`. Configura estas variables en Railway o en `apps/server/.env`. No copies secretos en la app.
+
+- `RESEND_API_KEY` y `AUTH_EMAIL_FROM` permiten enviar códigos con [Resend](https://resend.com/domains). Usa un remitente de un dominio verificado, por ejemplo `Origins <acceso@tu-dominio.es>`.
+
+Google está oculto y desactivado por defecto. Puedes omitir todas las variables de Google. Para activarlo más adelante, completa estos pasos.
+
+- Crea un cliente OAuth de tipo aplicación web en [Google Cloud](https://console.cloud.google.com/auth/clients). Guarda `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en el servidor. Registra como URI de redirección autorizada el valor exacto de `GOOGLE_REDIRECT_URI`, por ejemplo `https://tu-api.up.railway.app/auth/google/callback`. En local puedes usar `http://localhost:3001/auth/google/callback`. Configura los usuarios de prueba si el cliente sigue en pruebas.
+- El primer dominio de `ALLOWED_ORIGINS` debe coincidir con la web que abre Google, incluidos esquema y puerto. En local usa `http://localhost:8081`. En móvil el retorno utiliza `raices://oauth` y requiere una compilación con `expo-web-browser`. Despliega servidor y clientes juntos. Una vez configuradas las tres credenciales, establece `GOOGLE_AUTH_ENABLED=true` en el servidor y reinícialo para mostrar los botones de acceso y vinculación.
+
+Las cuentas anteriores conservan el inicio por usuario. Sus titulares deben verificar su dirección en Ajustes → Cuenta y seguridad → Añadir correo antes de recuperar el acceso o vincular Google. Cuando esté habilitado, elige «Vincular Google» desde esa cuenta con el mismo correo para conservar el árbol. Si utilizas Google directamente con otra dirección se crea otra cuenta. El alias de las cuentas nuevas se asigna automáticamente.
+
+«He olvidado mi contraseña» envía un código de ocho cifras válido durante diez minutos y cinco intentos. El restablecimiento cierra las sesiones. Los antiguos códigos guardados ya no sirven. Las cuentas creadas con Google pueden añadir contraseña verificando su correo.
+
+El bloqueo biométrico opcional requiere una nueva compilación nativa con `expo-local-authentication`. La versión web no ofrece este interruptor. El borrado de cuenta conserva espacios con otros miembros y encola la retirada de archivos del espacio personal. El servidor reintenta los fallos de almacenamiento. Las copias independientes en otros dispositivos y los archivos descargados requieren borrado local.
+
+### Preferencias de grabación, IA y árbol
+
+Aplica `supabase/migrations/202612240004_account_preferences.sql` antes de actualizar la API y el proceso de análisis. El servidor guarda las preferencias por cuenta y solo actualiza los campos modificados. Los controles están en Ajustes → Preferencias. Cada sección permite recuperar sus valores iniciales.
+
+- Grabación comienza con Escuchar y una pausa de ocho segundos para las entrevistas naturales. Cambiar el modo inicial no activa el micrófono ni habilita automáticamente la entrevista natural.
+- Inteligencia artificial mantiene el envío automático de grabaciones libres y audios importados. Antes de subirlos, la aplicación comprueba la preferencia con el servidor. Si no puede confirmarla, conserva el audio en el dispositivo. Para enviarlo, abre el recuerdo y pulsa «Enviar para procesar con IA». Activar el envío automático después no sube grabaciones pendientes. Las entrevistas, los documentos y el dictado del árbol usan servicios en línea cuando se solicitan.
+- La extensión del resumen se consulta al procesar el audio según la cuenta que lo subió. No modifica resúmenes guardados. La revisión de fuentes y contradicciones se conserva en todos los formatos.
+- Árbol familiar permite cambiar el encuadre inicial en Familia y mostrar u ocultar los parentescos y apellidos deducidos en el mapa. Estas opciones no modifican las fichas ni los vínculos familiares.
+
+### Almacenamiento, sincronización y exportación
+
+En Ajustes → Archivo y copias puedes ver el tamaño de las grabaciones locales y del archivo familiar. El cálculo del servidor usa los tamaños de Storage o los archivos de disco del servidor local. Si falta un tamaño se indica que el total es parcial. Solo se ofrecen para limpieza los audios procesados cuyo identificador y tamaño coinciden con el servidor. La limpieza requiere confirmación y mantiene los originales remotos. El cálculo local se limita a audios de Recuerdos.
+
+Sincronizar ahora actualiza la biblioteca sin enviar las grabaciones pendientes. Puedes revisarlas y enviarlas una a una. También puedes reintentar el análisis de documentos y audios con errores.
+
+La copia ZIP se prepara en el dispositivo y tiene un límite de 4 GB. Incluye `recuerdos.json`, `inventario.json` y los originales autorizados. Para cuentas conectadas incluye también `cuenta.json` con perfil, avatar y preferencias. Los audios pendientes de este dispositivo se añaden sin subirlos. El JSON independiente solo contiene los datos de la biblioteca. Las exclusiones de medios limitan los datos derivados de toda la biblioteca para evitar referencias cruzadas. Las copias no están cifradas. No incluyen credenciales, entrevistas sin terminar, borradores privados ni grabaciones pendientes en otros dispositivos. Son archivos de consulta, sin restauración automática.
+
+Esta fase usa el esquema existente y la dependencia `fflate` incluida en el proyecto. Actualiza el servidor y los clientes. No se requieren variables de entorno nuevas.
+
+## Ajustes de cada dispositivo
+
+En Ajustes → En este dispositivo, Origins guarda la apariencia, la accesibilidad y las notificaciones en el almacenamiento local de la aplicación o del navegador. Se comparten entre las cuentas que usan la misma instalación. Cada sección permite restablecer sus valores iniciales.
+
+Los avisos están desactivados de inicio. Con Origins abierto, la biblioteca puede avisar cuando detecta que un análisis pendiente ha terminado o ha fallado. Los recordatorios diarios o de los domingos usan la hora local. En la web aparecen dentro de Origins el día correspondiente, a partir de la hora elegida. En iOS y Android se programan en el dispositivo con permiso del usuario y siguen activos al cerrar sesión. Se pueden desactivar en Ajustes → En este dispositivo → Notificaciones.
+
+Para distribuir estos cambios hay que publicar la web y generar nuevas compilaciones móviles con expo-notifications y expo-system-ui. Los recordatorios locales funcionan sin credenciales de envío remoto, tareas programadas en Railway ni cambios en Supabase.

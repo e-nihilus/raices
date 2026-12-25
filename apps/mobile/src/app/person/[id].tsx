@@ -1,12 +1,12 @@
+import {useDevice} from "../../state/DevicePreferences";
+import { Birthday } from "../../components/Birthday";
 import {Legacy} from "../../components/Legacy";
 import {Multimedia} from "../../components/Multimedia";
 import {personArchive} from "../../lib/person-archive";
 import {PersonArchive} from "../../components/PersonArchive";
 import { useEffect, useState } from "react";
-import { Linking, Text, TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-
-import {
+import { Linking, Text, View } from "react-native";
+import { Field as TextInput ,
   Badge,
   Button,
   Card,
@@ -16,6 +16,8 @@ import {
   colors,
   styles,
 } from "../../components/ui";
+import { router, useLocalSearchParams } from "expo-router";
+
 import { PersonSharing } from "../../components/SharedTree";
 import { FindRelative } from "../../components/AccountLinks";
 
@@ -186,6 +188,7 @@ function SourceResearch({
   );
 }
 export default function Person() {
+  const {palette}=useDevice();
   const { id } = useLocalSearchParams<{ id: string }>();
   const lib = useLibrary();
   const [tab,setTab]=useState<"history"|"sources">("sources");
@@ -261,7 +264,7 @@ export default function Person() {
             width: 100,
             height: 100,
             borderRadius: 55,
-            backgroundColor: colors.mint,
+            backgroundColor: palette.mint,
             alignItems: "center",
             justifyContent: "center",
           }}
@@ -287,6 +290,7 @@ export default function Person() {
           {person.aliases.join(" · ") || "Parte de nuestra historia"}
         </Copy>
       </View>
+      {!lib.demo && <Birthday key={`birthday:${person.id}`} personId={person.id} />}
       {!lib.demo&&<Multimedia key={[lib.user,person.id,...[...lib.data.conversations,...(lib.data.documents??[])].filter(i=>i.media?.subjects.includes(person.id)).map(i=>i.id+"-"+i.media?.revision)].join("/")} person={person.id}/>}
       {!lib.demo&&<Legacy key={lib.user+"-"+person.id} person={person.id}/>}
       <Button secondary label="Cronología personal" icon="calendar" onPress={()=>router.push({pathname:"/timeline" as never,params:{personId:person.id}})} />

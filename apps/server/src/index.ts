@@ -1,3 +1,4 @@
+import { cleanAccountFiles } from "./account-deletion.ts";
 import { createDatabase } from "./db.ts";
 import { createApp } from "./app.ts";
 import { startWorker } from "./worker.ts";
@@ -20,6 +21,20 @@ if (
   );
 const db = createDatabase();
 const stop = startWorker(db);
+let cleaning = false;
+async function clean() {
+  if (cleaning) return;
+  cleaning = true;
+  try {
+    await cleanAccountFiles(db);
+  } catch {
+    console.error("Limpieza de archivos pendiente.");
+  } finally {
+    cleaning = false;
+  }
+}
+const cleanupTimer = setInterval(() => void clean(), 30000);
+void clean();
 const server = createApp(db).listen(
   Number(process.env.PORT || 3001),
   process.env.HOST || "127.0.0.1",
@@ -30,6 +45,7 @@ const server = createApp(db).listen(
 );
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   process.on(signal, () => {
+    clearInterval(cleanupTimer);
     stop();
     server.close(() => void db.close().then(() => process.exit(0)));
   });

@@ -294,3 +294,54 @@ CREATE TABLE IF NOT EXISTS legacy_collections (
   restored_at TEXT,
   PRIMARY KEY(person_id,manager)
 );
+
+CREATE TABLE IF NOT EXISTS person_birthdays (
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+  birth_date TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_avatars (
+  user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  jpeg TEXT NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 262144)
+);
+
+-- Existing sessions remain valid and acquire a label on their next request.
+CREATE TABLE IF NOT EXISTS session_activity (
+  token_hash TEXT PRIMARY KEY REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+  device TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_recovery (
+  user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  issued_at TEXT NOT NULL
+);
+-- Storage deletion can be retried after the account transaction commits.
+CREATE TABLE IF NOT EXISTS account_file_cleanup (
+  kind TEXT NOT NULL CHECK(kind IN ('audio','document')),
+  path TEXT NOT NULL,
+  retry_at TEXT NOT NULL,
+  PRIMARY KEY(kind,path)
+);
+CREATE TABLE IF NOT EXISTS account_identities (
+  user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL UNIQUE CHECK(email = lower(trim(email))),
+  google_sub TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS email_challenges (
+  challenge TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES app_users(id) ON DELETE CASCADE,
+  digest TEXT NOT NULL,
+  issued_at BIGINT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS account_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+  recording_mode TEXT NOT NULL DEFAULT 'listen' CHECK (recording_mode IN ('listen','interview')),
+  silence_seconds INTEGER NOT NULL DEFAULT 8 CHECK (silence_seconds IN (8,15)),
+  auto_send INTEGER NOT NULL DEFAULT 1 CHECK (auto_send IN (0,1)),
+  summary_style TEXT NOT NULL DEFAULT 'standard' CHECK (summary_style IN ('brief','standard','detailed')),
+  tree_view TEXT NOT NULL DEFAULT 'auto' CHECK (tree_view IN ('auto','reference','fit')),
+  inferred_names INTEGER NOT NULL DEFAULT 1 CHECK (inferred_names IN (0,1)),
+  kinship_labels INTEGER NOT NULL DEFAULT 1 CHECK (kinship_labels IN (0,1))
+);

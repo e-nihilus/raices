@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Platform, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { Field as TextInput , Badge, Button, Card, Copy, Screen, colors, styles } from "../components/ui";
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { router } from "expo-router";
-import { Badge, Button, Card, Copy, Screen, colors, styles } from "../components/ui";
 import { request } from "../lib/api";
 import type { Claim } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";

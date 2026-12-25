@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 test("API: autenticación, upload, idempotencia, reproducción, exportación y borrado", async () => {
   const db = createDatabase(":memory:");
   const server = createApp(db).listen(0, "127.0.0.1");
@@ -12,7 +12,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
   const url = `http://127.0.0.1:${addr.port}`;
   try {
     assert.equal((await fetch(`${url}/library`)).status, 401);
-    const account = await fetch(`${url}/auth/register`, {
+    const account = await fetch(`${url}/fixtures/legacy`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -102,7 +102,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
         .status,
       403,
     );
-    const stranger = await fetch(`${url}/auth/register`, {
+    const stranger = await fetch(`${url}/fixtures/legacy`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

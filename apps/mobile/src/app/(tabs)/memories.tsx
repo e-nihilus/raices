@@ -1,6 +1,7 @@
+import {useDevice} from "../../state/DevicePreferences";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import {
+import { Pressable, View } from "react-native";
+import { Field as TextInput ,
   Badge,
   Button,
   Copy,
@@ -13,6 +14,7 @@ import { MemoryCard } from "../../components/MemoryCard";
 import { router } from "expo-router";
 import { useLibrary } from "../../state/LibraryProvider";
 export default function Memories() {
+  const {palette}=useDevice();
   const lib = useLibrary();
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
@@ -64,7 +66,7 @@ export default function Memories() {
               paddingVertical: 12,
               paddingHorizontal: 14,
               borderRadius: 24,
-              backgroundColor: filter === key ? colors.primary : colors.soft,
+              backgroundColor: filter === key ? colors.primary : palette.soft,
             }}
           >
             <Copy

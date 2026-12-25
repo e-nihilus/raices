@@ -1,3 +1,5 @@
+import {useDevice} from "../state/DevicePreferences";
+import { useLibrary } from "../state/LibraryProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -15,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Person, Relationship } from "@raices/shared";
 import { demoFamilyParents, demoFamilyPartners } from "../lib/demo";
 import { familyGraph, type FamilyGraph } from "./family-graph";
+import { FamilyExplorer, type ExplorerProps } from "./FamilyExplorer";
 import { FamilyDetails } from "./FamilyDetails";
 import { siblingPaths } from "./tree-paths";
 import { CoupleIcon, MapPerson, TreeLines, TreePaper } from "./FamilyArt";
@@ -150,6 +153,7 @@ type FamilyTreeMapProps = {
   relationships?: Relationship[];
   demo?: boolean;
   focusId?: string;
+  explorer?: ExplorerProps;
   referencePersonId?: string | null;
   previewIds?: Set<string>;
   liveIds?: Set<string>;
@@ -157,6 +161,7 @@ type FamilyTreeMapProps = {
 };
 
 export function FamilyTreeMap(props: FamilyTreeMapProps) {
+  const {palette,reduced}=useDevice();
   const [fullscreen, setFullscreen] = useState(false);
   const [fade] = useState(() => new Animated.Value(0));
   const open = () => {
@@ -164,7 +169,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
     setFullscreen(true);
     Animated.timing(fade, {
       toValue: 1,
-      duration: 240,
+      duration: reduced?0:240,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== "web",
     }).start();
@@ -173,7 +178,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
     (afterClose?: () => void) => {
       Animated.timing(fade, {
         toValue: 0,
-        duration: 200,
+        duration: reduced?0:200,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== "web",
       }).start(({ finished }) => {
@@ -183,7 +188,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
         }
       });
     },
-    [fade],
+    [fade,reduced],
   );
   useEffect(() => {
     if (!fullscreen || Platform.OS !== "web") return;
@@ -203,7 +208,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
         onRequestClose={() => close()}
       >
         <Animated.View
-          style={{ flex: 1, opacity: fade, backgroundColor: "#f3f7f1" }}
+          style={{ flex: 1, opacity: fade, backgroundColor: palette.bg }}
         >
           <SafeAreaView style={{ flex: 1 }}>
             <View
@@ -228,6 +233,7 @@ function FamilyTreeCanvas({
   relationships,
   referencePersonId,
   focusId,
+  explorer,
   demo = false,
   onOpenPerson,
   previewIds,
@@ -235,6 +241,10 @@ function FamilyTreeCanvas({
   fullscreen = false,
   onFullscreen,
 }: FamilyTreeMapProps & { fullscreen?: boolean; onFullscreen: () => void }) {
+  const {palette,reduced}=useDevice();
+  const { preferences } = useLibrary();
+  const treeView = explorer && !demo ? preferences.treeView : "auto";
+  const centerOnPerson = !!focusId || (treeView === "reference" && !!referencePersonId);
   const graph = useMemo(
     () => familyGraph(people, relationships || []),
     [people, relationships],
@@ -245,10 +255,10 @@ function FamilyTreeCanvas({
   );
   const inferredNames = useMemo(
     () =>
-      demo
+      demo || !preferences.inferredNames
         ? new Map<string, string>()
         : inferFamilySurnames(people, relationships || []),
-    [demo, people, relationships],
+    [demo, people, relationships, preferences.inferredNames],
   );
   const windowSize = useWindowDimensions();
   const compact = windowSize.width < 640;
@@ -291,12 +301,12 @@ function FamilyTreeCanvas({
         sizeRef.current,
         mapWidth,
         mapHeight,
-        !!focusId,
+        centerOnPerson,
       );
       viewRef.current = value;
       setView(value);
     },
-    [mapWidth, mapHeight, focusId],
+    [mapWidth, mapHeight, centerOnPerson],
   );
 
   const fitAll = useCallback(() => {
@@ -320,7 +330,11 @@ function FamilyTreeCanvas({
       if (!initialized.current) {
         initialized.current = true;
         const fit = fitScale(sizeRef.current, mapWidth, mapHeight);
-        if (focusId && home) {
+        if (treeView === "fit" && !focusId) {
+          fitAll();
+          return;
+        }
+        if (centerOnPerson && home) {
           const scale = Math.max(fit, 1);
           apply({
             scale,
@@ -361,7 +375,7 @@ function FamilyTreeCanvas({
         apply(viewRef.current);
       }
     },
-    [apply, mapWidth, mapHeight, home, bounds, compact, focusId],
+    [apply, mapWidth, mapHeight, home, bounds, compact, focusId, fitAll, treeView, centerOnPerson],
   );
 
   // Follow the provisional branch without resetting the camera on each audio packet.
@@ -394,7 +408,7 @@ function FamilyTreeCanvas({
         mapWidth,
         mapHeight,
       );
-      const alpha = Date.now() - start > 350 ? 1 : 0.22;
+      const alpha = reduced || Date.now() - start > 350 ? 1 : 0.22;
       const v = viewRef.current;
       apply({
         x: v.x + (target.x - v.x) * alpha,
@@ -404,7 +418,7 @@ function FamilyTreeCanvas({
       if (alpha < 1) frame = requestAnimationFrame(follow);
     });
     return () => cancelAnimationFrame(frame);
-  }, [liveIds, positions, referencePersonId, apply, mapWidth, mapHeight]);
+  }, [liveIds, positions, referencePersonId, apply, mapWidth, mapHeight,reduced]);
 
   const zoom = useCallback(
     (factor: number, anchor?: Point) => {
@@ -606,11 +620,22 @@ function FamilyTreeCanvas({
             <Badge warm={demo}>{liveIds ? "BORRADOR" : "EJEMPLO"}</Badge>
           )}
           {!liveIds && !demo && <Icon name="users" size={16} />}
-          <Copy kind="small">
-            {people.length} {people.length === 1 ? "persona" : "personas"}
+          <Copy
+            kind="small"
+            accessibilityLabel={`${people.length} ${people.length === 1 ? "persona" : "personas"}`}
+          >
+            {people.length}{" "}
+            {explorer && windowSize.width < 375
+              ? ""
+              : people.length === 1
+                ? "persona"
+                : "personas"}
           </Copy>
         </View>
-        <View style={[styles.row, { gap: 6 }]}>
+        <View style={[styles.row, { gap: 5 }]}>
+          {explorer && !fullscreen && (
+            <FamilyExplorer {...explorer} graph={graph} demo={demo} />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
@@ -624,25 +649,30 @@ function FamilyTreeCanvas({
               alignItems: "center",
               gap: 5,
               padding: 8,
+              minHeight: 44,
+              minWidth: 44,
+              justifyContent: "center",
               borderRadius: 10,
-              backgroundColor: colors.white,
+              backgroundColor: palette.card,
               borderWidth: 1,
-              borderColor: colors.line,
+              borderColor: palette.line,
               opacity: pressed ? 0.7 : 1,
             })}
           >
             <Icon name={fullscreen ? "x" : "maximize"} size={18} />
-            <Copy kind="small">
-              {fullscreen
-                ? "Cerrar"
-                : liveIds || windowSize.width < 430
-                  ? "Ampliar"
-                  : "Pantalla completa"}
-            </Copy>
+            {(!explorer || fullscreen || windowSize.width >= 460) && (
+              <Copy kind="small">
+                {fullscreen
+                  ? "Cerrar"
+                  : liveIds || windowSize.width < 430
+                    ? "Ampliar"
+                    : "Pantalla completa"}
+              </Copy>
+            )}
           </Pressable>
         </View>
       </View>
-      {!demo && graph.inconsistentPeople.length > 0 && (
+      {!explorer && !demo && graph.inconsistentPeople.length > 0 && (
         <Copy kind="small" style={{ color: colors.terra }}>
           Hay parentescos incompatibles que se han ocultado del mapa para
           revisarlos:{" "}
@@ -655,16 +685,16 @@ function FamilyTreeCanvas({
           . Sus recuerdos y citas se conservan.
         </Copy>
       )}
-      {!demo && !liveIds && !fullscreen && (
+      {!explorer && !demo && !liveIds && !fullscreen && (
         <FamilyDetails people={people} links={relationships ?? []} />
       )}
-      {!demo && graph.inferredSiblingParents && (
+      {!explorer && !demo && graph.inferredSiblingParents && (
         <Copy kind="small">
           Algunos padres se han deducido por relaciones de hermanos; comprueba
           que correspondan a ambos.
         </Copy>
       )}
-      {inferredNames.size > 0 && (
+      {!explorer && inferredNames.size > 0 && (
         <Copy kind="small">
           * Apellidos deducidos del parentesco; están por confirmar.
         </Copy>
@@ -679,14 +709,16 @@ function FamilyTreeCanvas({
             : {
                 height: liveIds
                   ? 330
-                  : windowSize.width < 640
-                    ? clamp(windowSize.height - 422, 320, 520)
-                    : clamp(windowSize.height - 388, 440, 700),
+                  : explorer
+                    ? clamp(windowSize.height - 362, 320, 1040)
+                    : windowSize.width < 640
+                      ? clamp(windowSize.height - 422, 320, 520)
+                      : clamp(windowSize.height - 388, 440, 700),
               }),
           overflow: "hidden",
           borderRadius: 24,
           borderWidth: 1,
-          borderColor: colors.line,
+          borderColor: palette.line,
           backgroundColor: "#f3f6ed",
         }}
       >
@@ -733,7 +765,7 @@ function FamilyTreeCanvas({
                 subtitle={
                   demo
                     ? person.aliases[0]?.replace(" de Elena", "")
-                    : kinship.get(person.id)
+                    : preferences.kinshipLabels ? kinship.get(person.id) : undefined
                 }
                 onPress={() => {
                   if (!dragging.current) onOpenPerson(person.id);
@@ -755,7 +787,7 @@ function FamilyTreeCanvas({
             styles.row,
             {
               gap: 0,
-              backgroundColor: colors.white,
+              backgroundColor: palette.card,
               borderWidth: 1,
               borderColor: "#dce6db",
               borderRadius: 24,
@@ -817,13 +849,13 @@ function FamilyTreeCanvas({
             <Copy kind="small">Pareja</Copy>
           </View>
           {!!graph.marriages?.size && (
-            <View style={[styles.row, {gap:6}]}>
+            <View style={[styles.row, { gap: 6 }]}>
               <CoupleIcon icon="rings" size={20} />
               <Copy kind="small">Matrimonio</Copy>
             </View>
           )}
           {!!graph.formerPartners?.length && (
-            <View style={[styles.row, {gap:6}]}>
+            <View style={[styles.row, { gap: 6 }]}>
               <CoupleIcon icon="broken" size={20} />
               <Copy kind="small">Expareja</Copy>
             </View>
@@ -848,6 +880,7 @@ function MapControl({
   icon: "plus" | "minus" | "maximize-2" | "crosshair";
   onPress: () => void;
 }) {
+  const {palette}=useDevice();
   return (
     <Pressable
       accessibilityRole="button"
@@ -859,7 +892,7 @@ function MapControl({
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 22,
-        backgroundColor: colors.white,
+        backgroundColor: palette.card,
         borderWidth: icon === "plus" || icon === "minus" ? 0 : 1,
         borderColor: "#dce6db",
         opacity: pressed ? 0.7 : 1,

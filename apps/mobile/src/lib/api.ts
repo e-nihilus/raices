@@ -2,12 +2,13 @@ import { sessionStorage } from "./session-storage";
 import { Platform } from "react-native";
 import type { Conversation } from "@raices/shared";
 import type { DocumentPickerAsset } from "expo-document-picker";
-import { downloadLegacy,resolveAudio } from "./audio-files";
+import { readChunks,downloadLegacy,resolveAudio } from "./audio-files";
 export const apiUrl = (process.env.EXPO_PUBLIC_API_URL || "").replace(
   /\/$/,
   "",
 );
 export type Account = { id: string; username: string };
+export let restoredSession = false;
 const sessionKey = "raices-account-session-v1";
 let activeSession: { user: Account; token: string } | null = null;
 const authListeners = new Set<(user: Account | null) => void>();
@@ -32,6 +33,7 @@ export async function restoreAuth() {
       return null;
     }
     if (!response.ok) throw new Error("No se pudo comprobar la sesión");
+    restoredSession = true;
     activeSession = {
       user: (await response.json()).user,
       token: session.token,
@@ -61,22 +63,38 @@ async function authRequest<T>(path: string, body: object): Promise<T> {
 }
 async function acceptSession(result: { user: Account; token: string }) {
   await sessionStorage.setItem(sessionKey, JSON.stringify(result));
+  restoredSession=false;
   activeSession = result;
   publishAuth();
 }
-export async function register(username: string, password: string) {
-  await acceptSession(
-    await authRequest("/auth/register", { username, password }),
-  );
+export function sendEmail(email:string,purpose:"register"|"recover"){
+ return authRequest("/auth/email",{email,purpose});
+}
+export async function recover(email:string,code:string,newPassword:string){
+ await authRequest("/auth/recover",{email,code,newPassword});
+}
+export async function register(email: string, password: string,code:string) {
+ await acceptSession(await authRequest("/auth/register", { email,password,code }));
+}
+export async function googleLogin(input:{code:string;verifier:string}){
+ await acceptSession(await authRequest("/auth/google",input));
 }
 export async function login(username: string, password: string) {
   await acceptSession(await authRequest("/auth/login", { username, password }));
 }
+export async function endLocalSession() {
+  const previous = activeSession;
+  activeSession = null;
+  try {
+    // Another tab may already have signed in with a different token.
+    const saved = await sessionStorage.getItem(sessionKey);
+    if (saved && JSON.parse(saved).token === previous?.token)
+      await sessionStorage.removeItem(sessionKey);
+  } finally { publishAuth(); }
+}
 export async function logout() {
   const token = activeSession?.token;
-  activeSession = null;
-  await sessionStorage.removeItem(sessionKey);
-  publishAuth();
+  await endLocalSession();
   if (token) {
     try {
       await fetch(`${apiUrl}/auth/logout`, {
@@ -113,7 +131,8 @@ export async function request<T>(
   if (!apiUrl)
     throw new Error("Configura la dirección del backend para conectar la IA");
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${await token()}`);
+  const sentToken=await token();
+  headers.set("Authorization", `Bearer ${sentToken}`);
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
   const controller = new AbortController();
@@ -125,6 +144,9 @@ export async function request<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
+      if(response.status===401 && sentToken && sentToken===activeSession?.token){
+        await endLocalSession();
+      }
       let message = "No se pudo conectar con el servidor";
       let code: string | undefined;
       try {
@@ -210,4 +232,9 @@ export async function documentUrl(id: string) {
 
 export async function exportLegacy(person:string,manager:string,revision:number){
  await downloadLegacy(apiUrl+"/legacy/"+person+"/"+manager+"/"+revision+"/archive","Bearer "+await token());
+}
+
+export async function readExportFile(path:string,write:(bytes:Uint8Array)=>void){
+ if(!activeSession||!path.startsWith("/export/file/"))throw Error("No se pudo verificar la sesión de exportación.")
+ await readChunks(apiUrl+path,write,{Authorization:"Bearer "+activeSession.token})
 }

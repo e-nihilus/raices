@@ -10,6 +10,7 @@ export type FamilyGraph = {
   halfSiblings?: [string,string][];
   siblings: [string, string][];
   inferredSiblingParents: boolean;
+  childrenWithInferredParents?: string[];
   inconsistentPeople: string[];
 };
 
@@ -94,7 +95,7 @@ export function familyGraph(
   }
   // Half-siblings on opposite sides are not siblings of each other. Consult
   // only direct neighbors with known parents; never reuse an inferred set.
-  let inferredSiblingParents = false;
+  const inferred = new Set<string>();
   const adopted=new Set(visible.flatMap(r=>familyVariant(r.type)==="adoptiveParent"?[r.toId]:familyVariant(r.type)==="adoptedChild"?[r.fromId]:[]));
   const recordedParents = new Map(parentsByChild);
   const adjacent = new Map<string, Set<string>>();
@@ -122,7 +123,7 @@ export function familyGraph(
     if (sets.some((set) => set.size !== common.length || common.some((id) => !set.has(id)))) continue;
     if (!common.length || common.some((id) => familyLinkError(visible, { fromId: id, toId: member, type: "progenitor" }))) continue;
     parentsByChild.set(member, new Set(common));
-    inferredSiblingParents = true;
+    inferred.add(member);
   }
   // Hide every edge participating in an ancestry cycle; keep the underlying
   // records intact so the user can review their evidence.
@@ -150,6 +151,7 @@ export function familyGraph(
       inconsistent.add(b);
     }
   }
+  const childrenWithInferredParents = [...inferred].filter(id => parentsByChild.has(id));
   return {
     parentsByChild,
     marriages,
@@ -157,7 +159,8 @@ export function familyGraph(
     formerPartners:[...partners.values()].filter(pair=>former.has(pair.join("|"))),
     halfSiblings:validSiblings.filter(pair=>half.has([...pair].sort().join("|"))),
     siblings: validSiblings,
-    inferredSiblingParents,
+    inferredSiblingParents: childrenWithInferredParents.length > 0,
+    childrenWithInferredParents,
     inconsistentPeople: [...inconsistent],
   };
 }

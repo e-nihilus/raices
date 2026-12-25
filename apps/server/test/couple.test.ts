@@ -13,7 +13,7 @@ import {
 } from "../../mobile/src/components/family-layout.ts";
 import { treePaths } from "../../mobile/src/components/tree-paths.ts";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 
 test("la elección manual prevalece sobre fuentes anteriores en ambas direcciones", () => {
   const source = {
@@ -50,7 +50,7 @@ test("separación y matrimonio por vínculo, sin alterar los hijos", async () =>
     const send = (path: string, data: unknown, method = "POST") =>
       fetch(base + path, { method, headers, body: JSON.stringify(data) });
     const account = await (
-      await send("/auth/register", {
+      await send("/fixtures/legacy", {
         username: "Parejas",
         password: "strong-password-123",
       })

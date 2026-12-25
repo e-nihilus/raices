@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 
 test("editar cita y dato actualiza solo el fragmento de la transcripción y mantiene el aislamiento", async () => {
   const db = createDatabase(":memory:");
@@ -23,7 +23,7 @@ test("editar cita y dato actualiza solo el fragmento de la transcripción y mant
   try {
     const makeAccount = async (username: string) =>
       (
-        await request("/auth/register", "POST", {
+        await request("/fixtures/legacy", "POST", {
           username,
           password: "password-123",
         })

@@ -1,3 +1,5 @@
+export type { ArchiveFile, ArchivePlan, StorageReport } from "./storage.ts";
+export * from "./preferences.ts";
 export * from "./corrections.ts";
 import type {EvidenceInfo} from "./corrections.ts";
 import { z } from "zod";
@@ -245,7 +247,9 @@ export type FamilyDocument = {
     claimIds: string[];
   }[];
 };
+export * from "./birthday.ts";
 export type Library = {
+  birthdays?: Record<string, string>;
   relationships?: Relationship[];
   conversations: Conversation[];
   people: Person[];

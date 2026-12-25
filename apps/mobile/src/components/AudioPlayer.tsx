@@ -1,3 +1,4 @@
+import {useDevice} from "../state/DevicePreferences";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
@@ -14,6 +15,7 @@ export function AudioPlayer({
   position?:number;
   seek?: { time: number; nonce: number };
 }) {
+  const {palette}=useDevice();
   const [uri, setUri] = useState<string | null>(null);
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
@@ -52,7 +54,7 @@ export function AudioPlayer({
   return (
     <View
       style={{
-        backgroundColor: colors.soft,
+        backgroundColor: palette.soft,
         borderRadius: 22,
         padding: 16,
         gap: 16,
@@ -101,7 +103,7 @@ export function AudioPlayer({
         style={{
           height: 5,
           borderRadius: 4,
-          backgroundColor: colors.line,
+          backgroundColor: palette.line,
           overflow: "hidden",
         }}
       >

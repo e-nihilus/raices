@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { FamilyExplorer } from "../../components/FamilyExplorer";
+import {preference} from "../../lib/preferences";
+import {useState} from "react";
 import { View, useWindowDimensions } from "react-native";
 import { router, type Href } from "expo-router";
 import { Button, Copy, Empty, Screen } from "../../components/ui";
@@ -13,7 +13,7 @@ function openPerson(id: string) {
 
 export default function Family() {
   const compact = useWindowDimensions().width < 560;
-  const { data, demo, syncState, refresh } = useLibrary();
+  const { data, preferences, demo,user, syncState, refresh } = useLibrary();
   const [retrying, setRetrying] = useState(false);
 
   const [center, setCenter] = useState("");
@@ -69,22 +69,13 @@ export default function Family() {
       )}
       {!demo && syncState === "ready" && !data.people.length && <ReferencePerson />}
       {!demo && syncState === "ready" && data.people.length > 0 && !data.referencePersonId && (
-        <Copy kind="small">
-          No encontramos una única ficha para tu cuenta. Comprueba en Ajustes que tu nombre y tus dos apellidos coincidan con una sola persona del árbol.
-        </Copy>
-      )}
-      {data.people.length > 0 && (
-        <FamilyExplorer
-          data={data}
-          start={start}
-          focus={focus}
-          change={setCenter}
-        />
+        <Button secondary label="Elegir mi ficha de referencia" onPress={()=>router.push(preference("reference"))}/>
       )}
       {data.people.length > 0 && (
         <FamilyTreeMap
-          key={focus}
+          key={JSON.stringify([focus, preferences.treeView, data.referencePersonId])}
           focusId={focus}
+          explorer={{ data, start, focus, change: setCenter }}
           people={data.people}
           relationships={data.relationships}
           referencePersonId={data.referencePersonId}
@@ -98,6 +89,7 @@ export default function Family() {
           conversaciones o documentos.
         </Copy>
       )}
+      {!!user&&!demo&&!data.people.length&&<Button secondary icon="users" label="Familia y conexiones" onPress={()=>router.push(preference("connections"))}/>}
       {!data.people.length && (
         <Empty
           title="Las historias nos conectan"

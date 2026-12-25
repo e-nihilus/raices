@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID as uuid } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { saveAudio, readAudio, deleteAudio } from "../src/audio.ts";
 import { saveDocumentFile, deleteDocumentFile } from "../src/documents.ts";
 import { biography, profilePieces, type Library } from "@raices/shared";
@@ -82,7 +82,7 @@ test("M4 · permisos, etiquetas, revisión privada, copia de audio y revocación
     });
   const account = async (username: string) =>
     (
-      await call("", "/auth/register", { username, password: "abc-test-1234" })
+      await call("", "/fixtures/legacy", { username, password: "abc-test-1234" })
     ).json();
   try {
     const a = await account("prueba1"),

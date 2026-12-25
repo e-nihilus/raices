@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 
 test("cuentas por nombre: duplicados, sesiones y datos separados", async () => {
   const db = createDatabase(":memory:");
@@ -26,7 +26,7 @@ test("cuentas por nombre: duplicados, sesiones y datos separados", async () => {
       (await fetch(`${base}/auth/username-available?username=Ana`)).status,
       200,
     );
-    const first = await post("/auth/register", "Ana");
+    const first = await post("/fixtures/legacy", "Ana");
     assert.equal(first.status, 201);
     const ana = await first.json();
     assert.equal(ana.user.username, "Ana");
@@ -40,7 +40,7 @@ test("cuentas por nombre: duplicados, sesiones y datos separados", async () => {
       ).json(),
       { available: false },
     );
-    const duplicate = await post("/auth/register", "aNa");
+    const duplicate = await post("/fixtures/legacy", "aNa");
     assert.equal(duplicate.status, 409);
     assert.match((await duplicate.json()).error, /ya está seleccionado/);
     assert.equal(
@@ -51,7 +51,7 @@ test("cuentas por nombre: duplicados, sesiones y datos separados", async () => {
     assert.equal(login.status, 200);
     const anaLogin = await login.json();
     assert.equal(anaLogin.user.id, ana.user.id);
-    const bea = await (await post("/auth/register", "Bea")).json();
+    const bea = await (await post("/fixtures/legacy", "Bea")).json();
     const [anaFamily] = await db.all(
       "SELECT family_id FROM app_family_members WHERE user_id=?",
       [ana.user.id],

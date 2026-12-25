@@ -1,4 +1,7 @@
-import {KeyboardFocus} from "../components/KeyboardFocus";
+import {DeviceProvider,useDevice} from "../state/DevicePreferences";
+import {DeviceNotices} from "../components/DeviceNotices";
+import { DeviceLock } from "../components/DeviceLock";
+import { KeyboardFocus } from "../components/KeyboardFocus";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular";
@@ -11,41 +14,69 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LibraryProvider, useLibrary } from "../state/LibraryProvider";
 import { colors, Copy, Icon } from "../components/ui";
 import { apiUrl } from "../lib/api";
-import Settings from "./settings";
+import { AccountAccess } from "../components/AccountAccess";
+import {completeGoogleRedirect} from "../lib/google";
+completeGoogleRedirect();
 function Shell() {
-  const { error: actionError, setError, loaded, user, syncError, setSyncError } = useLibrary();
+  const {palette,dark,reduced}=useDevice();
+  const {
+    error: actionError,
+    setError,
+    loaded,
+    user,
+    syncError,
+    setSyncError,
+  } = useLibrary();
   const error = actionError || syncError;
   if (!loaded)
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <Copy kind="heading" style={{ color: colors.primary }}>Origins</Copy>
-        <ActivityIndicator accessibilityLabel="Cargando Origins" color={colors.primary} />
+        <Copy kind="heading" style={{ color: colors.primary }}>
+          Origins
+        </Copy>
+        <ActivityIndicator
+          accessibilityLabel="Cargando Origins"
+          color={colors.primary}
+        />
       </View>
     );
   return (
     <View style={{ flex: 1 }}>
-      <KeyboardFocus/>
+      <StatusBar style={dark?"light":"dark"}/>
+      <KeyboardFocus />
       {apiUrl && !user ? (
-        <Settings />
+        <AccountAccess />
       ) : (
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="recording" options={{ gestureEnabled: false }} />
-          <Stack.Screen name="interview" options={{ gestureEnabled: false }} />
-        </Stack>
+        <DeviceLock key={user} user={user}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: reduced?"none":"default",
+              contentStyle: { backgroundColor: palette.bg },
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen
+              name="recording"
+              options={{ gestureEnabled: false }}
+            />
+            <Stack.Screen
+              name="interview"
+              options={{ gestureEnabled: false }}
+            />
+          </Stack>
+          {user&&<DeviceNotices/>}
+        </DeviceLock>
       )}
       {Boolean(error) && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLiveRegion="assertive" accessibilityLabel={error+". Cerrar aviso"}
+          accessibilityLiveRegion="assertive"
+          accessibilityLabel={error + ". Cerrar aviso"}
           onPress={() => {
             if (actionError) setError("");
-            if (!actionError || syncError.startsWith(actionError)) setSyncError("");
+            if (!actionError || syncError.startsWith(actionError))
+              setSyncError("");
           }}
           style={{
             position: "absolute",
@@ -54,7 +85,7 @@ function Shell() {
             right: 16,
             padding: 18,
             borderRadius: 18,
-            backgroundColor: "#ffeadf",
+            backgroundColor: palette.warm,
             flexDirection: "row",
             gap: 12,
             alignItems: "center",
@@ -88,15 +119,19 @@ export default function RootLayout() {
           justifyContent: "center",
         }}
       >
-        <ActivityIndicator accessibilityLabel="Cargando Origins" color={colors.primary} />
+        <ActivityIndicator
+          accessibilityLabel="Cargando Origins"
+          color={colors.primary}
+        />
       </View>
     );
   return (
     <SafeAreaProvider>
+      <DeviceProvider>
       <LibraryProvider>
-        <StatusBar style="dark" />
         <Shell />
       </LibraryProvider>
+      </DeviceProvider>
     </SafeAreaProvider>
   );
 }

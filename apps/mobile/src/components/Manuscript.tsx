@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
 import {
   compareManuscript,
   reviewSavings,
   type ManuscriptLine,
 } from "@raices/shared";
-import { Button, Card, Copy, colors } from "./ui";
 const input = {
   minHeight: 46,
   borderWidth: 1,

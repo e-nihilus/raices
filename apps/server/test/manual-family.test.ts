@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { resolveReferencePerson, saveExtraction } from "../src/store.ts";
 import { kinshipLabels } from "../../mobile/src/components/family-kinship.ts";
 import { inferFamilySurnames } from "../../mobile/src/components/family-surnames.ts";
@@ -16,7 +16,7 @@ test("alta manual, referencia y revisión de una identidad en un recuerdo", asyn
   const base = `http://127.0.0.1:${address.port}`;
   try {
     const account = await (
-      await fetch(`${base}/auth/register`, {
+      await fetch(`${base}/fixtures/legacy`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -128,7 +128,7 @@ test("alta manual, referencia y revisión de una identidad en un recuerdo", asyn
     data = await (await fetch(`${base}/library`, { headers })).json();
     assert.equal(data.referencePersonId, me);
     const outsider = await (
-      await fetch(`${base}/auth/register`, {
+      await fetch(`${base}/fixtures/legacy`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -453,7 +453,7 @@ test("al añadir una pareja solo se vinculan los hijos elegidos", async () => {
   const base = `http://127.0.0.1:${address.port}`;
   try {
     const account = await (
-      await fetch(`${base}/auth/register`, {
+      await fetch(`${base}/fixtures/legacy`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

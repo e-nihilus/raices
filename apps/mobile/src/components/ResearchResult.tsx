@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Linking, View, TextInput } from "react-native";
+import { Linking, View } from "react-native";
+import { Field as TextInput , Badge, Button, Copy, styles, colors } from "./ui";
 import { router } from "expo-router";
 import type {
   SourceSearch,
@@ -8,7 +9,6 @@ import type {
 } from "@raices/shared";
 import { request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
-import { Badge, Button, Copy, styles, colors } from "./ui";
 
 const labels = {
   pending: "Propuesta pendiente",

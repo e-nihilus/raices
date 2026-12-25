@@ -121,11 +121,11 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     "SELECT c.*,(SELECT COUNT(*) FROM interview_originals i WHERE i.conversation_id=c.id) AS original_count,(SELECT report FROM interview_comparisons r WHERE r.conversation_id=c.id) AS comparison FROM conversations c WHERE c.family_id=? ORDER BY created_at DESC",
     [familyId],
   );
-  const people = (
-    await db.all("SELECT * FROM people WHERE family_id=? ORDER BY name", [
-      familyId,
-    ])
-  ).map(personFrom);
+  const personRows = await db.all(
+    "SELECT p.*, CAST(b.birth_date AS TEXT) AS birth_date FROM people p LEFT JOIN person_birthdays b ON b.person_id=p.id WHERE p.family_id=? ORDER BY p.name",
+    [familyId],
+  );
+  const people = personRows.map(personFrom);
   const pendingRows = await db.all("SELECT cpp.person_id,cpp.conversation_id FROM conversation_pending_people cpp JOIN people p ON p.id=cpp.person_id WHERE p.family_id=?", [familyId]);
   const pendingIds = new Set(pendingRows.map((row) => row.person_id));
   const audioRows = await db.all("SELECT * FROM audio_relationship_assertions WHERE family_id=?", [familyId]);
@@ -249,6 +249,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   result.relationships = uniqueFamilyLinks(result.relationships!.sort((a, b) => Number(citationIds.has(a.id)) - Number(citationIds.has(b.id))));
   result.people = people.filter((person) => visibleIds.has(person.id) && !pendingIds.has(person.id));
   const visible = new Set(result.people.map((p) => p.id));
+  const dated = personRows.filter(row => row.birth_date && visible.has(row.id));
+  if (dated.length) result.birthdays = Object.fromEntries(dated.map(row => [row.id, row.birth_date]));
   for (const doc of result.documents) {
     for (const person of doc.people || []) {
       if (visible.has(person.id)) continue;
@@ -266,7 +268,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   }
   if (userId) {
     const [account] = await db.all("SELECT u.username,p.first_name,p.surname1,p.surname2 FROM app_users u LEFT JOIN account_profiles p ON p.user_id=u.id WHERE u.id=?", [userId]);
-    const profileName = account?.first_name && account?.surname1 && account?.surname2 ? `${account.first_name} ${account.surname1} ${account.surname2}` : null;
+    const profileName = account?.first_name && account?.surname1 ? [account.first_name, account.surname1, account.surname2].filter(Boolean).join(" ") : null;
     result.referencePersonId = result.people.some((person) => person.id === explicitReference) ? explicitReference : resolveReferencePerson(result.people, profileName, account?.username || null);
   }
   const participantRows = await db.all(
@@ -647,6 +649,11 @@ export async function mergePeople(
       if (reason) throw new FamilyConflict(reason);
       remaining.push(link);
     }
+    const birthdays = await tx.all("SELECT person_id, CAST(birth_date AS TEXT) AS date FROM person_birthdays WHERE person_id IN (?,?)", [sourceId,targetId]);
+    if (birthdays.length === 2 && birthdays[0].date !== birthdays[1].date)
+      throw new FamilyConflict("Las fichas tienen fechas de nacimiento distintas. Revísalas antes de unirlas.");
+    if (birthdays.length === 1 && birthdays[0].person_id === sourceId)
+      await tx.all("UPDATE person_birthdays SET person_id=? WHERE person_id=?", [targetId,sourceId]);
     await tx.all("UPDATE segment_speakers SET person_id=?, revision=revision+1 WHERE person_id=?",[targetId,sourceId]);
     await tx.all("INSERT INTO conversation_participants(conversation_id,person_id) SELECT conversation_id,? FROM conversation_participants WHERE person_id=? ON CONFLICT DO NOTHING",[targetId,sourceId]);
     await tx.all("UPDATE conversation_speakers SET person_id=?, revision=revision+1 WHERE person_id=? AND conversation_id IN (SELECT id FROM conversations WHERE family_id=?)", [targetId, sourceId, familyId]);

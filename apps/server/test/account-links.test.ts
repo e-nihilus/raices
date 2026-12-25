@@ -1,8 +1,9 @@
+import sharp from "sharp";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 
 test("perfiles, homónimos y solicitudes requieren consentimiento sin compartir bibliotecas", async () => {
   const db = createDatabase(":memory:");
@@ -23,7 +24,7 @@ test("perfiles, homónimos y solicitudes requieren consentimiento sin compartir 
   try {
     const register = async (username: string) =>
       (
-        await call("/auth/register", "", "POST", {
+        await call("/fixtures/legacy", "", "POST", {
           username,
           password: "password-123",
         })
@@ -188,6 +189,78 @@ test("perfiles, homónimos y solicitudes requieren consentimiento sin compartir 
         .length,
       0,
     );
+    const network = async (token: string) =>
+      (await (await call("/family-links/network", token)).json()).accounts;
+    assert.deepEqual(await network(a.token), ["ana2", "ana3"]);
+    const revoke = "/family-links/" + id + "/revoke";
+    assert.equal(
+      (await call(revoke, c.token, "POST", { status: "accepted" })).status,
+      409,
+    );
+    assert.equal(
+      (await call(revoke, b.token, "POST", { status: "pending" })).status,
+      409,
+    );
+    assert.equal(
+      (await call(revoke, a.token, "POST", { status: "accepted" })).status,
+      200,
+    );
+    assert.deepEqual(await network(a.token), []);
+    assert.deepEqual(await network(c.token), ["ana2"]);
+    const short = { firstName: "Ana", surname1: "López" };
+    assert.equal(
+      (await (await call("/profile", a.token, "PUT", short)).json()).profile
+        .discoverable,
+      true,
+    );
+    const lookup = "/account-search?q=" + encodeURIComponent("Ana López");
+    assert.equal(
+      (await (await call(lookup, b.token)).json()).matches[0].name,
+      "Ana López",
+    );
+    assert.equal(
+      (
+        await call("/profile/visibility", a.token, "PATCH", {
+          discoverable: false,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await (await call(lookup, b.token)).json()).matches.length,
+      0,
+    );
+    const upload = async (bytes: Uint8Array) => {
+      const form = new FormData();
+      form.append(
+        "photo",
+        new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+        "test.png",
+      );
+      return fetch(base + "/profile/avatar", {
+        method: "PUT",
+        headers: { authorization: "Bearer " + a.token },
+        body: form,
+      });
+    };
+    assert.equal((await upload(new Uint8Array([0, 1, 2]))).status, 400);
+    const image = await sharp({
+      create: { width: 12, height: 24, channels: 3, background: "#246" },
+    })
+      .png()
+      .toBuffer();
+    assert.equal((await upload(image)).status, 200);
+    const photo = async (token: string) =>
+      (await (await call("/profile/avatar", token)).json()).jpeg;
+    assert.equal(await photo(b.token), null);
+    const meta = await sharp(
+      Buffer.from(await photo(a.token), "base64"),
+    ).metadata();
+    assert.equal(meta.width, 320);
+    assert.equal(meta.height, 320);
+    assert.equal(meta.format, "jpeg");
+    await call("/profile/avatar", a.token, "DELETE");
+    assert.equal(await photo(a.token), null);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();

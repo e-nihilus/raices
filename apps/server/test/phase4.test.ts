@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID as uuid } from "node:crypto";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { answerArchive } from "../../mobile/src/lib/archive-answer.ts";
 import { library } from "../src/store.ts";
 import type { Preview, HistoryEntry } from "@raices/shared";
@@ -25,7 +25,7 @@ test("Correcciones por alcance, versiones concurrentes y procedencia por familia
       });
     const register = async (username: string) =>
       (
-        await call("/auth/register", "", { username, password: "password-123" })
+        await call("/fixtures/legacy", "", { username, password: "password-123" })
       ).json();
     const a = await register("primera"),
       b = await register("segunda"),

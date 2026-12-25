@@ -137,3 +137,33 @@ test("una caída del directo conserva el último parcial sin concatenar sus revi
     globalThis.WebSocket = original;
   }
 });
+
+test("el directo sustituye el icono solo en la pareja indicada", () => {
+  const people = [
+    me,
+    { ...me, id: "a", name: "Ana" },
+    { ...me, id: "b", name: "Emilio" },
+  ];
+  const links = [
+    { id: "1", fromId: "me", toId: "a", type: "pareja", claimId: "" },
+    { id: "2", fromId: "me", toId: "b", type: "expareja", claimId: "" },
+  ];
+  const live = liveProjection(people, links, {
+    people: people.map((p) => ({ key: p.id, name: p.name, existingId: p.id })),
+    links: [
+      { from: "a", to: "me", type: "divorcio", quote: "Me divorcié de Ana" },
+      { from: "me", to: "b", type: "cónyuge", quote: "Me casé con Emilio" },
+    ],
+    question: null,
+    warnings: [],
+  });
+  assert.equal(live.pending, 0);
+  assert.deepEqual(
+    live.relationships.map((r) => r.type),
+    ["divorcio", "cónyuge"],
+  );
+  assert.deepEqual(
+    links.map((r) => r.type),
+    ["pareja", "expareja"],
+  );
+});

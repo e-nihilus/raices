@@ -1,3 +1,4 @@
+import { useDevice } from "../state/DevicePreferences";
 import React from "react";
 import {
   ActivityIndicator,
@@ -5,6 +6,8 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
+  type TextInputProps,
   View,
   type TextProps,
   type ViewStyle,
@@ -27,19 +30,73 @@ export const colors = {
   peach: "#ffdbca",
   white: "#ffffff",
 };
+function useInk() {
+  const { palette } = useDevice();
+  return (color: ColorValue | undefined) => {
+    if (
+      color === colors.primary ||
+      color === colors.sage ||
+      color === "#244938"
+    )
+      return palette.primary;
+    if (color === colors.muted) return palette.muted;
+    if (color === colors.ink) return palette.ink;
+    if (color === colors.terra) return palette.terra;
+    return color;
+  };
+}
+export function Field({ style, ...props }: TextInputProps) {
+  const { prefs, palette } = useDevice();
+  const size = StyleSheet.flatten(style)?.fontSize ?? 16;
+  return (
+    <TextInput
+      {...props}
+      placeholderTextColor={palette.muted}
+      style={[
+        style,
+        {
+          fontSize: size * prefs.scale,
+          color: palette.ink,
+          backgroundColor: palette.soft,
+          borderColor: prefs.contrast ? palette.ink : "#78877c",
+        },
+      ]}
+    />
+  );
+}
 export function Copy({
+  fixed = false,
   children,
   kind = "body",
   style,
   ...props
-}: TextProps & { kind?: "body" | "title" | "heading" | "small" | "label" }) {
+}: TextProps & { fixed?: boolean; kind?: "body" | "title" | "heading" | "small" | "label" }) {
+  const { prefs } = useDevice();
+  const ink = useInk();
+  const base: import("react-native").TextStyle = StyleSheet.flatten([
+    styles[kind],
+    style,
+  ]);
+  const factor = fixed ? 1 : prefs.scale;
   return (
     <Text
       accessibilityRole={
         kind === "heading" || kind === "title" ? "header" : undefined
       }
       {...props}
-      style={[styles[kind], style]}
+      style={[
+        base,
+        !fixed && {
+          color: ink(base.color),
+          fontSize: (base.fontSize ?? 16) * factor,
+          lineHeight: (base.lineHeight ?? 25) * factor,
+          flexShrink: base.flexShrink ?? 1,
+        },
+        prefs.simpleFont &&
+          base.fontFamily?.startsWith("Newsreader") && {
+            fontFamily: "JakartaSemi",
+          },
+      ]}
     >
       {children}
     </Text>
@@ -54,6 +111,7 @@ export function Icon({
   size?: number;
   color?: ColorValue;
 }) {
+  const ink = useInk();
   return (
     <Feather
       accessible={false}
@@ -62,7 +120,7 @@ export function Icon({
       aria-hidden
       name={name}
       size={size}
-      color={color}
+      color={ink(color)}
     />
   );
 }
@@ -83,6 +141,7 @@ export function Button({
   loading?: boolean;
   style?: ViewStyle;
 }) {
+  const { palette, prefs } = useDevice();
   return (
     <Pressable
       accessibilityRole="button"
@@ -94,6 +153,13 @@ export function Button({
         styles.button,
         secondary && styles.secondary,
         style,
+        {
+          backgroundColor: secondary
+            ? palette.soft
+            : (style?.backgroundColor ?? palette.accent),
+        },
+        secondary &&
+          prefs.contrast && { borderWidth: 1, borderColor: palette.primary },
         { opacity: disabled || loading ? 0.5 : pressed ? 0.8 : 1 },
       ]}
     >
@@ -124,7 +190,27 @@ export function Card({
   children: React.ReactNode;
   style?: ViewStyle;
 }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  const { dark, prefs, palette } = useDevice();
+  const tint = style?.backgroundColor;
+  const surface = dark
+    ? tint === "#fff2e7" || tint === "#fff0e8" || tint === "#f5f1eb"
+      ? palette.warm
+      : tint && tint !== colors.white
+        ? palette.soft
+        : palette.card
+    : (tint ?? palette.card);
+  return (
+    <View
+      style={[
+        styles.card,
+        style,
+        { backgroundColor: surface, borderColor: palette.line },
+        prefs.contrast && { borderWidth: 1 },
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 export function Badge({
   children,
@@ -133,8 +219,22 @@ export function Badge({
   children: React.ReactNode;
   warm?: boolean;
 }) {
+  const { palette, dark } = useDevice();
   return (
-    <View style={[styles.badge, warm && { backgroundColor: colors.peach }]}>
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor: warm
+            ? dark
+              ? palette.warm
+              : colors.peach
+            : dark
+              ? palette.mint
+              : "#e3f0e6",
+        },
+      ]}
+    >
       <Copy
         kind="small"
         style={{ color: warm ? colors.terra : colors.primary }}
@@ -150,18 +250,21 @@ export function Screen({
   title,
   scroll = true,
   wide = false,
+  hideSettings = false,
 }: {
   children: React.ReactNode;
   back?: boolean;
   title?: string;
   scroll?: boolean;
   wide?: boolean;
+  hideSettings?: boolean;
 }) {
+  const { palette } = useDevice();
   const insets = useSafeAreaInsets();
   const library = useLibrary();
   return (
     <View
-      style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}
+      style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}
     >
       <View style={[styles.header, wide && { maxWidth: 1280 }]}>
         <View style={[styles.row, { flex: 1 }]}>
@@ -177,7 +280,7 @@ export function Screen({
               <Icon name="arrow-left" />
             </Pressable>
           ) : (
-            <View style={styles.logo}>
+            <View style={[styles.logo, { backgroundColor: palette.mint }]}>
               <Icon name="git-branch" size={20} />
             </View>
           )}
@@ -185,20 +288,22 @@ export function Screen({
             {title || "Origins"}
           </Copy>
         </View>
-        <Pressable
-          accessibilityLabel="Ajustes"
-          accessibilityRole="button"
-          onPress={() => router.push("/settings")}
-          style={styles.iconButton}
-        >
-          <Icon name="settings" />
-        </Pressable>
+        {!hideSettings && (
+          <Pressable
+            accessibilityLabel="Ajustes"
+            accessibilityRole="button"
+            onPress={() => router.push("/settings")}
+            style={styles.iconButton}
+          >
+            <Icon name="settings" />
+          </Pressable>
+        )}
       </View>
       {library.demo && (
         <Pressable
           onPress={() => library.setDemo(false)}
           accessibilityRole="button"
-          style={styles.demo}
+          style={[styles.demo, { backgroundColor: palette.warm }]}
         >
           <Copy
             kind="small"
@@ -236,9 +341,10 @@ export function Empty({
   text: string;
   action?: React.ReactNode;
 }) {
+  const { palette } = useDevice();
   return (
     <Card style={{ alignItems: "center", paddingVertical: 36, gap: 14 }}>
-      <View style={styles.logo}>
+      <View style={[styles.logo, { backgroundColor: palette.mint }]}>
         <Icon name="book-open" />
       </View>
       <Copy kind="heading" style={{ textAlign: "center" }}>

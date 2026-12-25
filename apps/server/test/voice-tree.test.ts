@@ -216,7 +216,7 @@ test("una aclaración aporta evidencia, la pregunta no, y los turnos repetidos s
 });
 
 test("el diálogo autenticado permite escuchar la duda y contestar sin modificar el árbol", async () => {
-  const { createApp } = await import("../src/app.ts");
+  const { createApp } = await import("./legacy-fixture.ts");
   const db = createDatabase(":memory:");
   const server = createApp(db).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -241,7 +241,7 @@ test("el diálogo autenticado permite escuchar la duda y contestar sin modificar
   try {
     token = (
       await (
-        await post("/auth/register", {
+        await post("/fixtures/legacy", {
           username: "VozPrueba",
           password: "prueba-familia-123",
         })
@@ -332,5 +332,116 @@ test("el diálogo autenticado permite escuchar la duda y contestar sin modificar
       else process.env[k] = v;
     server.close();
     await db.close();
+  }
+});
+
+test("el estado por voz se actualiza en ambos sentidos, conserva otros vínculos y se deshace", async () => {
+  const { db, family, user, me, batch, apply, undo } = await setup();
+  try {
+    batch.links = [
+      { fromId: "new-1", toId: me, type: "pareja" },
+      { fromId: me, toId: "new-2", type: "separación" },
+    ];
+    await apply();
+    const data = await library(db, family);
+    const partner = data.people.find((p) => p.name === "Luis")!.id;
+    const change = {
+      id: randomUUID(),
+      people: [],
+      links: [
+        { fromId: me, toId: partner, type: "cónyuge", previousType: "pareja" },
+      ],
+    };
+    await applyVoiceTree(db, family, user, change);
+    await applyVoiceTree(db, family, user, change);
+    const types = async () =>
+      (await library(db, family)).relationships!.map((r) => r.type).sort();
+    assert.deepEqual(await types(), ["cónyuge", "separación"]);
+    await assert.rejects(
+      applyVoiceTree(db, family, user, { ...change, id: randomUUID() }),
+      FamilyConflict,
+    );
+    await assert.rejects(undo(), FamilyConflict);
+    await undoVoiceTree(db, family, user, change.id);
+    assert.deepEqual(await types(), ["pareja", "separación"]);
+    await undo();
+    assert.equal((await library(db, family)).people.length, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("el dictado exige evidencia del estado y rechaza negaciones, parejas inferidas y estados contradictorios", async () => {
+  const original = globalThis.fetch,
+    key = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test";
+  try {
+    const people = [
+      "Lucía",
+      "Ana",
+      "Eva",
+      "Luis",
+      "Mario",
+      "Inés",
+      "Joan",
+      "Elena",
+    ].map((name, i) => ({
+      name,
+      id: String(i),
+      aliases: [],
+      candidateIds: [],
+    }));
+    const links = [
+      ["p1", "divorcio", "Me divorcié de Ana"],
+      ["p2", "cónyuge", "Estoy casada con Eva"],
+      ["p3", "pareja", "Luis y yo tenemos hijos"],
+      ["p4", "cónyuge", "estamos casados"],
+      ["p5", "separación", "Me separé de Inés"],
+      ["p6", "pareja", "Joan es mi novio"],
+      ["p7", "pareja", "Elena es mi pareja"],
+      ["p7", "expareja", "Elena es mi ex"],
+    ].map(([to, type, quote]) => ({ from: "yo", to, type, quote }));
+    const text = links
+      .map((l) => (l.to === "p4" ? "Mario y yo no estamos casados" : l.quote))
+      .join(". ");
+    globalThis.fetch = async () =>
+      Response.json({
+        id: "resp",
+        object: "response",
+        status: "completed",
+        output: [
+          {
+            id: "msg",
+            type: "message",
+            role: "assistant",
+            status: "completed",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  additions: [],
+                  links,
+                  warnings: [],
+                  question: null,
+                }),
+                annotations: [],
+              },
+            ],
+          },
+        ],
+      });
+    for (const live of [true, false]) {
+      const draft = await proposeVoiceTree(text, people, [], "0", [], live);
+      assert.deepEqual(
+        draft.links.map((l) => l.type),
+        ["divorcio", "cónyuge", "separación", "pareja"],
+      );
+      if (live) assert.equal(draft.question, null);
+      else assert.match(draft.question ?? "", /Elena/);
+    }
+  } finally {
+    globalThis.fetch = original;
+    if (key === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = key;
   }
 });

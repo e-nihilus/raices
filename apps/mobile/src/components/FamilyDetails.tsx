@@ -11,9 +11,11 @@ import { Button, Card, Copy } from "./ui";
 export function FamilyDetails({
   people,
   links,
+  embedded = false,
 }: {
   people: Person[];
   links: Relationship[];
+  embedded?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const names = new Map(people.map((p) => [p.id, p.name]));
@@ -44,12 +46,14 @@ export function FamilyDetails({
   );
   return (
     <>
-      <Button
-        secondary
-        label={open ? "Cerrar vínculos" : "Ver vínculos y filiaciones"}
-        onPress={() => setOpen(!open)}
-      />
-      {open && (
+      {!embedded && (
+        <Button
+          secondary
+          label={open ? "Cerrar vínculos" : "Ver vínculos y filiaciones"}
+          onPress={() => setOpen(!open)}
+        />
+      )}
+      {(embedded || open) && (
         <Card>
           <Copy kind="heading">Vínculos registrados</Copy>
           {other.map((r) => (

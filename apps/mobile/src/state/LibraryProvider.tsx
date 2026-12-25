@@ -1,3 +1,5 @@
+import { usePreferences } from "./usePreferences";
+import { preferencesSchema } from "@raices/shared";
 import { syncMessage } from "../lib/sync-error";
 import React, {
   createContext,
@@ -8,7 +10,7 @@ import React, {
   useState,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { randomUUID } from "expo-crypto";
 import {
   AudioModule,
@@ -28,7 +30,8 @@ import {
   restoreAuth,
   uploadConversation,
 } from "../lib/api";
-import { persistAudio, removeAudio, shareJson } from "../lib/audio-files";
+import {backup,releasable,storageReport} from "../lib/backup";
+import { persistAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
 function useLibraryState() {
@@ -39,6 +42,7 @@ function useLibraryState() {
         !process.env.EXPO_PUBLIC_API_URL,
     ),
     [syncState, setSyncState] = useState<"pending" | "ready" | "failed">("pending"),
+    [lastSync,setLastSync]=useState<string>(),
     [syncError, setSyncError] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -51,6 +55,7 @@ function useLibraryState() {
   const [participantIds,setParticipantIds]=useState<string[]>([]);
   const current = useRef(data);
   const cacheKey = useRef("raices-library-local-v1");
+  const accountPreferences = usePreferences(user);
   const uploading = useRef(new Set<string>());
   const actionLock = useRef(false);
   const scope = useRef(0);
@@ -108,9 +113,11 @@ function useLibraryState() {
         throw new Error();
       latestResponse.current = sequence;
       phase = "storage";
+      const syncedAt=new Date().toISOString();
       const ids = new Set(remote.conversations.map((c) => c.id));
       await commit((previous) => ({
         ...remote,
+        syncedAt,
         conversations: [
           ...remote.conversations.map((c) => ({
             ...c,
@@ -122,6 +129,7 @@ function useLibraryState() {
         ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       }));
       if (stale()) return;
+      setLastSync(syncedAt);
       setSyncState("ready");
       setSyncError("");
     } catch (cause) {
@@ -152,6 +160,7 @@ function useLibraryState() {
       if (!active || generation !== scope.current) return;
       cacheKey.current = key;
       current.current = saved ? JSON.parse(saved) : empty;
+      setLastSync((current.current as Library & {syncedAt?:string}).syncedAt);
       setData(current.current);
       setLoaded(true);
       setUser(identity);
@@ -215,13 +224,44 @@ function useLibraryState() {
       clearInterval(timer);
     };
   }, [loaded, user, refresh]);
+  // A revoked device may have an idle, cached tree with no sync jobs.
+  useEffect(() => {
+    if (!loaded || !apiUrl || !user || recording) return;
+    let pending = false;
+    const validate = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        await request("/auth/me", {}, 10000);
+      } catch {
+        // Only a definitive 401 clears the session. Offline work stays local.
+      } finally {
+        pending = false;
+      }
+    };
+    const foreground = AppState.addEventListener("change", (state) => {
+      if (state === "active") void validate();
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void validate();
+    }, 60000);
+    return () => {
+      foreground.remove();
+      clearInterval(timer);
+    };
+  }, [loaded, user, recording]);
   const send = useCallback(
-    async (c: Conversation) => {
+    async (c: Conversation, automatic = false) => {
       if (uploading.current.has(c.id)) return;
       uploading.current.add(c.id);
       setNetworkBusy(true);
       const generation = scope.current;
       try {
+        // Confirm the current account setting before transmitting any audio.
+        if (automatic) {
+          const prefs = preferencesSchema.parse(await request("/preferences", {}, 8000));
+          if (generation !== scope.current || !prefs.autoSend) return;
+        }
         const result = await uploadConversation(c);
         if (generation !== scope.current) return;
         const latest = current.current.conversations.find((x) => x.id === c.id);
@@ -280,7 +320,8 @@ function useLibraryState() {
     if (Platform.OS !== "web" && uri !== audioUri)
       await removeAudio(uri).catch(() => {});
     router.replace({ pathname: "/saved", params: { id } });
-    if (apiUrl && user) void run(() => send(c));
+    if (apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
+      void run(() => send(c, true));
   };
   const start = async (mode: "listen" | "interview" = "listen") => {
     if (mode === "interview") {
@@ -387,13 +428,53 @@ function useLibraryState() {
       conversations: previous.conversations.filter((c) => c.id !== id),
     }));
   };
+  const cleanCopies=async(ids:string[])=>{
+    if(!user||demo||!apiUrl||uploading.current.size||recording)throw Error("Espera a que termine la grabación o la subida.")
+    const generation=scope.current
+    const chosen=new Set(ids)
+    const sizes=new Map<string,number>()
+    for(const c of current.current.conversations){
+      if(chosen.has(c.id)&&c.audioUri&&c.status==="ready"){
+        const bytes=await audioSize(c.audioUri)
+        if(bytes)sizes.set(c.id,bytes)
+      }
+    }
+    const report=await storageReport()
+    if(generation!==scope.current)return 0
+    const candidates=releasable(current.current,report,sizes)
+    let count=0
+    for(const c of candidates){
+      if(generation!==scope.current)break
+      if(uploading.current.has(c.id)||!c.audioUri)continue
+      await removeAudio(c.audioUri)
+      if(generation!==scope.current)break
+      await commit(prev=>({...prev,conversations:prev.conversations.map(x=>x.id===c.id&&x.audioUri===c.audioUri?{...x,audioUri:undefined}:x)}))
+      count++
+    }
+    return count
+  }
+  const exportComplete=async(progress:(value:string)=>void,cancelled:()=>boolean)=>{
+    const generation=scope.current
+    if(demo||recording||uploading.current.size)throw Error("Termina la grabación o la subida antes de exportar.")
+    await backup(current.current,progress,()=>{
+      if(cancelled())throw Error("Copia cancelada.");
+      if(generation!==scope.current)throw Error("La sesión ha cambiado. Vuelve a exportar.")
+    })
+  }
   const exportData = async () => {
     const generation = scope.current;
+    if (!apiUrl && !demo) {
+      await shareJson(JSON.stringify({ ...current.current, conversations:current.current.conversations.map(({audioUri,...record})=>record), exportedAt: new Date().toISOString() }, null, 2));
+      return;
+    }
     const remote = demo ? { ...demoLibrary, exportedAt: new Date().toISOString() }
       : await request<Library & {exportedAt:string}>("/export");
     if (generation !== scope.current) return;
     // Keep unsent recordings in the personal export, without restoring cached server data.
-    const local = demo ? [] : current.current.conversations.filter(c=>c.status==="local" && !remote.conversations.some(r=>r.id===c.id));
+    const pending = current.current.conversations.filter(c=>c.status==="local");
+    const known = !demo && pending.length ? (await storageReport()).files : [];
+    if(generation!==scope.current)return;
+    const local = demo ? [] : pending.filter(c=>!known.some(f=>f.kind==="audio"&&f.id===c.id)).map(({audioUri,...record})=>record);
     await shareJson(JSON.stringify({...remote,conversations:[...remote.conversations,...local]},null,2));
   };
   const retry = async (c: Conversation) => {
@@ -445,6 +526,7 @@ function useLibraryState() {
     await refresh();
   };
   return {
+    ...accountPreferences,
     data: demo ? demoLibrary : data,
     actualData: data,
     participantIds,setParticipantIds,
@@ -453,7 +535,7 @@ function useLibraryState() {
     loaded,
     error,
     setError,
-    syncState, syncError, setSyncError,
+    syncState, syncError, setSyncError,lastSync,cleanCopies,exportComplete,
     busy,
     networkBusy,
     recording,

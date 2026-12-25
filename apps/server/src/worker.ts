@@ -29,7 +29,10 @@ export async function processNext(
   let stage: "audio" | "transcription" | "extraction" | "save" = "audio";
   try {
     const [conversation] = await db.all(
-      "SELECT * FROM conversations WHERE id=?",
+      `SELECT c.*, p.summary_style FROM conversations c
+       LEFT JOIN media_permissions m ON m.conversation_id=c.id
+       LEFT JOIN account_preferences p ON CAST(p.user_id AS TEXT)=m.manager
+       WHERE c.id=?`,
       [job.conversation_id],
     );
     if (!conversation) return true;
@@ -90,7 +93,7 @@ export async function processNext(
           recordedRelations(db, conversation.family_id),
         ]);
         extraction = await inAttempt(job.attempts, () =>
-          providers.extract(segments, people, relationships),
+          providers.extract(segments, people, relationships, conversation.summary_style ?? "standard"),
         );
         await db.all(
           "UPDATE audio_progress SET facts=? WHERE conversation_id=?",

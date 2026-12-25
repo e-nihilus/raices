@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Switch, TextInput, View } from "react-native";
+import { Switch, View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, colors, styles } from "./ui";
 import {
   familyGraph,
   relativeTypes,
@@ -8,7 +9,6 @@ import {
   manualRelativeRestrictions,
   type Person,
 } from "@raices/shared";
-import { Button, Card, Copy, colors, styles } from "./ui";
 import { request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 

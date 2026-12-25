@@ -1,0 +1,222 @@
+import {useDevice} from "../state/DevicePreferences";
+import { Pressable, View } from "react-native";
+import { defaultPreferences, type Preferences } from "@raices/shared";
+import { useLibrary } from "../state/LibraryProvider";
+import { Button, Card, Copy, Icon, colors, styles } from "./ui";
+
+const panels = {
+  recording: [
+    {
+      key: "recordingMode",
+      title: "Al empezar una conversación",
+      description:
+        "Puedes cambiar de modo antes de grabar. El micrófono solo se activa cuando pulses empezar.",
+      options: [
+        ["listen", "Escuchar"],
+        ["interview", "Entrevistar"],
+      ],
+    },
+    {
+      key: "silenceSeconds",
+      title: "Pausa en entrevistas naturales",
+      description:
+        "Tiempo de silencio antes de pasar a la siguiente pregunta. El modo natural se activa dentro de cada entrevista.",
+      options: [
+        [8, "8 segundos"],
+        [15, "15 segundos"],
+      ],
+    },
+  ],
+  intelligence: [
+    {
+      key: "autoSend",
+      title: "Audios de Escuchar e importaciones",
+      description:
+        "El envío automático sube el audio para transcribirlo y organizar los recuerdos. En modo manual se queda en este dispositivo hasta que elijas enviarlo.",
+      options: [
+        [true, "Enviar automáticamente"],
+        [false, "Enviar cuando yo decida"],
+      ],
+    },
+    {
+      key: "summaryStyle",
+      title: "Extensión de los resúmenes",
+      description:
+        "Para nuevos resúmenes de conversaciones y entrevistas. La IA conserva las dudas y las versiones distintas, incluso en los resúmenes breves.",
+      options: [
+        ["brief", "Breve"],
+        ["standard", "Normal"],
+        ["detailed", "Detallado"],
+      ],
+    },
+  ],
+  tree: [
+    {
+      key: "treeView",
+      title: "Vista inicial en Familia",
+      description:
+        "Elige el encuadre del árbol. Podrás acercarte y moverte como siempre.",
+      options: [
+        ["auto", "Automática"],
+        ["reference", "Centrada en mi ficha"],
+        ["fit", "Árbol completo"],
+      ],
+    },
+    {
+      key: "inferredNames",
+      title: "Apellidos deducidos",
+      description:
+        "Los apellidos sugeridos llevan un asterisco. Ocultarlos no cambia los datos de las fichas.",
+      options: [
+        [true, "Mostrar sugerencias"],
+        [false, "Solo nombres registrados"],
+      ],
+    },
+    {
+      key: "kinshipLabels",
+      title: "Parentescos en las tarjetas",
+      description:
+        "Muestra la relación de cada persona contigo a partir de tu ficha de referencia.",
+      options: [
+        [true, "Mostrar parentescos"],
+        [false, "Ocultar parentescos"],
+      ],
+    },
+  ],
+} as const satisfies Record<
+  string,
+  readonly {
+    [K in keyof Preferences]: {
+      key: K;
+      title: string;
+      description: string;
+      options: readonly (readonly [Preferences[K], string])[];
+    };
+  }[keyof Preferences][]
+>;
+function Panel({ section }: { section: keyof typeof panels }) {
+  const {palette}=useDevice();
+  const {
+    preferences,
+    preferenceStatus: status,
+    updatePreferences,
+    data,
+  } = useLibrary();
+  const items = panels[section];
+  if (status === "failed")
+    return (
+      <Card>
+        <Copy>
+          No se han podido confirmar tus preferencias. Comprueba la conexión y
+          vuelve a cargarlas.
+        </Copy>
+        <Button
+          label="Volver a cargar"
+          onPress={() => void updatePreferences()}
+        />
+      </Card>
+    );
+  if (status === "loading") return <Copy>Cargando preferencias…</Copy>;
+  const saving = status === "saving";
+  return (
+    <>
+      <Copy kind="small" accessibilityLiveRegion="polite">
+        {saving
+          ? "Guardando…"
+          : "Los cambios se guardan automáticamente en tu cuenta."}
+      </Copy>
+      {items.map((item) => (
+        <Card key={item.key}>
+          <Copy kind="heading">{item.title}</Copy>
+          <Copy kind="small">{item.description}</Copy>
+          {item.options.map(([value, label]) => {
+            const selected = preferences[item.key] === value;
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="radio"
+                aria-checked={selected}
+                accessibilityLabel={label}
+                accessibilityState={{
+                  selected,
+                  checked: selected,
+                  disabled: saving,
+                }}
+                disabled={saving}
+                onPress={() => {
+                  if (!selected) void updatePreferences({ [item.key]: value });
+                }}
+                style={({ pressed }) => [
+                  styles.row,
+                  {
+                    paddingHorizontal: 14,
+                    minHeight: 48,
+                    paddingVertical: 10,
+                    borderRadius: 15,
+                    backgroundColor: selected ? palette.mint : palette.soft,
+                    opacity: pressed ? 0.65 : 1,
+                  },
+                ]}
+              >
+                <Copy
+                  kind="label"
+                  style={{
+                    flex: 1,
+                    color: selected ? colors.primary : colors.muted,
+                  }}
+                >
+                  {label}
+                </Copy>
+                <Icon
+                  name={selected ? "check-circle" : "circle"}
+                  size={19}
+                  color={selected ? colors.primary : colors.muted}
+                />
+              </Pressable>
+            );
+          })}
+          {item.key === "treeView" &&
+            preferences.treeView === "reference" &&
+            !data.referencePersonId && (
+              <Copy kind="small">
+                Hasta que elijas tu ficha se usará la vista automática.
+              </Copy>
+            )}
+          {item.key === "autoSend" && (
+            <View style={{ gap: 6 }}>
+              {!preferences.autoSend && (
+                <Copy kind="small">
+                  Si borras los datos de la app o del navegador puedes perder
+                  los audios que no hayas enviado.
+                </Copy>
+              )}
+              <Copy kind="small">
+                Las entrevistas, los documentos y el dictado del árbol se
+                procesan en línea cuando los utilizas.
+              </Copy>
+            </View>
+          )}
+        </Card>
+      ))}
+      <Button
+        secondary
+        label="Restablecer esta sección"
+        icon="refresh-cw"
+        disabled={
+          saving ||
+          items.every(({ key }) => preferences[key] === defaultPreferences[key])
+        }
+        onPress={() =>
+          void updatePreferences(
+            Object.fromEntries(
+              items.map(({ key }) => [key, defaultPreferences[key]]),
+            ),
+          )
+        }
+      />
+    </>
+  );
+}
+export const RecordingSettings = () => <Panel section="recording" />;
+export const AISettings = () => <Panel section="intelligence" />;
+export const TreeSettings = () => <Panel section="tree" />;

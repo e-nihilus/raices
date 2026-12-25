@@ -444,7 +444,7 @@ try {
   );
   await page.goto(web + "/family");
   await page.getByText(/Falta actualizar la base de datos/).waitFor();
-  await button("Centrar en otra persona").waitFor();
+  await button("Buscar y centrar a un familiar").waitFor();
   if (await page.getByText(/No encontramos una única ficha/).count())
     throw Error("Aviso de identidad prematuro");
   await page.unroute(libraryUrl);
@@ -454,8 +454,9 @@ try {
     .getByText(/Falta actualizar la base de datos/)
     .waitFor({ state: "hidden" });
   console.log("Sincronización · caché, migración y reintento OK");
-  await button("Centrar en otra persona").click();
+  await button("Buscar y centrar a un familiar").click();
   await button("Rosa").click();
+  await button("Herramientas").click();
   await button("Ver recorrido entre personas").click();
   await button("Eva Pérez").click();
   await page
@@ -602,52 +603,63 @@ try {
     "M5 · entrevista, dos cortes, recarga y guardado sin duplicar OK",
   );
   await page.goto(web + "/settings");
-  await button("Pruebas de archivo y voces").click();
-  await button("Probar investigación histórica").click();
-  await button("Autorizar y consultar el fondo local").click();
-  await page.getByText(/3 de 3 consultas/).waitFor();
-  for (const [index, label] of [
-    "Útil",
-    "No corresponde",
-    "Útil",
-    "No corresponde",
-  ].entries()) {
-    await button(label).click();
-    await button("✓ " + label).waitFor();
-    if (index < 3) await button("Siguiente registro").click();
+  await button("Información personal").waitFor();
+  await button("Privacidad y permisos").click();
+  await page.getByText("Fichas que comparto",{exact:true}).waitFor();
+  await button("Volver").click();
+  await button("Familia y conexiones").waitFor();
+  if (process.env.EXPO_PUBLIC_ENABLE_PILOTS === "true") {
+    await button("Pruebas de archivo y voces").click();
+    await button("Probar investigación histórica").click();
+    await button("Autorizar y consultar el fondo local").click();
+    await page.getByText(/3 de 3 consultas/).waitFor();
+    for (const [index, label] of [
+      "Útil",
+      "No corresponde",
+      "Útil",
+      "No corresponde",
+    ].entries()) {
+      await button(label).click();
+      await button("✓ " + label).waitFor();
+      if (index < 3) await button("Siguiente registro").click();
+    }
+    await page.getByText(/Comparación con tu revisión/).waitFor();
+    await scale("history-pilot");
+    await page.reload();
+    await button("Probar investigación histórica").click();
+    await page.getByText(/Comparación con tu revisión/).waitFor();
+    await button("Teo Navas Soto").click();
+    await button("4 céntimos simulados").click();
+    await button("Autorizar y consultar el fondo local").click();
+    await page.getByText(/superaría el presupuesto/).waitFor();
+    await button("Salir de la prueba").click();
+    await button("Probar selección de hablantes").click();
+    await button("Empezar selección manual").click();
+    await button("Joel Mar").click();
+    await page.getByLabel("Identificar Voz 2").fill("Nori");
+    await button("Nora Sol").click();
+    await button("Dejar sin identificar").click();
+    await button("Ensayar solo con señales sintéticas").click();
+    await button("Autorizar señal A").click();
+    await button("Autorizar señal B").click();
+    await button("Comparar segunda sesión").click();
+    await page.getByText(/3 pendientes/).waitFor();
+    await button("Confirmar fragmento 1").click();
+    await button("Confirmar fragmento 2").click();
+    await button("Rechazar fragmento 5").click();
+    await page.getByText(/0 pendientes.*2 confirmadas/).waitFor();
+    await scale("voice-pilot");
+    await button("Revocar permiso de A").click();
+    await button("Revocar permiso de B").click();
+    await page.getByText(/Muestras · 0 · Representaciones · 0/).waitFor();
+    await button("Borrar ensayo y permisos").click();
+    await button("Empezar selección manual").waitFor();
+    console.log("M6 · revisión, límites, selección manual y revocación OK");
+  } else {
+    if(await button("Pruebas de archivo y voces").count())throw Error("Pruebas visibles en producción");
+    await page.goto(web+"/pilots");
+    await button("Información personal").waitFor();
   }
-  await page.getByText(/Comparación con tu revisión/).waitFor();
-  await scale("history-pilot");
-  await page.reload();
-  await button("Probar investigación histórica").click();
-  await page.getByText(/Comparación con tu revisión/).waitFor();
-  await button("Teo Navas Soto").click();
-  await button("4 céntimos simulados").click();
-  await button("Autorizar y consultar el fondo local").click();
-  await page.getByText(/superaría el presupuesto/).waitFor();
-  await button("Salir de la prueba").click();
-  await button("Probar selección de hablantes").click();
-  await button("Empezar selección manual").click();
-  await button("Joel Mar").click();
-  await page.getByLabel("Identificar Voz 2").fill("Nori");
-  await button("Nora Sol").click();
-  await button("Dejar sin identificar").click();
-  await button("Ensayar solo con señales sintéticas").click();
-  await button("Autorizar señal A").click();
-  await button("Autorizar señal B").click();
-  await button("Comparar segunda sesión").click();
-  await page.getByText(/3 pendientes/).waitFor();
-  await button("Confirmar fragmento 1").click();
-  await button("Confirmar fragmento 2").click();
-  await button("Rechazar fragmento 5").click();
-  await page.getByText(/0 pendientes.*2 confirmadas/).waitFor();
-  await scale("voice-pilot");
-  await button("Revocar permiso de A").click();
-  await button("Revocar permiso de B").click();
-  await page.getByText(/Muestras · 0 · Representaciones · 0/).waitFor();
-  await button("Borrar ensayo y permisos").click();
-  await button("Empezar selección manual").waitFor();
-  console.log("M6 · revisión, límites, selección manual y revocación OK");
   // Isolate this flow from the preceding scenarios' per-minute request quota.
   // Keep the database and browser session to exercise a real reload.
   await new Promise<void>((resolve) => api.close(() => resolve()));
@@ -703,14 +715,57 @@ try {
   console.log(
     "Relaciones · tarjeta única, hijos compartidos y ambas fichas OK",
   );
+  await button("Añadir cumpleaños").click();
+  const birthdayField = (name: string) =>
+    page.getByLabel(name + " de nacimiento", { exact: true });
+  await birthdayField("Día").fill("29");
+  await birthdayField("Mes").fill("02");
+  await birthdayField("Año").fill("2001");
+  await button("Guardar cumpleaños").click();
+  await page.getByText(/Indica un día, mes y año/).waitFor();
+  await birthdayField("Año").fill("2000");
+  await button("Guardar cumpleaños").click();
+  await page.getByText("29/02/2000", { exact: true }).waitFor();
+  await button("Editar cumpleaños").click();
+  await birthdayField("Día").fill("01");
+  await birthdayField("Mes").fill("01");
+  await button("Guardar cumpleaños").click();
+  await page.getByText("01/01/2000", { exact: true }).waitFor();
+  await page.reload();
+  await page
+    .getByText(new Date().getFullYear() - 2000 + " años", { exact: true })
+    .waitFor();
+  await button("Editar cumpleaños").click();
+  await button("Quitar cumpleaños").click();
+  await button("Confirmar eliminación").click();
+  await button("Añadir cumpleaños").waitFor();
+  if ((await db.all("SELECT * FROM person_birthdays")).length)
+    throw Error("Fecha sin quitar");
+  console.log(
+    "Cumpleaños · validación, alta, cambio, recarga, edad y eliminación OK",
+  );
   await page.context().clearCookies();
   await page.evaluate(() => localStorage.clear());
   await page.goto(web);
-  await page.getByPlaceholder("Nombre de usuario").waitFor();
+  await page.getByPlaceholder("Correo o nombre de usuario").waitFor();
   await scale("signup");
-  await page.getByPlaceholder("Nombre de usuario").fill("pruebados");
-  await page.getByPlaceholder("Contraseña").fill(randomUUID());
+  let otp = "";
+  process.env.RESEND_API_KEY = "test";
+  process.env.AUTH_EMAIL_FROM = "test@example.org";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (input !== "https://api.resend.com/emails") return originalFetch(input, init);
+    otp = JSON.parse(String(init?.body)).text.match(/\d{8}/)[0];
+    return Response.json({ id: "mock" });
+  };
   await click("Crear cuenta");
+  await page.getByPlaceholder("Correo electrónico").fill("test@example.org");
+  await click("Enviar código");
+  await page.getByPlaceholder("Código de 8 cifras").waitFor();
+  globalThis.fetch = originalFetch;
+  await page.getByPlaceholder("Código de 8 cifras").fill(otp);
+  await page.getByPlaceholder("Nueva contraseña").fill(randomUUID());
+  await page.getByRole("button", {name: "Crear cuenta",exact: true}).click();
   await button("Escuchar").waitFor();
   console.log("Alta OK");
 } catch (e) {

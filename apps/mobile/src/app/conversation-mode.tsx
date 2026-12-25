@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRecordingMode } from "../state/usePreferences";
 import { Pressable, View } from "react-native";
 import { Badge, Button, Card, Copy, Icon, Screen, colors, styles } from "../components/ui";
 import { useLibrary } from "../state/LibraryProvider";
@@ -7,7 +7,7 @@ type Mode = "listen" | "interview";
 
 export default function ConversationMode() {
   const lib = useLibrary();
-  const [mode, setMode] = useState<Mode>("listen");
+  const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
   const select = (next: Mode) => setMode(next);
   return (
     <Screen back title="Modo grabación">
@@ -48,6 +48,7 @@ export default function ConversationMode() {
           </Card>
         </Card>
       </Pressable>
+      <Copy kind="small">Pide permiso a quienes participen antes de empezar a grabar.</Copy>
       <Button
         label="Empezar conversación"
         icon="play"

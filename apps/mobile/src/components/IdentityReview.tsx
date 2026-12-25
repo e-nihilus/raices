@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { View, TextInput } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Copy, colors, styles } from "./ui";
 import { router } from "expo-router";
 import { type Person, type Relationship, identityIndex } from "@raices/shared";
 import { candidatesFor } from "../lib/archive-search";
 import { useLibrary } from "../state/LibraryProvider";
-import { Button, Copy, colors, styles } from "./ui";
 
 export function IdentityReview({
   person,

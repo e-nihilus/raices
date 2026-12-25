@@ -1,5 +1,8 @@
 import {
   checkVoiceBatch,
+  voiceChange,
+  previewLinks,
+  coupleType,
   relationshipIdentityKey,
   type Person,
   type Relationship,
@@ -19,8 +22,8 @@ export function liveProjection(
       { ...p, id: p.existingId || "new-" + i },
     ]),
   );
+  let edges = [...relations];
   const all = [...people],
-    edges = [...relations],
     added = new Set<string>(),
     touched = new Set<string>();
   let pending = 0;
@@ -35,12 +38,19 @@ export function liveProjection(
         pending++;
         continue;
       }
-      const relation = { fromId: from.id, toId: to.id, type: link.type };
+      const relation = voiceChange(edges, {
+        fromId: from.id,
+        toId: to.id,
+        type: link.type,
+      });
       if (
-        edges.some(
-          (r) =>
-            relationshipIdentityKey(r) === relationshipIdentityKey(relation),
-        )
+        relation.previousType
+          ? coupleType(relation.previousType) === coupleType(relation.type)
+          : edges.some(
+              (r) =>
+                relationshipIdentityKey(r) ===
+                relationshipIdentityKey(relation),
+            )
       )
         continue;
       const fresh = [from, to].filter((n) => !n.existingId && !added.has(n.id));
@@ -67,7 +77,7 @@ export function liveProjection(
       }
       touched.add(from.id);
       touched.add(to.id);
-      edges.push({ ...relation, id: "live-" + edges.length, claimId: "" });
+      edges = previewLinks(edges, [relation]);
     }
     if (next.length === remaining.length) {
       pending += next.length;

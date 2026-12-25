@@ -1,7 +1,7 @@
+import { apiUrl } from "../lib/api";
 import { useState } from "react";
-import { TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import {
+import { View } from "react-native";
+import { Field as TextInput ,
   Badge,
   Button,
   Card,
@@ -11,6 +11,7 @@ import {
   colors,
   styles,
 } from "../components/ui";
+import { router, useLocalSearchParams } from "expo-router";
 import { useLibrary } from "../state/LibraryProvider";
 export default function Saved() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -86,11 +87,15 @@ export default function Saved() {
         </View>
         <Copy style={{ color: colors.muted }}>
           {c.status === "local"
-            ? "Puedes escuchar este audio sin conexión. Cuando conectes el backend, podrás enviarlo para transcribirlo y extraer personas y acontecimientos."
+            ? "Este audio está en el dispositivo. Para obtener una transcripción y un resumen, envíalo desde aquí o desde Recuerdos."
             : lib.aiConfigured
               ? "El servidor procesará el audio y vinculará cada dato con su fragmento original. Puedes salir de esta pantalla."
               : "El audio está en el servidor. Añade la clave de IA para iniciar la transcripción y la extracción de recuerdos."}
         </Copy>
+        {c.status === "local" && !!apiUrl && !lib.networkBusy && <Button
+          label="Enviar para procesar con IA" icon="upload-cloud" disabled={lib.busy}
+          onPress={()=>void lib.run(()=>lib.retry(c))}
+        />}
       </Card>
       <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
         <View style={styles.row}>

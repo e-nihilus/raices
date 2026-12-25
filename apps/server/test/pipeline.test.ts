@@ -570,3 +570,27 @@ test("M1 · una dirección invertida queda bloqueada con su cita y una razón",a
  assert.equal(data.conversations[0].claims[0].quote,quote);
  }finally{await db.close()}
 });
+
+test("el procesamiento respeta la extensión elegida por quien subió el audio", async () => {
+  const db = createDatabase(":memory:");
+  try {
+    const family = await ensureFamily(db, "user");
+    const id = await conversation(db, family);
+    await db.all("INSERT INTO app_users VALUES(?,?,?,?,?)", ["abc","ana","ana","unused","2026"]);
+    await db.all("INSERT INTO account_preferences(user_id,summary_style) VALUES(?,?)", ["abc","detailed"]);
+    await db.all("INSERT INTO media_permissions(id,conversation_id,manager) VALUES(?,?,?)", ["audio:"+id,id,"abc"]);
+    let selected: string | undefined;
+    await processNext(db, {
+      readAudio: async () => Buffer.from("fixture"),
+      transcribe: async () => segments,
+      extract: async (_segments, _people, _relationships, style) => {
+        selected = style;
+        return extraction;
+      },
+    });
+    assert.equal(selected, "detailed");
+    assert.equal((await library(db, family)).conversations[0].status, "ready");
+  } finally {
+    await db.close();
+  }
+});

@@ -305,7 +305,7 @@ export function MapPerson({
         >
           <Copy
             kind="heading"
-            maxFontSizeMultiplier={1.15}
+            fixed maxFontSizeMultiplier={1.15}
             style={{
               color: dark ? colors.primary : ink,
               fontSize: 21,
@@ -320,7 +320,7 @@ export function MapPerson({
       <Copy
         kind="label"
         numberOfLines={2}
-        maxFontSizeMultiplier={1.15}
+        fixed maxFontSizeMultiplier={1.15}
         style={{
           fontSize: 14,
           lineHeight: 17,
@@ -335,7 +335,7 @@ export function MapPerson({
       {!!role && (
         <Copy
           numberOfLines={1}
-          maxFontSizeMultiplier={1.15}
+          fixed maxFontSizeMultiplier={1.15}
           style={{
             fontFamily: "JakartaSemi",
             fontSize: 11.5,

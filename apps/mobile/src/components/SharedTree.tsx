@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useIsFocused } from "expo-router";
+import { useAccountResource } from "./PersonalSettings";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import type { Person, Relationship } from "@raices/shared";
 import { request } from "../lib/api";
@@ -13,22 +15,27 @@ export function PersonSharing({ personId }: { personId: string }) {
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    request<{ personIds: string[] }>("/shared-tree/mine")
-      .then((result) => {
-        if (active) {
-          setShared(result.personIds.includes(personId));
-          setLoaded(true);
-        }
-      })
-      .catch(() => {
-        if (active) setMessage("No se pudo consultar el estado de esta ficha.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [personId]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setLoaded(false);
+      setMessage("");
+      request<{ personIds: string[] }>("/shared-tree/mine")
+        .then((result) => {
+          if (active) {
+            setShared(result.personIds.includes(personId));
+            setLoaded(true);
+          }
+        })
+        .catch(() => {
+          if (active)
+            setMessage("No se pudo consultar el estado de esta ficha.");
+        });
+      return () => {
+        active = false;
+      };
+    }, [personId]),
+  );
   return (
     <Card>
       <Copy kind="heading">Compartir en la familia conectada</Copy>
@@ -73,34 +80,16 @@ export function PersonSharing({ personId }: { personId: string }) {
 }
 
 export function SharedFamilyTree() {
-  const [data, setData] = useState<SharedData>({
-    people: [],
-    relationships: [],
-  });
+  const focused = useIsFocused();
+  return focused ? <SharedTreeContent /> : null;
+}
+function SharedTreeContent() {
+  const {
+    value: data,
+    notice,
+    reload,
+  } = useAccountResource<SharedData>("/shared-tree");
   const [selected, setSelected] = useState<SharedPerson | null>(null);
-  const [message, setMessage] = useState("");
-  const refresh = useCallback(async () => {
-    try {
-      const result = await request<SharedData>("/shared-tree");
-      setData(result);
-      setMessage("");
-    } catch {
-      setMessage("No se pudo cargar el árbol compartido.");
-    }
-  }, []);
-  useEffect(() => {
-    let active = true;
-    request<SharedData>("/shared-tree")
-      .then((result) => {
-        if (active) setData(result);
-      })
-      .catch(() => {
-        if (active) setMessage("No se pudo cargar el árbol compartido.");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   return (
     <View style={{ gap: 10 }}>
       <Card>
@@ -113,11 +102,18 @@ export function SharedFamilyTree() {
         <Button
           secondary
           label="Actualizar fichas compartidas"
-          onPress={() => void refresh()}
+          disabled={!data}
+          onPress={() => {
+            setSelected(null);
+            reload();
+          }}
         />
-        {!!message && <Copy kind="small">{message}</Copy>}
+        {notice}
       </Card>
-      {data.people.length > 0 && (
+      {data && !data.people.length && (
+        <Copy kind="small">Todavía no han compartido fichas contigo.</Copy>
+      )}
+      {data && data.people.length > 0 && (
         <FamilyTreeMap
           people={data.people}
           relationships={data.relationships}

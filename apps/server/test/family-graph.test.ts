@@ -34,6 +34,7 @@ test("dibuja la familia cuando las relaciones están en inglés", () => {
     "mother",
   ]);
   assert.equal(graph.inferredSiblingParents, true);
+  assert.deepEqual(graph.childrenWithInferredParents, ["second"]);
 });
 
 test("no deduce los padres cuando hay conjuntos contradictorios", () => {
@@ -44,6 +45,7 @@ test("no deduce los padres cuando hay conjuntos contradictorios", () => {
   ]);
   assert.deepEqual([...graph.parentsByChild.get("second")!], ["other"]);
   assert.equal(graph.inferredSiblingParents, false);
+  assert.deepEqual(graph.childrenWithInferredParents, []);
 });
 
 test("conecta la abuela materna con la madre identificada", () => {

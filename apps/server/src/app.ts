@@ -1,3 +1,7 @@
+import {storageRoutes} from "./storage.ts";
+import { identityRoutes, linkRoutes } from "./identity.ts";
+import { securityRoutes } from "./security.ts";
+import { accountSettings } from "./account-settings.ts";
 import {legacyRoutes} from "./legacy.ts";
 import {mediaRoutes,registerPiece,archiveExport} from "./media.ts";
 import {savePassages} from "./document-passages.ts";
@@ -18,7 +22,7 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { z } from "zod";
 import { randomUUID, createHash, timingSafeEqual, createHmac } from "node:crypto";
-import { coupleTypes, personCouples, relativeTypes, familyVariant, voiceHistory, certaintySchema, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
+import { validBirthday, coupleTypes, personCouples, relativeTypes, familyVariant, voiceHistory, certaintySchema, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
 import { type Sql } from "./db.ts";
 import { sharedTree } from "./shared-tree.ts";
 import { ensureFamily, library, visibleTreePeople, lockFamily, recordedRelations, FamilyConflict, mergePeople, json, personFrom } from "./store.ts";
@@ -35,7 +39,6 @@ import {
   validDocumentFile,
 } from "./documents.ts";
 import {
-  createAccount,
   createSession,
   publicUser,
   revokeSession,
@@ -134,7 +137,8 @@ export function createApp(db: Sql) {
   ).split(",");
   app.use(cors({ origin: origins }));
   app.use(express.json({ limit: "100kb" }));
-  app.use(rateLimit({ windowMs: 60_000, limit: 120 }));
+  app.use(rateLimit({ windowMs: 60_000, limit: 120, skip:req=>req.method==="GET"&&req.path.startsWith("/export/file/") }));
+  app.use("/export/file",rateLimit({windowMs:60_000,limit:120,skipSuccessfulRequests:true}));
   const signingSecret = randomUUID();
   const signature = (id: string, expires: string) =>
     createHmac("sha256", signingSecret)
@@ -212,6 +216,7 @@ export function createApp(db: Sql) {
     res.type(doc.mime_type).send(await readDocumentFile(doc.storage_path));
   });
   const authLimit = rateLimit({ windowMs: 60_000, limit: 10 });
+  identityRoutes(app,db);
   app.get("/auth/username-available", authLimit, async (req, res) => {
     const result = credentials.shape.username.safeParse(req.query.username);
     if (!result.success)
@@ -225,33 +230,16 @@ export function createApp(db: Sql) {
     );
     res.json({ available: !existing });
   });
-  app.post("/auth/register", authLimit, async (req, res) => {
-    const result = credentials.safeParse(req.body);
-    if (!result.success)
-      return res.status(400).json({
-        error:
-          "Introduce un nombre válido y una contraseña de al menos 8 caracteres",
-      });
-    const user = await createAccount(
-      db,
-      result.data.username,
-      result.data.password,
-    );
-    if (!user)
-      return res
-        .status(409)
-        .json({ error: "Ese nombre de usuario ya está seleccionado" });
-    const token = await createSession(db, user.id);
-    res.status(201).json({ user, token });
-  });
   app.post("/auth/login", authLimit, async (req, res) => {
-    const result = credentials.safeParse(req.body);
+    const result = credentials.extend({username:z.string().trim().min(3).max(254)}).safeParse(req.body);
     if (!result.success)
       return res
         .status(400)
-        .json({ error: "Nombre de usuario o contraseña incorrectos" });
+        .json({ error: "Correo, usuario o contraseña incorrectos" });
     const [user] = await db.all(
-      "SELECT * FROM app_users WHERE username_key=?",
+      result.data.username.includes("@")
+        ? "SELECT u.* FROM app_users u JOIN account_identities i ON i.user_id=u.id WHERE i.email=?"
+        : "SELECT * FROM app_users WHERE username_key=?",
       [usernameKey(result.data.username)],
     );
     if (
@@ -260,13 +248,13 @@ export function createApp(db: Sql) {
     )
       return res
         .status(401)
-        .json({ error: "Nombre de usuario o contraseña incorrectos" });
-    const token = await createSession(db, user.id);
+        .json({ error: "Correo, usuario o contraseña incorrectos" });
+    const token = await createSession(db, user.id,req.get("user-agent"),user.password_hash);
     res.json({ user: publicUser(user), token });
   });
   app.use(async (req: Request, res: Response, next: NextFunction) => {
     const token = req.headers.authorization?.replace(/^Bearer /, "") || "";
-    const account = await sessionUser(db, token);
+    const account = await sessionUser(db, token,req.get("user-agent"));
     if (account) {
       res.locals.userId = account.id;
       res.locals.account = account;
@@ -298,6 +286,10 @@ export function createApp(db: Sql) {
     );
     res.json({ ok: true });
   });
+  securityRoutes(app,db);
+  linkRoutes(app,db);
+  accountSettings(app,db);
+  storageRoutes(app,db);
   // Profiles and invitations use app accounts only; no library is shared by a request.
   app.get("/profile", async (_req, res) => {
     if (!res.locals.account) return res.sendStatus(403);
@@ -322,12 +314,12 @@ export function createApp(db: Sql) {
       .object({
         firstName: name,
         surname1: name,
-        surname2: name,
-        discoverable: z.boolean(),
+        surname2: z.string().trim().max(80).default(""),
+        discoverable: z.boolean().optional(),
       })
       .parse(req.body);
-    await db.all(
-      "INSERT INTO account_profiles(user_id,first_name,surname1,surname2,discoverable) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,surname1=excluded.surname1,surname2=excluded.surname2,discoverable=excluded.discoverable",
+    const [saved] = await db.all(
+      "INSERT INTO account_profiles(user_id,first_name,surname1,surname2,discoverable) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,surname1=excluded.surname1,surname2=excluded.surname2" + (p.discoverable===undefined ? "" : ",discoverable=excluded.discoverable") + " RETURNING discoverable",
       [
         res.locals.userId,
         p.firstName,
@@ -336,7 +328,7 @@ export function createApp(db: Sql) {
         p.discoverable ? 1 : 0,
       ],
     );
-    res.json({ profile: p });
+    res.json({ profile: {...p,discoverable:Boolean(saved.discoverable)} });
   });
   app.get(
     "/account-search",
@@ -367,7 +359,7 @@ export function createApp(db: Sql) {
         .filter(
           (r) =>
             r.username.toLocaleLowerCase("es") === query ||
-            `${r.first_name} ${r.surname1} ${r.surname2}`.toLocaleLowerCase(
+            `${r.first_name} ${r.surname1} ${r.surname2}`.trim().toLocaleLowerCase(
               "es",
             ) === query,
         )
@@ -375,7 +367,7 @@ export function createApp(db: Sql) {
         .map((r) => ({
           id: r.id,
           username: r.username,
-          name: `${r.first_name} ${r.surname1} ${r.surname2}`,
+          name: `${r.first_name} ${r.surname1} ${r.surname2}`.trim(),
         }));
       res.json({ matches });
     },
@@ -426,8 +418,8 @@ export function createApp(db: Sql) {
         .status(404)
         .json({ error: "No se encuentra el perfil o la persona seleccionada" });
     const [existing] = await db.all(
-      "SELECT id FROM family_link_requests WHERE sender_id=? AND recipient_id=? AND status IN ('pending','accepted')",
-      [res.locals.userId, input.recipientId],
+      "SELECT id FROM family_link_requests WHERE ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) AND status IN ('pending','accepted')",
+      [res.locals.userId, input.recipientId,input.recipientId,res.locals.userId],
     );
     if (existing)
       return res.status(409).json({
@@ -548,6 +540,32 @@ export function createApp(db: Sql) {
     });
     if (!created) return res.status(409).json({ error: "Añade familiares desde una ficha existente." });
     res.status(201).json({ id });
+  });
+  app.put("/people/:id/birthday", async (req, res) => {
+    const personId = uuid.parse(req.params.id);
+    const family = res.locals.familyId;
+    const { date, previous } = z.object({
+      date: z.string().nullable(),
+      previous: z.string().nullable(),
+    }).parse(req.body);
+    if (date !== null && !validBirthday(date))
+      return res.status(400).json({ error: "Indica una fecha de nacimiento válida que no sea futura." });
+    const found = await db.transaction(async (tx) => {
+      await lockFamily(tx, family);
+      if (!(await visibleTreePeople(tx, family)).some(p => p.id === personId)) return false;
+      const [row] = await tx.all("SELECT CAST(birth_date AS TEXT) AS date FROM person_birthdays WHERE person_id=?", [personId]);
+      const current = row?.date ?? null;
+      if (current === date) return true;
+      if (current !== previous)
+        throw new FamilyConflict("La fecha cambió en otra sesión. Actualiza la ficha antes de editarla.");
+      if (date === null)
+        await tx.all("DELETE FROM person_birthdays WHERE person_id=?", [personId]);
+      else
+        await tx.all("INSERT INTO person_birthdays(person_id,birth_date) VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET birth_date=excluded.birth_date", [personId,date]);
+      return true;
+    });
+    if (!found) return res.status(404).json({ error: "No se encontró la ficha en tu árbol." });
+    res.json({ date });
   });
   app.patch("/people/:id/name", async (req, res) => {
     const id = uuid.parse(req.params.id);

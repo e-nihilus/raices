@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Copy, styles } from "./ui";
 import { normalizeName, type Person } from "@raices/shared";
-import { Button, Copy, styles } from "./ui";
 
 export function Participants({
   people,

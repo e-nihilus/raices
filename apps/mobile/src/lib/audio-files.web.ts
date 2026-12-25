@@ -74,8 +74,83 @@ export async function shareCopy(content: string, kind: "clip" | "story") {
   );
 }
 
-export async function downloadLegacy(url:string,authorization:string){
- const response=await fetch(url,{headers:{Authorization:authorization},cache:"no-store"});
- if(!response.ok)throw Error("No se pudo exportar. Actualiza el legado y revisa sus permisos.");
- download(URL.createObjectURL(await response.blob()),"origins-legado.tar");
+export async function downloadLegacy(url: string, authorization: string) {
+  const response = await fetch(url, {
+    headers: { Authorization: authorization },
+    cache: "no-store",
+  });
+  if (!response.ok)
+    throw Error(
+      "No se pudo exportar. Actualiza el legado y revisa sus permisos.",
+    );
+  download(URL.createObjectURL(await response.blob()), "origins-legado.tar");
+}
+
+export async function audioSize(uri: string) {
+  if (!uri.startsWith("idb:")) return null;
+  const db = await database();
+  try {
+    return await new Promise<number | null>((resolve, reject) => {
+      const req = db
+        .transaction("audio")
+        .objectStore("audio")
+        .get(uri.slice(4));
+      req.onsuccess = () => resolve(req.result?.size ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+export async function readChunks(
+  uri: string,
+  write: (bytes: Uint8Array) => void,
+  headers?: Record<string, string>,
+) {
+  const url = await resolveAudio(uri);
+  try {
+    const response = await fetch(url, { cache: "no-store", headers });
+    if (!response.ok)
+      throw Error(
+        "Falta un original. Actualiza el archivo y vuelve a intentarlo.",
+      );
+    if (!response.body) {
+      write(new Uint8Array(await response.arrayBuffer()));
+      return;
+    }
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        write(value);
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  } finally {
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+  }
+}
+export async function shareZip(
+  build: (write: (bytes: Uint8Array) => void) => Promise<void>,
+) {
+  const parts: Blob[] = [];
+  let buffer: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  const flush = () => {
+    if (buffer.length) parts.push(new Blob(buffer));
+    buffer = [];
+    size = 0;
+  };
+  await build((bytes) => {
+    buffer.push(new Uint8Array(bytes));
+    size += bytes.length;
+    if (size >= 4 * 1024 * 1024) flush();
+  });
+  flush();
+  download(
+    URL.createObjectURL(new Blob(parts, { type: "application/zip" })),
+    "origins-" + new Date().toISOString().slice(0, 10) + ".zip",
+  );
 }

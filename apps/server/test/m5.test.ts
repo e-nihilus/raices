@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { saveAudio, deleteAudio } from "../src/audio.ts";
 import { saveDocumentFile, deleteDocumentFile } from "../src/documents.ts";
 
@@ -111,7 +111,7 @@ test("M5 · restaurar originales con delegación, exclusiones y permisos revocad
     });
   const account = async (username: string) =>
     (
-      await call("", "/auth/register", { username, password: "abc-test-1234" })
+      await call("", "/fixtures/legacy", { username, password: "abc-test-1234" })
     ).json();
   const source = uuid(),
     turn = uuid(),

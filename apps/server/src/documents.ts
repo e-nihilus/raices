@@ -371,6 +371,7 @@ export async function linkDocumentPerson(
     );
     await tx.all(
       `DELETE FROM people WHERE id=? AND family_id=?
+      AND NOT EXISTS (SELECT 1 FROM person_birthdays WHERE person_id=people.id)
       AND NOT EXISTS (SELECT 1 FROM document_people WHERE person_id=?)
       AND NOT EXISTS (SELECT 1 FROM conversation_pending_people WHERE person_id=?)`,
       [personId, family, personId, personId],

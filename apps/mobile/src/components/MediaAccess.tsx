@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { TextInput } from "react-native";
+import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
 import {
   normalizeName,
   photo,
   type Piece,
   type MediaSettings,
 } from "@raices/shared";
-import { Button, Card, Copy, colors } from "./ui";
 import { request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 const labels = {

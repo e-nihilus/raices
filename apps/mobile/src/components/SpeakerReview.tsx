@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { TextInput } from "react-native";
+import { Field as TextInput , Card, Copy, Button, styles } from "./ui";
 import { normalizeName, type Person } from "@raices/shared";
-import { Card, Copy, Button, styles } from "./ui";
 
 export function SpeakerReview({
   label,

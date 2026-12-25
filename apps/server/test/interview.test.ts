@@ -10,7 +10,7 @@ import {
   speakInterviewQuestion,
 } from "../src/interview.ts";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 
 const exec = promisify(execFile);
 
@@ -158,7 +158,7 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
   const url = `http://127.0.0.1:${address.port}`;
   const id = randomUUID();
   try {
-    const account = await fetch(`${url}/auth/register`, {
+    const account = await fetch(`${url}/fixtures/legacy`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -248,7 +248,7 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
     assert.equal(library.conversations[0].originalCount,2);
     const originalUrl=url+"/conversations/"+id+"/audio-url?position=1";
     assert.equal((await fetch(originalUrl)).status,401);
-    const other=await fetch(url+"/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:"OtraFamilia",password:randomUUID()})});
+    const other=await fetch(url+"/fixtures/legacy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:"OtraFamilia",password:randomUUID()})});
     assert.equal((await fetch(originalUrl,{headers:{Authorization:"Bearer "+(await other.json()).token}})).status,404);
     const original=await (await fetch(originalUrl,{headers})).json();
     assert.deepEqual(Buffer.from(await (await fetch(url+original.url)).arrayBuffer()),stdout);

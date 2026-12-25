@@ -1,3 +1,4 @@
+import {useDevice} from "../state/DevicePreferences";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { formatTime, type Conversation } from "@raices/shared";
@@ -11,6 +12,7 @@ export const statusLabels: Record<Conversation["status"], string> = {
   failed: "Requiere atención",
 };
 export function MemoryCard({ memory }: { memory: Conversation }) {
+  const {palette}=useDevice();
   return (
     <Pressable
       accessibilityRole="button"
@@ -64,7 +66,7 @@ export function MemoryCard({ memory }: { memory: Conversation }) {
               width: 40,
               height: 40,
               borderRadius: 20,
-              backgroundColor: colors.soft,
+              backgroundColor: palette.soft,
               alignItems: "center",
               justifyContent: "center",
             }}

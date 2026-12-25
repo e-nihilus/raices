@@ -1,16 +1,11 @@
+import {useDevice} from "../../state/DevicePreferences";
 import {MediaAccess} from "../../components/MediaAccess";
 import {Clip} from "../../components/Clip";
 import {SourceContrast} from "../../components/SourceContrast";
 import {CorrectionEditor,History,EvidencePanel,PreviewCorrection} from "../../components/Corrections";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import {
-  certaintyLabels,
-  formatTime,
-
-} from "@raices/shared";
-import {
+import { Pressable, View } from "react-native";
+import { Field as TextInput ,
   Badge,
   Button,
   Card,
@@ -20,6 +15,12 @@ import {
   colors,
   styles,
 } from "../../components/ui";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  certaintyLabels,
+  formatTime,
+
+} from "@raices/shared";
 import { AudioPlayer } from "../../components/AudioPlayer";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
@@ -38,6 +39,7 @@ function ClaimAction({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const {palette}=useDevice();
   return (
     <Pressable
       accessibilityRole="button"
@@ -50,7 +52,7 @@ function ClaimAction({
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 22,
-        backgroundColor: colors.soft,
+        backgroundColor: palette.soft,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
@@ -65,6 +67,7 @@ function ClaimAction({
   );
 }
 export default function Memory() {
+  const {palette}=useDevice();
   const { id, segment } = useLocalSearchParams<{ id: string; segment?: string }>();
 
   const lib = useLibrary();
@@ -124,7 +127,7 @@ export default function Memory() {
               flex: 1,
               padding: 13,
               borderRadius: 24,
-              backgroundColor: tab === key ? colors.primary : colors.soft,
+              backgroundColor: tab === key ? colors.primary : palette.soft,
               alignItems: "center",
             }}
           >

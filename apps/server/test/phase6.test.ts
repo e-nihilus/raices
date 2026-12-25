@@ -9,7 +9,7 @@ import {
 } from "@raices/shared";
 import { dailyQuestion } from "../../mobile/src/lib/daily-question.ts";
 import { createDatabase } from "../src/db.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { library, ensureFamily } from "../src/store.ts";
 import {
   confirmDocumentClaim,
@@ -225,7 +225,7 @@ test("cada referencia externa exige una cita propia y decisión vigente sin modi
       });
     const register = async (username: string) =>
       (
-        await call("/auth/register", "", { username, password: "password-123" })
+        await call("/fixtures/legacy", "", { username, password: "password-123" })
       ).json();
     const a = await register("primera"),
       b = await register("segunda");

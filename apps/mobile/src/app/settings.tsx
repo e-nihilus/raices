@@ -1,208 +1,176 @@
-import { useState } from "react";
-import { TextInput, View } from "react-native";
-import { router } from "expo-router";
+import { useCallback, useState, type ReactNode } from "react";
+import { View, Pressable } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import Constants from "expo-constants";
 import {
-  Badge,
   Button,
   Card,
   Copy,
   Screen,
+  Icon,
   colors,
   styles,
 } from "../components/ui";
+import { SettingsRow } from "../components/SettingsRow";
+import { Avatar, fullName, type Profile } from "../components/PersonalSettings";
 import { useLibrary } from "../state/LibraryProvider";
-import { apiUrl, login, logout, register, usernameAvailable } from "../lib/api";
-import { AccountProfile } from "../components/AccountLinks";
-import { demoUser } from "../lib/demo";
+import { apiUrl, logout, request } from "../lib/api";
+import { preference } from "../lib/preferences";
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 7 }}>
+      <Copy kind="label" style={{ marginLeft: 6, color: colors.sage }}>
+        {title}
+      </Copy>
+      <Card
+        style={{
+          paddingHorizontal: 16,
+          paddingVertical: 1,
+          gap: 0,
+          borderRadius: 20,
+        }}
+      >
+        {children}
+      </Card>
+    </View>
+  );
+}
 export default function Settings() {
   const lib = useLibrary();
-  const [username, setUsername] = useState(""),
-    [password, setPassword] = useState(""),
-    [message, setMessage] = useState(""),
-    [authBusy, setAuthBusy] = useState(false);
-  const submit = async (mode: "login" | "register") => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    setMessage("");
-    try {
-      if (mode === "register") {
-        if (!(await usernameAvailable(username.trim()))) {
-          setMessage("Ese nombre de usuario ya está seleccionado");
-          return;
-        }
-        await register(username.trim(), password);
-      } else await login(username.trim(), password);
-      setPassword("");
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo acceder a la cuenta",
-      );
-    } finally {
-      setAuthBusy(false);
-    }
-  };
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const personal = lib.demo ? null : lib.user;
+  const reference = lib.data.people.find(
+    (p) => p.id === lib.data.referencePersonId,
+  );
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (personal) {
+        request<{ profile: Profile | null }>("/profile")
+          .then((r) => {
+            if (active) setProfile(r.profile);
+          })
+          .catch(() => {
+            if (active) setProfile(null);
+          });
+        request<{ jpeg: string | null }>("/profile/avatar")
+          .then((r) => {
+            if (active) setPhoto(r.jpeg);
+          })
+          .catch(() => {
+            if (active) setPhoto(null);
+          });
+      }
+      return () => {
+        active = false;
+      };
+    }, [personal]),
+  );
+  const name = profile ? fullName(profile) : lib.username || "Mi perfil";
   return (
-    <Screen back={Boolean(lib.user)} title={lib.user ? "Ajustes" : "Origins"}>
-      <Copy kind="title">{lib.user ? "Tu cuenta de Origins" : "Un lugar para tu historia"}</Copy>
-      <Card>
-        <Copy kind="heading">Tu espacio familiar</Copy>
-        <Badge>
-          {lib.user
-            ? `Sesión iniciada: ${lib.username}`
-            : apiUrl
-              ? "Sin sesión"
-              : "Desarrollo local"}
-        </Badge>
-        <Copy style={{ color: colors.muted }}>
-          {lib.user ? "Tu sesión está iniciada. Puedes consultar tus recuerdos en el archivo." : apiUrl
-            ? "Crea tu cuenta con un nombre de usuario y contraseña para guardar tus recuerdos en tu perfil."
-            : "Puedes grabar sin cuenta. El modo local está pensado para probar la aplicación en tu propio dispositivo."}
-        </Copy>
-        {Boolean(apiUrl) && !lib.user && (
-          <>
-            <TextInput
-              accessibilityLabel="Nombre de usuario"
-              placeholder="Nombre de usuario"
-              autoCapitalize="none"
-              autoComplete="username"
-              value={username}
-              onChangeText={(value) => {
-                setUsername(value);
-                setMessage("");
-              }}
-              style={styles.input}
-            />
-            <TextInput
-              accessibilityLabel="Contraseña"
-              placeholder="Contraseña"
-              secureTextEntry
-              autoComplete="password"
-              value={password}
-              onChangeText={setPassword}
-              style={styles.input}
-            />
-            <Copy kind="small">
-              El nombre debe tener de 3 a 40 caracteres. La contraseña, al menos
-              8.
-            </Copy>
-            <Button
-              label="Iniciar sesión"
-              disabled={authBusy || !username.trim() || !password}
-              onPress={() => void submit("login")}
-            />
-            <Button
-              secondary
-              label="Crear cuenta"
-              disabled={authBusy || !username.trim() || !password}
-              onPress={() => void submit("register")}
-            />
-            {Boolean(message) && <Copy>{message}</Copy>}
-          </>
-        )}
-        {Boolean(lib.user) && (
-          <Button
-            secondary
-            label="Cerrar sesión"
-            disabled={lib.recording || lib.networkBusy}
-            onPress={() =>
-              void lib.run(async () => {
-                await logout();
-                lib.setDemo(false);
-              })
-            }
-          />
-        )}
-      </Card>
-      {Boolean(apiUrl && lib.user) && <AccountProfile />}
-      {(!apiUrl || lib.user) && (
+    <Screen back title="Ajustes" hideSettings>
+      {personal && (
         <>
-          {lib.demo && (
-            <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
-              <Badge>PERFIL FICTICIO · SOLO VISTA PREVIA</Badge>
-              <Copy kind="heading">{demoUser.name}</Copy>
-              <Copy>
-                Explora sus recuerdos, acontecimientos y fuentes de ejemplo.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Editar mi perfil"
+            onPress={() => router.push(preference("profile"))}
+            style={({ pressed }) => [
+              styles.row,
+              {
+                backgroundColor: pressed ? "#294536" : "#304f3f",
+                gap: 15,
+                borderRadius: 24,
+                padding: 20,
+              },
+            ]}
+          >
+            <Avatar name={name} jpeg={photo} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Copy kind="heading" style={{ color: colors.white }}>
+                {name}
               </Copy>
-              <Button
-                label="Ver perfil de Elena"
-                icon="users"
-                onPress={() =>
-                  router.push({
-                    pathname: "/person/[id]",
-                    params: { id: demoUser.personId },
-                  })
-                }
-              />
-            </Card>
-          )}
-          <Button secondary label="Pruebas de archivo y voces" onPress={()=>router.push("/pilots" as never)}/>
-          <Card>
-            <Copy kind="heading">Conexión y procesamiento</Copy>
-            <Copy kind="small">
-              Servidor: {apiUrl || "Pendiente de configurar"}
-            </Copy>
-            <Badge warm={!lib.aiConfigured}>
-              {lib.aiConfigured
-                ? "IA configurada en el servidor"
-                : "IA pendiente de configurar"}
-            </Badge>
-            <Copy style={{ color: colors.muted }}>
-              El audio local se mantiene aunque falle la conexión. Puedes volver
-              a enviarlo desde el detalle del recuerdo.
-            </Copy>
-            <Button
-              secondary
-              label="Comprobar conexión"
-              icon="refresh-cw"
-              onPress={() =>
-                void lib.run(async () => {
-                  await lib.refresh();
-                  setMessage("Biblioteca actualizada.");
-                })
-              }
+              <Copy kind="small" style={{ color: "#d4e8d8" }}>
+                {profile ? "@" + lib.username : "Completar mi perfil"}
+              </Copy>
+            </View>
+            <Icon name="chevron-right" color={colors.white} size={20} />
+          </Pressable>
+          <Group title="Cuenta">
+            <SettingsRow section="profile" icon="user" />
+            <SettingsRow
+              section="reference"
+              icon="git-branch"
+              detail={reference?.name ?? "Elegir mi ficha"}
             />
-            {Boolean(message) && lib.user && <Copy>{message}</Copy>}
-          </Card>
-          <Card>
-            <Copy kind="heading">Privacidad y conservación</Copy>
-            <Copy style={{ color: colors.muted }}>
-              Graba siempre con el consentimiento de quienes participan. Cada
-              dato extraído conserva su fuente y puedes revisar las
-              afirmaciones.
-            </Copy>
-            <Copy kind="small">
-              Las copias locales pertenecen a este dispositivo. Exporta los
-              audios que quieras conservar fuera de la aplicación. El modo local
-              no sustituye una copia de seguridad.
-            </Copy>
-            <Button
-              secondary
-              label="Exportar mis datos en JSON"
-              icon="download"
-              onPress={() => void lib.run(lib.exportData)}
-            />
-            <Copy kind="small">
-              Se exportan los datos sincronizados y los recuerdos locales pendientes. Si excluyes alguna pieza, el JSON solo incluye textos y títulos de las fuentes permitidas para evitar referencias cruzadas. Los audios se exportan desde cada recuerdo.
-            </Copy>
-          </Card>
-          <View style={{ gap: 10 }}>
-            <Button
-              secondary
-              label={
-                lib.demo
-                  ? "Volver a mis recuerdos"
-                  : "Explorar datos de ejemplo"
-              }
-              icon="book-open"
-              onPress={() => lib.setDemo(!lib.demo)}
-            />
-            <Copy kind="small" style={{ textAlign: "center" }}>
-              Origins · Primera versión{"\n"}Hecha para escuchar y conservar.
-            </Copy>
-          </View>
+            <SettingsRow section="security" icon="lock" last/>
+          </Group>
+          <Group title="Preferencias">
+            <SettingsRow section="recording" icon="mic" detail="Modo inicial y pausas de entrevista" />
+            <SettingsRow section="intelligence" icon="zap" detail="Envío de audios y resúmenes" />
+            <SettingsRow section="tree" icon="git-branch" detail="Vista, apellidos y parentescos" last />
+          </Group>
+          <Group title="Privacidad y datos">
+            <SettingsRow section="privacy" icon="shield" />
+            <SettingsRow section="connections" icon="users" last />
+          </Group>
+          <Group title="Archivo y copias">
+            <SettingsRow section="storage" icon="hard-drive" />
+            <SettingsRow section="sync" icon="refresh-cw" detail={lib.actualData.conversations.some(c=>c.status==="local")?"Hay audios sin enviar":undefined} />
+            <SettingsRow section="data" icon="download" last />
+          </Group>
         </>
+      )}
+      {!apiUrl && !lib.demo && (
+        <Group title="Archivo y copias">
+          <SettingsRow section="storage" icon="hard-drive" />
+          <SettingsRow section="data" icon="download" last />
+        </Group>
+      )}
+      {lib.demo && (
+        <Button
+          label="Volver a mis recuerdos"
+          icon="arrow-left"
+          onPress={() => lib.setDemo(false)}
+        />
+      )}
+      <Group title="En este dispositivo">
+        <SettingsRow section="appearance" icon="moon" detail="Tema claro, oscuro o del sistema" />
+        <SettingsRow section="accessibility" icon="type" detail="Texto, contraste y movimiento" />
+        <SettingsRow section="notifications" icon="bell" detail="Avisos y recordatorios" last />
+      </Group>
+      <Group title="Información">
+        <SettingsRow section="help" icon="help-circle" />
+        <SettingsRow section="diagnostics" icon="activity" />
+        <SettingsRow
+          section="about"
+          icon="info"
+          detail={"Versión " + (Constants.expoConfig?.version ?? "local")}
+          last
+        />
+      </Group>
+      {(__DEV__ || process.env.EXPO_PUBLIC_ENABLE_PILOTS === "true") && (
+        <Button
+          secondary
+          label="Pruebas de archivo y voces"
+          onPress={() => router.push("/pilots" as never)}
+        />
+      )}
+      {!!lib.user && (
+        <Button
+          secondary
+          icon="log-out"
+          label="Cerrar sesión"
+          disabled={lib.recording || lib.networkBusy}
+          onPress={() =>
+            void lib.run(async () => {
+              await logout();
+              lib.setDemo(false);
+            })
+          }
+        />
       )}
     </Screen>
   );

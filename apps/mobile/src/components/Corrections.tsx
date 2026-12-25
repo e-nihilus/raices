@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
 import { router } from "expo-router";
 import {
   formatTime,
@@ -15,7 +16,6 @@ import {
   type EvidenceInfo,
   type EvidenceNote,
 } from "@raices/shared";
-import { Button, Card, Copy, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 import { request } from "../lib/api";
 

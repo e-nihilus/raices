@@ -1,15 +1,16 @@
+import {useDevice} from "../../state/DevicePreferences";
 import { useMemo, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Field as TextInput , Badge, Card, Copy, Icon, Screen, colors, styles } from "../../components/ui";
 import { router } from "expo-router";
-import { Badge, Card, Copy, Icon, Screen, colors, styles } from "../../components/ui";
-import { SharedFamilyTree } from "../../components/SharedTree";
 import { useLibrary } from "../../state/LibraryProvider";
 
 import { answerQuestions } from "../../lib/archive-answer";
 import { formatTime } from "@raices/shared";
 
 export default function Archive() {
-  const { data, demo, user } = useLibrary();
+  const {palette}=useDevice();
+  const { data } = useLibrary();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const hasQuery = normalizedQuery.length > 0;
@@ -28,7 +29,7 @@ export default function Archive() {
       <View style={{ gap: 9 }}>
         <Copy kind="label">Sugerencias para explorar</Copy>
         {["¿Qué sabemos de nuestra familia?", "¿Qué historias siguen sin comprobar?", "¿Qué documentos tenemos?"] .map((suggestion) => (
-          <Pressable accessibilityRole="button" key={suggestion} onPress={() => ask(suggestion)} style={{ backgroundColor: colors.soft, padding: 14, borderRadius: 22 }}>
+          <Pressable accessibilityRole="button" key={suggestion} onPress={() => ask(suggestion)} style={{ backgroundColor: palette.soft, padding: 14, borderRadius: 22 }}>
             <Copy>♡ {suggestion}</Copy>
           </Pressable>
         ))}
@@ -41,7 +42,7 @@ export default function Archive() {
             <Copy kind="small" style={{ color: colors.terra }}>SEGÚN LOS RECUERDOS GUARDADOS</Copy>
             {answers.map(({text, sources,choices,versions}, index) => <View key={index} style={{ gap: 8 }}>
             <Copy>{text}</Copy>
-            {choices?.map(person=><Pressable accessibilityRole="button" key={person.id} style={{padding:12,backgroundColor:colors.white,borderRadius:12}} onPress={()=>setPicked(prev=>({...prev,[index]:person.id}))}><Copy>{[person.name,...person.aliases].join(" · ")}</Copy></Pressable>)}
+            {choices?.map(person=><Pressable accessibilityRole="button" key={person.id} style={{padding:12,backgroundColor:palette.card,borderRadius:12}} onPress={()=>setPicked(prev=>({...prev,[index]:person.id}))}><Copy>{[person.name,...person.aliases].join(" · ")}</Copy></Pressable>)}
             {picked[index]&&<Pressable accessibilityRole="button" onPress={()=>setPicked(prev=>({...prev,[index]:""}))}><Copy kind="label">Elegir otra persona</Copy></Pressable>}
             {sources.slice(0, limit).map((source, i) => (
               <Pressable key={i} accessibilityRole="button" onPress={() => source.document
@@ -68,11 +69,10 @@ export default function Archive() {
           <Copy>Pregunta por una persona o un lugar para consultar las fuentes disponibles.</Copy>
         </Card>
       )}
-      <View style={[styles.row, { backgroundColor: colors.white, borderRadius: 28, padding: 8, borderWidth: 1, borderColor: colors.line }]}>
+      <View style={[styles.row, { backgroundColor: palette.card, borderRadius: 28, padding: 8, borderWidth: 1, borderColor: palette.line }]}>
         <TextInput accessibilityLabel="Pregunta al Archivo IA" value={draft} onChangeText={value => { setDraft(value); setQuestion(""); }} onSubmitEditing={() => ask(draft)} placeholder="Escribe tu pregunta…" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1, minWidth: 0, borderWidth: 0, paddingVertical: 8 }]} />
         <Pressable accessibilityRole="button" accessibilityLabel="Enviar pregunta" onPress={() => ask(draft)} style={{ width: 46, height: 46, borderRadius: 24, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}><Icon name="arrow-up" color="white" /></Pressable>
       </View>
-      {user && !demo && <SharedFamilyTree />}
       <TextInput
         accessibilityLabel="Buscar persona"
         placeholder="Buscar un nombre o parentesco…"
@@ -94,7 +94,7 @@ export default function Archive() {
                     width: 54,
                     height: 54,
                     borderRadius: 28,
-                    backgroundColor: colors.mint,
+                    backgroundColor: palette.mint,
                     alignItems: "center",
                     justifyContent: "center",
                   }}

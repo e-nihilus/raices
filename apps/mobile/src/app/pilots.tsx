@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useIsFocused } from "expo-router";
+import { Redirect, useIsFocused } from "expo-router";
 import { Button, Card, Copy, Screen } from "../components/ui";
 import { HistoryPilot } from "../components/HistoryPilot";
 import { VoicePilot } from "../components/VoicePilot";
@@ -8,6 +8,7 @@ export default function Pilots() {
   const { user, demo } = useLibrary();
   const focused = useIsFocused();
   const [pilot, select] = useState<"history" | "voice">();
+  if (!__DEV__ && process.env.EXPO_PUBLIC_ENABLE_PILOTS !== "true") return <Redirect href="/settings" />;
   return (
     <Screen back title="Pruebas de Origins">
       <Copy kind="title">Archivo y voces</Copy>

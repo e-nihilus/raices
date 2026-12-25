@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Linking, TextInput, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Field as TextInput , Button, Copy, colors } from "./ui";
 import type { FamilyDocument, Passage } from "@raices/shared";
 import { documentUrl, request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
-import { Button, Copy, colors } from "./ui";
 
 const field = {
   borderWidth: 1,

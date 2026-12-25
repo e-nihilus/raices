@@ -1,5 +1,6 @@
+import {useDevice} from "../../state/DevicePreferences";
 import { Participants } from "../../components/Participants";
-import { useState } from "react";
+import { useRecordingMode } from "../../state/usePreferences";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import {
@@ -17,8 +18,9 @@ import { demoUser } from "../../lib/demo";
 import { useLibrary } from "../../state/LibraryProvider";
 import { DailyPrompt } from "../../components/DailyPrompt";
 export default function Home() {
+  const {palette}=useDevice();
   const lib = useLibrary();
-  const [mode, setMode] = useState<"listen" | "interview">("listen");
+  const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
   return (
     <Screen>
       <View style={{ alignItems: "center", gap: 13, paddingTop: 6 }}>
@@ -75,12 +77,12 @@ export default function Home() {
                   padding: 12,
                   borderRadius: 20,
                   borderWidth: 2,
-                  borderColor: active ? colors.primary : colors.line,
+                  borderColor: active ? colors.primary : palette.line,
                   backgroundColor: pressed
-                    ? colors.mint
+                    ? palette.mint
                     : active
-                      ? colors.soft
-                      : colors.white,
+                      ? palette.soft
+                      : palette.card,
                   gap: 5,
                 })}
               >
@@ -114,7 +116,7 @@ export default function Home() {
             width: 254,
             height: 254,
             borderRadius: 140,
-            backgroundColor: "#f0f5f0",
+            backgroundColor: palette.soft,
             justifyContent: "center",
             alignItems: "center",
           }}
@@ -124,7 +126,7 @@ export default function Home() {
               width: 224,
               height: 224,
               borderRadius: 120,
-              backgroundColor: "#e8efea",
+              backgroundColor: palette.mint,
               justifyContent: "center",
               alignItems: "center",
             }}
@@ -134,7 +136,7 @@ export default function Home() {
                 width: 194,
                 height: 194,
                 borderRadius: 100,
-                backgroundColor: "#dceddf",
+                backgroundColor: palette.mint,
                 justifyContent: "center",
                 alignItems: "center",
               }}
@@ -200,23 +202,25 @@ export default function Home() {
         >
           Empezar a grabar
         </Copy>
-        <Copy kind="small">Toca el botón cuando estéis listos</Copy>
+        {!lib.demo && mode==="listen" && !lib.preferences.autoSend && <Copy kind="small">El audio se guardará aquí hasta que decidas enviarlo.</Copy>}
+        {!lib.demo && mode==="interview" && <Copy kind="small">La entrevista envía las respuestas para transcribirlas y preparar preguntas en línea.</Copy>}
+        <Copy kind="small">Antes de grabar, pide permiso a quienes participen.</Copy>
         <Button
           secondary
           label="O subir un archivo de audio"
           icon="upload-cloud"
           onPress={() => void lib.run(lib.importAudio)}
-          style={{ minHeight: 46, marginTop: 12, backgroundColor: colors.soft }}
+          style={{ minHeight: 46, marginTop: 12, backgroundColor: palette.soft }}
         />
       </View>
-      <Card style={{ backgroundColor: colors.soft, borderWidth: 0 }}>
+      <Card style={{ backgroundColor: palette.soft, borderWidth: 0 }}>
         <View style={styles.row}>
           <View
             style={{
               width: 44,
               height: 44,
               borderRadius: 24,
-              backgroundColor: "#dcefe2",
+              backgroundColor: palette.mint,
               alignItems: "center",
               justifyContent: "center",
             }}

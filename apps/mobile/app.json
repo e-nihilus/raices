@@ -7,7 +7,7 @@
     "scheme": "raices",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.raices.memoria"
@@ -35,8 +35,23 @@
       ],
       "expo-font",
       "expo-sharing",
-      ["expo-splash-screen", { "image": "./assets/origins.png", "imageWidth": 144, "backgroundColor": "#f6fbf5" }],
-      "expo-secure-store"
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/origins.png",
+          "imageWidth": 144,
+          "backgroundColor": "#f6fbf5"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Usa Face ID para desbloquear Origins en este dispositivo."
+        }
+      ],
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

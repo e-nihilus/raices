@@ -1,6 +1,17 @@
+import {useDevice} from "../state/DevicePreferences";
+import { coupleLabels } from "../components/CoupleEditor";
 import { LiveVoiceTree } from "../components/LiveVoiceTree";
 import { useEffect, useRef, useState } from "react";
-import { Platform, TextInput, View, Switch, Pressable } from "react-native";
+import { Platform, View, Switch, Pressable } from "react-native";
+import { Field as TextInput ,
+  Badge,
+  Button,
+  Card,
+  Copy,
+  Screen,
+  colors,
+  styles,
+} from "../components/ui";
 import {
   AudioModule,
   RecordingPresets,
@@ -13,6 +24,9 @@ import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import {
   checkVoiceBatch,
+  voiceChange,
+  previewLinks,
+  coupleType,
   formatTime,
   normalizeName,
   voiceMatches,
@@ -23,15 +37,6 @@ import {
   type VoiceTurn,
   voiceTurnLimit,
 } from "@raices/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  Copy,
-  Screen,
-  colors,
-  styles,
-} from "../components/ui";
 import { kinshipLabels } from "../components/family-kinship";
 import { FamilyTreeMap } from "../components/FamilyTreeMap";
 import { useLibrary } from "../state/LibraryProvider";
@@ -96,6 +101,7 @@ function PersonChoice({
 }
 
 export default function VoiceTree() {
+  const {palette}=useDevice();
   const lib = useLibrary();
   const { people, referencePersonId } = lib.data;
   const [live, setLive] = useState(false);
@@ -346,7 +352,7 @@ export default function VoiceTree() {
   return (
     <Screen back title="Editar con voz" wide={!!draft}>
       {!!notice && (
-        <Card style={{ backgroundColor: colors.mint }}>
+        <Card style={{ backgroundColor: palette.mint }}>
           <Copy kind="heading">{notice}</Copy>
           <Button label="Ver árbol" onPress={() => router.back()} />
         </Card>
@@ -665,6 +671,7 @@ function Preview({
   apply: (b: VoiceBatch) => void;
   back: () => void;
 }) {
+  const {palette}=useDevice();
   const { data } = useLibrary();
   const [id] = useState(() => randomUUID());
   const [nodes, setNodes] = useState(() =>
@@ -699,11 +706,13 @@ function Preview({
         name: n.name.trim(),
         allowDuplicate: n.allowDuplicate,
       })),
-    links: selected.map((l) => ({
-      fromId: node(l.from).id,
-      toId: node(l.to).id,
-      type: l.type,
-    })),
+    links: selected.map((l) =>
+      voiceChange(data.relationships ?? [], {
+        fromId: node(l.from).id,
+        toId: node(l.to).id,
+        type: l.type,
+      }),
+    ),
   };
   const reason =
     batch.people.length > 60
@@ -715,10 +724,11 @@ function Preview({
     ...data.people,
     ...batch.people.map((p) => ({ ...p, aliases: [], candidateIds: [] })),
   ];
-  const relationships = [
-    ...(data.relationships || []),
-    ...batch.links.map((l, i) => ({ ...l, id: "preview-" + i, claimId: "" })),
-  ];
+  const relationships = previewLinks(data.relationships ?? [], batch.links);
+  function label(type: string) {
+    const status = coupleType(type);
+    return status ? coupleLabels[status] : type;
+  }
   return (
     <>
       <Badge>VISTA PREVIA · SIN GUARDAR</Badge>
@@ -843,7 +853,7 @@ function Preview({
       {links.map((l, i) => (
         <Card
           key={i}
-          style={{ backgroundColor: l.selected ? colors.white : colors.soft }}
+          style={{ backgroundColor: l.selected ? palette.card : palette.soft }}
         >
           <View style={styles.row}>
             <Switch
@@ -857,7 +867,9 @@ function Preview({
               }
             />
             <Copy kind="heading" style={{ flex: 1 }}>
-              {name(l.from)} es {l.type} de {name(l.to)}
+              {coupleType(l.type)
+                ? `${name(l.from)} y ${name(l.to)} · ${label(l.type)}`
+                : `${name(l.from)} es ${l.type} de ${name(l.to)}`}
             </Copy>
           </View>
           <Copy kind="small">«{l.quote}»</Copy>
@@ -878,10 +890,10 @@ function Preview({
                     borderRadius: 18,
                     padding: 10,
                     backgroundColor:
-                      type === l.type ? colors.mint : colors.soft,
+                      type === l.type ? palette.mint : palette.soft,
                   }}
                 >
-                  <Copy>{type}</Copy>
+                  <Copy>{label(type)}</Copy>
                 </Pressable>
               ))}
             </View>

@@ -1,8 +1,7 @@
+import {useDevice} from "../state/DevicePreferences";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import * as DocumentPicker from "expo-document-picker";
-import { router } from "expo-router";
-import {
+import { Pressable, View } from "react-native";
+import { Field as TextInput ,
   Badge,
   Button,
   Card,
@@ -12,10 +11,13 @@ import {
   colors,
   styles,
 } from "../components/ui";
+import * as DocumentPicker from "expo-document-picker";
+import { router } from "expo-router";
 import { uploadDocument } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 
 export default function Relic() {
+  const {palette}=useDevice();
   const lib = useLibrary();
   const [kind, setKind] = useState("Documento familiar");
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(
@@ -78,7 +80,7 @@ export default function Relic() {
             key={item}
             onPress={() => setKind(item)}
             style={{
-              backgroundColor: kind === item ? colors.primary : colors.soft,
+              backgroundColor: kind === item ? colors.primary : palette.soft,
               paddingVertical: 11,
               paddingHorizontal: 13,
               borderRadius: 22,
@@ -127,7 +129,7 @@ export default function Relic() {
           style={styles.input}
         />
       </View>
-      <Card style={{ backgroundColor: colors.soft, borderWidth: 0 }}>
+      <Card style={{ backgroundColor: palette.soft, borderWidth: 0 }}>
         <Copy kind="label">Revisión de identidades</Copy>
         <Copy kind="small">
           Los nombres completos con apellidos podrán vincularse a una persona

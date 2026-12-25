@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
 import { profilePieces } from "@raices/shared";
-import { Button, Card, Copy, colors } from "./ui";
 import { request, exportLegacy } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 type LegacyData = {

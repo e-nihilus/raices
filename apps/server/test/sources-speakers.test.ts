@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDatabase } from "../src/db.ts";
 import { library, mergePeople } from "../src/store.ts";
-import { createApp } from "../src/app.ts";
+import { createApp } from "./legacy-fixture.ts";
 import { correctFamilyWord } from "../src/family-correction.ts";
 import { answerArchive } from "../../mobile/src/lib/archive-answer.ts";
 
@@ -81,7 +81,7 @@ test("voces por conversación con control de familia, revisión, fusión y retir
   try {
     const register = async (username: string) =>
       (
-        await send("/auth/register", "POST", {
+        await send("/fixtures/legacy", "POST", {
           username,
           password: "password-123",
         })
