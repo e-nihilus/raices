@@ -614,7 +614,7 @@ function FamilyTreeCanvas({
 
   return (
     <View style={{ gap: 10, ...(fullscreen ? { flex: 1 } : {}) }}>
-      <View style={[styles.row, { justifyContent: "space-between" }]}>
+      <View style={[styles.row, { justifyContent: "space-between",flexWrap:"wrap" }]}>
         <View style={[styles.row, { gap: 7, flexShrink: 1 }]}>
           {(liveIds || demo) && (
             <Badge warm={demo}>{liveIds ? "BORRADOR" : "EJEMPLO"}</Badge>
@@ -632,7 +632,7 @@ function FamilyTreeCanvas({
                 : "personas"}
           </Copy>
         </View>
-        <View style={[styles.row, { gap: 5 }]}>
+        <View style={[styles.row, { gap: 5,flexWrap:"wrap" }]}>
           {explorer && !fullscreen && (
             <FamilyExplorer {...explorer} graph={graph} demo={demo} />
           )}
@@ -649,8 +649,8 @@ function FamilyTreeCanvas({
               alignItems: "center",
               gap: 5,
               padding: 8,
-              minHeight: 44,
-              minWidth: 44,
+              minHeight: 48,
+              minWidth: 48,
               justifyContent: "center",
               borderRadius: 10,
               backgroundColor: palette.card,
@@ -710,16 +710,16 @@ function FamilyTreeCanvas({
                 height: liveIds
                   ? 330
                   : explorer
-                    ? clamp(windowSize.height - 362, 320, 1040)
+                    ? clamp(windowSize.height - (!referencePersonId && !demo ? 424 : 362), 320, 1040)
                     : windowSize.width < 640
                       ? clamp(windowSize.height - 422, 320, 520)
                       : clamp(windowSize.height - 388, 440, 700),
               }),
           overflow: "hidden",
-          borderRadius: 24,
+          borderRadius: 18,
           borderWidth: 1,
           borderColor: palette.line,
-          backgroundColor: "#f3f6ed",
+          backgroundColor: palette.soft,
         }}
       >
         <TreePaper />
@@ -789,8 +789,8 @@ function FamilyTreeCanvas({
               gap: 0,
               backgroundColor: palette.card,
               borderWidth: 1,
-              borderColor: "#dce6db",
-              borderRadius: 24,
+              borderColor: palette.control,
+              borderRadius: 18,
             },
           ]}
         >
@@ -812,7 +812,7 @@ function FamilyTreeCanvas({
           </Copy>
           <MapControl label="Acercar" icon="plus" onPress={() => zoom(1.4)} />
         </View>
-        <View style={[styles.row, { gap: 5 }]}>
+        <View style={[styles.row, { gap: 5,flexWrap:"wrap" }]}>
           {home && (
             <MapControl
               label={
@@ -887,14 +887,14 @@ function MapControl({
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: 42,
-        height: 42,
+        width: 48,
+        height: 48,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 22,
+        borderRadius: 16,
         backgroundColor: palette.card,
         borderWidth: icon === "plus" || icon === "minus" ? 0 : 1,
-        borderColor: "#dce6db",
+        borderColor: palette.control,
         opacity: pressed ? 0.7 : 1,
       })}
     >

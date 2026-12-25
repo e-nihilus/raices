@@ -1,7 +1,22 @@
-import {useDevice} from "../state/DevicePreferences";
+import { radius } from "./theme";
+import { useDevice } from "../state/DevicePreferences";
 import { useState, useMemo } from "react";
-import { View, Pressable, Modal, ScrollView, useWindowDimensions } from "react-native";
-import { Field as TextInput , Button, Card, Copy, colors, Icon, styles } from "./ui";
+import {
+  View,
+  Pressable,
+  Modal,
+  ScrollView,
+  useWindowDimensions,
+} from "react-native";
+import {
+  Field as TextInput,
+  Button,
+  Card,
+  Copy,
+  colors,
+  Icon,
+  styles,
+} from "./ui";
 import { preference } from "../lib/preferences";
 import { useLibrary } from "../state/LibraryProvider";
 import { FamilyDetails } from "./FamilyDetails";
@@ -38,7 +53,7 @@ function Tool({
   count?: number;
   showLabel?: boolean;
 }) {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   return (
     <Pressable
       accessibilityRole="button"
@@ -48,8 +63,8 @@ function Tool({
         styles.row,
         {
           justifyContent: "center",
-          minWidth: 44,
-          minHeight: 44,
+          minWidth: 48,
+          minHeight: 48,
           gap: 5,
           paddingHorizontal: showLabel ? 12 : 8,
           borderRadius: 10,
@@ -83,9 +98,10 @@ export function FamilyExplorer({
   graph,
   demo,
 }: ExplorerProps & { graph: FamilyGraph; demo: boolean }) {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const [mode, setMode] = useState<Mode>();
   const { user } = useLibrary();
+  const { reduced } = useDevice();
   const wide = useWindowDimensions().width >= 640;
   const inferred = graph.childrenWithInferredParents ?? [];
   const conflicts = new Set(graph.inconsistentPeople);
@@ -149,13 +165,18 @@ export function FamilyExplorer({
         />
       )}
       {mode && (
-        <Modal visible transparent animationType="fade" onRequestClose={close}>
+        <Modal
+          visible
+          transparent
+          animationType={reduced ? "none" : "fade"}
+          onRequestClose={close}
+        >
           <SafeAreaView
             style={{
               flex: 1,
-              justifyContent: "center",
+              justifyContent: wide ? "center" : "flex-end",
               alignItems: "center",
-              padding: 16,
+              padding: wide ? 16 : 0,
               backgroundColor: "rgba(20,40,31,0.38)",
             }}
           >
@@ -169,7 +190,9 @@ export function FamilyExplorer({
                 width: "100%",
                 maxWidth: 510,
                 maxHeight: "90%",
-                borderRadius: 24,
+                borderRadius: radius.sheet,
+                borderBottomLeftRadius: wide ? radius.sheet : 0,
+                borderBottomRightRadius: wide ? radius.sheet : 0,
                 backgroundColor: palette.bg,
                 padding: 16,
                 gap: 12,

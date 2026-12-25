@@ -5,7 +5,7 @@
     "icon": "./assets/origins.png",
     "slug": "raices-memoria-familiar",
     "scheme": "raices",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -17,7 +17,7 @@
     },
     "web": {
       "lang": "es",
-      "themeColor": "#385645",
+      "themeColor": "#155C48",
       "description": "Guarda recuerdos, explora tu árbol familiar y consulta las fuentes de cada historia en Origins.",
       "favicon": "./assets/origins.png",
       "bundler": "metro",
@@ -40,7 +40,7 @@
         {
           "image": "./assets/origins.png",
           "imageWidth": 144,
-          "backgroundColor": "#f6fbf5"
+          "backgroundColor": "#F8F8F3"
         }
       ],
       [

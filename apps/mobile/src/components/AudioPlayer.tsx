@@ -1,4 +1,4 @@
-import {useDevice} from "../state/DevicePreferences";
+import { useDevice } from "../state/DevicePreferences";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
@@ -12,10 +12,10 @@ export function AudioPlayer({
   seek,
 }: {
   conversation: Conversation;
-  position?:number;
+  position?: number;
   seek?: { time: number; nonce: number };
 }) {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const [uri, setUri] = useState<string | null>(null);
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
@@ -25,7 +25,7 @@ export function AudioPlayer({
   useEffect(() => {
     let active = true;
     let source: string | undefined;
-    void audioUrl({ id, audioUri, demo },position)
+    void audioUrl({ id, audioUri, demo }, position)
       .then((url) => {
         source = url;
         if (active) setUri(url);
@@ -38,7 +38,7 @@ export function AudioPlayer({
       if (Platform.OS === "web" && source?.startsWith("blob:"))
         URL.revokeObjectURL(source);
     };
-  }, [id, audioUri, demo,position]);
+  }, [id, audioUri, demo, position]);
   useEffect(() => {
     // Buffering and library refreshes must not replay an old seek request.
     if (!uri || !seek || lastSeek.current === seek.nonce) return;
@@ -54,10 +54,10 @@ export function AudioPlayer({
   return (
     <View
       style={{
-        backgroundColor: palette.soft,
-        borderRadius: 22,
+        backgroundColor: palette.mint,
+        borderRadius: 18,
         padding: 16,
-        gap: 16,
+        gap: 12,
       }}
     >
       <View style={styles.row}>
@@ -66,7 +66,11 @@ export function AudioPlayer({
           accessibilityLabel={
             status.playing ? "Pausar audio" : "Escuchar audio"
           }
-          disabled={!uri || !status.isLoaded || (Platform.OS === "web" && !player.isLoaded)}
+          disabled={
+            !uri ||
+            !status.isLoaded ||
+            (Platform.OS === "web" && !player.isLoaded)
+          }
           onPress={() =>
             void run(async () => {
               if (status.playing) player.pause();
@@ -77,9 +81,9 @@ export function AudioPlayer({
             })
           }
           style={{
-            width: 52,
-            height: 52,
-            borderRadius: 28,
+            width: 60,
+            height: 60,
+            borderRadius: 30,
             backgroundColor: colors.primary,
             alignItems: "center",
             justifyContent: "center",
@@ -89,7 +93,13 @@ export function AudioPlayer({
           <Icon name={status.playing ? "pause" : "play"} color="white" />
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
-          <Copy kind="label">{position?"Respuesta "+position:conversation.originalCount?"Entrevista completa":"La voz original"}</Copy>
+          <Copy kind="label">
+            {position
+              ? "Respuesta " + position
+              : conversation.originalCount
+                ? "Entrevista completa"
+                : "La voz original"}
+          </Copy>
           <Copy kind="small">
             {uri
               ? `${formatTime(status.currentTime)} / ${formatTime(status.duration || conversation.duration)}`
@@ -101,21 +111,26 @@ export function AudioPlayer({
       </View>
       <View
         style={{
-          height: 5,
+          height: 8,
           borderRadius: 4,
-          backgroundColor: palette.line,
+          backgroundColor: palette.card,
           overflow: "hidden",
         }}
       >
         <View
           style={{
-            height: 5,
-            backgroundColor: colors.sage,
+            height: 8,
+            backgroundColor: palette.primary,
             width: `${Math.min(100, status.duration ? (status.currentTime / status.duration) * 100 : 0)}%`,
           }}
         />
       </View>
-      <View style={[styles.row, { justifyContent: "space-between" }]}>
+      <View
+        style={[
+          styles.row,
+          { justifyContent: "space-between", flexWrap: "wrap" },
+        ]}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Retroceder 15 segundos"
@@ -123,9 +138,18 @@ export function AudioPlayer({
             void run(() => player.seekTo(Math.max(0, status.currentTime - 15)))
           }
           disabled={!status.isLoaded}
-          style={{ padding: 10 }}
+          style={[
+            styles.row,
+            {
+              minHeight: 48,
+              paddingHorizontal: 10,
+              backgroundColor: palette.card,
+              borderRadius: 12,
+            },
+          ]}
         >
-          <Copy kind="small">↶ 15 s</Copy>
+          <Icon name="rotate-ccw" size={18} />
+          <Copy kind="label">15 s</Copy>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -136,9 +160,18 @@ export function AudioPlayer({
             )
           }
           disabled={!status.isLoaded}
-          style={{ padding: 10 }}
+          style={[
+            styles.row,
+            {
+              minHeight: 48,
+              paddingHorizontal: 10,
+              backgroundColor: palette.card,
+              borderRadius: 12,
+            },
+          ]}
         >
-          <Copy kind="small">15 s ↷</Copy>
+          <Copy kind="label">15 s</Copy>
+          <Icon name="rotate-cw" size={18} />
         </Pressable>
       </View>
     </View>

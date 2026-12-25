@@ -157,6 +157,7 @@ function About() {
       <Copy>Compilación · {Constants.expoConfig?.extra?.build??"local"}</Copy>
       <Copy>Actualización · {Constants.expoConfig?.extra?.updated??"Sin fecha"}</Copy>
       <Copy kind="heading">Historial de cambios</Copy>
+      <Copy>0.3.0 · Interfaz móvil renovada, controles de audio, lectura de fuentes y mejoras de accesibilidad.</Copy>
       <Copy>0.2.0 · Consultas compuestas, apodos, lectura digital, revisión por grupos, perfiles y fechas.</Copy>
       <Copy>0.1.0 · Archivo familiar, árbol, grabaciones y revisión de fuentes.</Copy>
       <Copy kind="small">

@@ -48,7 +48,7 @@ export default function Family() {
             label={compact ? "Editar con voz" : "Editar árbol con voz"}
             icon="mic"
             style={{
-              minHeight: 44,
+              minHeight: 48,
               paddingVertical: 9,
               paddingHorizontal: compact ? 13 : 22,
             }}

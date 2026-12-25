@@ -1,7 +1,8 @@
-import {useDevice} from "../../state/DevicePreferences";
+import { useDevice } from "../../state/DevicePreferences";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { Field as TextInput ,
+import {
+  Field as TextInput,
   Badge,
   Button,
   Copy,
@@ -14,11 +15,13 @@ import { MemoryCard } from "../../components/MemoryCard";
 import { router } from "expo-router";
 import { useLibrary } from "../../state/LibraryProvider";
 export default function Memories() {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const lib = useLibrary();
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
-  const pending = lib.data.conversations.flatMap((c) => c.claims).filter((claim) => claim.certainty !== "confirmed").length;
+  const pending = lib.data.conversations
+    .flatMap((c) => c.claims)
+    .filter((claim) => claim.certainty !== "confirmed").length;
   const list = lib.data.conversations.filter(
     (c) =>
       (filter === "all" ||
@@ -31,52 +34,64 @@ export default function Memories() {
   );
   return (
     <Screen>
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 12 }}>
         <View style={[styles.row, { justifyContent: "space-between" }]}>
-          <Badge>• Fonoteca viva</Badge>
-          <Copy kind="small">{lib.data.conversations.length} recuerdos</Copy>
+          <Copy kind="title">Tus recuerdos</Copy>
+          <Badge>{lib.data.conversations.length}</Badge>
         </View>
-        <Copy kind="title">Recuerdos grabados</Copy>
-        <Copy style={{ color: colors.muted }}>
-          Historias vivas, anécdotas y conversaciones de tu familia.
-        </Copy>
-      </View>
-      <Button secondary label="Cronología familiar" icon="calendar" onPress={()=>router.push("/timeline" as never)} />
-      {!lib.demo && pending > 0 && <Button label={`Revisar ${pending} ${pending === 1 ? "dato pendiente" : "datos pendientes"}`} icon="message-circle" onPress={() => router.push("/review" as never)} />}
-      <TextInput
-        accessibilityLabel="Buscar recuerdos"
-        placeholder="Buscar por persona, lugar o palabra…"
-        value={query}
-        onChangeText={setQuery}
-        style={styles.input}
-        placeholderTextColor={colors.muted}
-      />
-      <View style={[styles.row, { gap: 8, flexWrap: "wrap" }]}>
-        {[
-          ["all", "Todos"],
-          ["ready", "Guardados"],
-          ["processing", "Procesando"],
-        ].map(([key, label]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === key }}
-            onPress={() => setFilter(key)}
-            style={{
-              paddingVertical: 12,
-              paddingHorizontal: 14,
-              borderRadius: 24,
-              backgroundColor: filter === key ? colors.primary : palette.soft,
-            }}
-          >
-            <Copy
-              kind="small"
-              style={{ color: filter === key ? "white" : colors.primary }}
+        <Button
+          secondary
+          label="Cronología familiar"
+          icon="calendar"
+          onPress={() => router.push("/timeline" as never)}
+        />
+        {!lib.demo && pending > 0 && (
+          <Button
+            label={`Revisar ${pending} ${pending === 1 ? "dato pendiente" : "datos pendientes"}`}
+            icon="message-circle"
+            onPress={() => router.push("/review" as never)}
+          />
+        )}
+        <TextInput
+          accessibilityLabel="Buscar recuerdos"
+          placeholder="Buscar por persona, lugar o palabra…"
+          value={query}
+          onChangeText={setQuery}
+          style={styles.input}
+          placeholderTextColor={colors.muted}
+        />
+        <View style={[styles.row, { gap: 8, flexWrap: "wrap" }]}>
+          {[
+            ["all", "Todos"],
+            ["ready", "Guardados"],
+            ["processing", "Procesando"],
+          ].map(([key, label]) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === key }}
+              onPress={() => setFilter(key)}
+              style={{
+                paddingVertical: 12,
+                paddingHorizontal: 10,
+                minHeight: 48,
+                borderRadius: 12,
+                backgroundColor: filter === key ? colors.primary : palette.soft,
+              }}
             >
-              {label}
-            </Copy>
-          </Pressable>
-        ))}
+              <Copy
+                kind="small"
+                style={{
+                  fontSize: 14,
+                  fontFamily: "JakartaSemi",
+                  color: filter === key ? "white" : colors.primary,
+                }}
+              >
+                {label}
+              </Copy>
+            </Pressable>
+          ))}
+        </View>
       </View>
       {list.map((c) => (
         <MemoryCard key={c.id} memory={c} />

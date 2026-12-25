@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Field as TextInput , Screen, Card, Copy, Button, styles } from "./ui";
+import { Field as TextInput, Screen, Card, Copy, Button, styles } from "./ui";
 import {
   apiUrl,
   googleLogin,
@@ -76,16 +76,15 @@ export function AccountAccess() {
     : "Correo electrónico";
   const secret = signingIn ? "Contraseña" : "Nueva contraseña";
   return (
-    <Screen title="Origins" hideSettings>
-      <Copy kind="title">Un lugar para tu historia</Copy>
+    <Screen hideSettings>
+      <Copy kind="title">
+        {signingIn
+          ? "Tu espacio familiar"
+          : signup
+            ? "Crear cuenta"
+            : "Recuperar acceso"}
+      </Copy>
       <Card>
-        <Copy kind="heading">
-          {signingIn
-            ? "Tu espacio familiar"
-            : signup
-              ? "Crear cuenta"
-              : "Recuperar acceso"}
-        </Copy>
         {google && mode !== "recover" && !sent && (
           <>
             <Button
@@ -120,30 +119,36 @@ export function AccountAccess() {
             />
           </>
         ) : (
-          <TextInput
-            accessibilityLabel={identifier}
-            placeholder={identifier}
-            autoCorrect={false}
-            autoCapitalize="none"
-            autoComplete={signingIn ? "username" : "email"}
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-            maxLength={254}
-            style={styles.input}
-          />
+          <>
+            <Copy kind="label">{identifier}</Copy>
+            <TextInput
+              accessibilityLabel={identifier}
+              placeholder={identifier}
+              autoCorrect={false}
+              autoCapitalize="none"
+              autoComplete={signingIn ? "username" : "email"}
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+              maxLength={254}
+              style={styles.input}
+            />
+          </>
         )}
         {(signingIn || sent) && (
-          <TextInput
-            accessibilityLabel={secret}
-            placeholder={secret}
-            secureTextEntry
-            autoComplete={signingIn ? "current-password" : "new-password"}
-            value={password}
-            onChangeText={setPassword}
-            maxLength={200}
-            style={styles.input}
-          />
+          <>
+            <Copy kind="label">{secret}</Copy>
+            <TextInput
+              accessibilityLabel={secret}
+              placeholder={secret}
+              secureTextEntry
+              autoComplete={signingIn ? "current-password" : "new-password"}
+              value={password}
+              onChangeText={setPassword}
+              maxLength={200}
+              style={styles.input}
+            />
+          </>
         )}
         {sent && (
           <Copy kind="small">

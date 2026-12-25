@@ -20,6 +20,7 @@ export function Participants({
     <View style={{ gap: 8, width: "100%" }}>
       <Button
         secondary
+        icon="users" style={{minHeight:48,paddingVertical:10}}
         label={`Participantes (${selected.length}) · ${open ? "Cerrar" : "Elegir"}`}
         onPress={() => setOpen(!open)}
       />

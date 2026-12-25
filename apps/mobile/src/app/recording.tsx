@@ -146,14 +146,14 @@ export default function Recording() {
             if (paused) lib.resume();
             else lib.pause();
           }}
-          style={{ flex: 1 }}
+          style={{ flex: 1, paddingHorizontal: 6 }}
         />
         <Button
           secondary
           label="Hito clave"
           icon="bookmark"
           onPress={lib.bookmark}
-          style={{ flex: 1 }}
+          style={{ flex: 1, paddingHorizontal: 6 }}
         />
       </View>
       {!!lib.markMessage && (
@@ -211,44 +211,56 @@ export default function Recording() {
     );
   return (
     <Screen title={interviewing ? "Entrevista en curso" : "Grabación en curso"}>
-      <View style={{ alignItems: "center", gap: 20, paddingTop: 12 }}>
-        <Badge warm>
-          {paused
-            ? "Ⅱ Grabación pausada"
-            : interviewing
-              ? "✦ Origins acompaña la charla"
-              : "● Grabando en curso"}
-        </Badge>
-        <Copy kind="small" style={{ letterSpacing: 2, marginTop: 16 }}>
-          UN NUEVO RECUERDO
-        </Copy>
-        <Copy
-          kind="title"
-          style={{ textAlign: "center", fontFamily: "NewsreaderItalic" }}
-        >
-          Una voz que merece{"\n"}quedarse contigo
-        </Copy>
+      <View style={{ alignItems: "center", gap: 12 }}>
+        <View style={styles.row}>
+          <Badge tone={paused ? "pending" : "recording"} warm={!paused}>
+            {paused ? "Grabación pausada" : "Grabando"}
+          </Badge>
+          <Copy kind="label">{interviewing ? "Entrevistar" : "Escuchar"}</Copy>
+        </View>
         <Copy
           style={{
             fontFamily: "Newsreader",
-            fontSize: 64,
-            lineHeight: 76,
-            marginTop: 18,
+            fontSize: 58,
+            lineHeight: 72,
+            color: colors.primary,
+            fontVariant: ["tabular-nums"],
           }}
         >
           {formatTime(lib.recorderState.durationMillis / 1000)}
         </Copy>
-        <View style={styles.row}>
-          <Icon name="mic" size={18} />
-          <Copy style={{ color: colors.primary }}>
-            {paused
-              ? "Tómate todo el tiempo que necesites"
-              : interviewing
-                ? "Preparando preguntas al ritmo de la familia"
-                : "Escuchando vuestra conversación"}
+        {!!lib.participantIds.length && (
+          <Copy kind="small">
+            Participantes ·{" "}
+            {lib.data.people
+              .filter((p) => lib.participantIds.includes(p.id))
+              .map((p) => p.name)
+              .join(", ")}
           </Copy>
-        </View>
+        )}
+        {typeof lib.recorderState.metering === "number" &&
+          Number.isFinite(lib.recorderState.metering) && (
+            <View
+              accessibilityLabel="Indicador del nivel de micrófono"
+              style={{
+                height: 8,
+                width: "100%",
+                backgroundColor: colors.line,
+                borderRadius: 6,
+                overflow: "hidden",
+              }}
+            >
+              <View
+                style={{
+                  height: 8,
+                  backgroundColor: colors.primary,
+                  width: `${paused ? 0 : Math.min(100, Math.max(0, (lib.recorderState.metering + 80) * 1.25))}%`,
+                }}
+              />
+            </View>
+          )}
       </View>
+      {controls}
       {canAsk && voice.handsFree && (
         <Card>
           {q.turn === "idle" ? (
@@ -325,53 +337,6 @@ export default function Recording() {
           onPress={() => setAsking(true)}
         />
       )}
-      <Card
-        style={{
-          backgroundColor: colors.soft,
-          paddingVertical: 28,
-          borderWidth: 0,
-        }}
-      >
-        <View style={[styles.row, { justifyContent: "space-between" }]}>
-          <Copy kind="label">Ondas de voz</Copy>
-          <Copy kind="small">{paused ? "En pausa" : "Micrófono activo"}</Copy>
-        </View>
-        <View
-          accessibilityLabel="Indicador del nivel de micrófono"
-          style={{
-            height: 100,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 5,
-            marginVertical: 16,
-          }}
-        >
-          {Array.from({ length: 22 }, (_, i) => (
-            <View
-              key={i}
-              style={{
-                flex: 1,
-                maxWidth: 9,
-                borderRadius: 6,
-                backgroundColor: i % 4 === 0 ? colors.primary : colors.sage,
-                height: paused
-                  ? 8
-                  : 14 +
-                    Math.abs(Math.sin(i * 1.8)) *
-                      Math.max(
-                        10,
-                        Math.min(70, (lib.recorderState.metering ?? -40) + 80),
-                      ),
-              }}
-            />
-          ))}
-        </View>
-        <Copy style={{ textAlign: "center", color: colors.muted }}>
-          Habla con naturalidad. Los pequeños detalles también forman parte de
-          la historia.
-        </Copy>
-      </Card>
       {interviewing && (
         <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
           <Copy kind="small" style={{ color: colors.terra }}>
@@ -395,7 +360,6 @@ export default function Recording() {
           </View>
         </View>
       </Card>
-      {controls}
       <Copy kind="small" style={{ textAlign: "center" }}>
         El audio se conserva en este dispositivo al terminar.
       </Copy>

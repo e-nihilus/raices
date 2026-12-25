@@ -16,32 +16,7 @@ import {
 } from "../lib/device-preferences";
 import { scheduleReminder } from "../lib/reminders";
 
-const light = {
-  bg: "#f6fbf5",
-  card: "#ffffff",
-  ink: "#181d1a",
-  muted: "#5c6560",
-  primary: "#385645",
-  soft: "#f0f5f0",
-  line: "#e5e9e4",
-  terra: "#8c4e2a",
-  mint: "#c9ead4",
-  warm: "#fff2e7",
-  accent: "#385645",
-};
-const night = {
-  bg: "#101914",
-  card: "#1c2922",
-  ink: "#f4f8f2",
-  muted: "#c0cec5",
-  primary: "#abe3bf",
-  soft: "#2b3c32",
-  line: "#41574a",
-  terra: "#ffc996",
-  mint: "#304e3e",
-  warm: "#413429",
-  accent: "#39694f",
-};
+import {light,night} from "../components/theme";
 const context = createContext({
   prefs: defaults,
   palette: light,

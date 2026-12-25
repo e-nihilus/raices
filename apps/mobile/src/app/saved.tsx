@@ -1,8 +1,10 @@
-import {MediaAccess} from "../components/MediaAccess";
+import { useDevice } from "../state/DevicePreferences";
+import { MediaAccess } from "../components/MediaAccess";
 import { apiUrl } from "../lib/api";
 import { useState } from "react";
 import { View } from "react-native";
-import { Field as TextInput ,
+import {
+  Field as TextInput,
   Badge,
   Button,
   Card,
@@ -15,7 +17,11 @@ import { Field as TextInput ,
 import { router, useLocalSearchParams } from "expo-router";
 import { useLibrary } from "../state/LibraryProvider";
 export default function Saved() {
-  const { id,subject } = useLocalSearchParams<{ id: string;subject?:string }>();
+  const { id, subject } = useLocalSearchParams<{
+    id: string;
+    subject?: string;
+  }>();
+  const { palette } = useDevice();
   const lib = useLibrary();
   const c = lib.actualData.conversations.find((c) => c.id === id);
   const [title, setTitle] = useState("");
@@ -29,25 +35,37 @@ export default function Saved() {
     );
   return (
     <Screen title="Resumen de conversación">
-      {!!subject&&<Card><Copy>Sobre {lib.data.people.find(p=>p.id===subject)?.name} · Autoriza el vínculo cuando se haya subido el audio.</Copy><MediaAccess key={c.id+"-"+c.media?.revision} item={c} subject={subject}/></Card>}
+      {!!subject && (
+        <Card>
+          <Copy>
+            Sobre {lib.data.people.find((p) => p.id === subject)?.name} ·
+            Autoriza el vínculo cuando se haya subido el audio.
+          </Copy>
+          <MediaAccess
+            key={c.id + "-" + c.media?.revision}
+            item={c}
+            subject={subject}
+          />
+        </Card>
+      )}
       <View style={{ alignItems: "center", gap: 22, paddingTop: 12 }}>
         <View
           style={{
-            width: 114,
-            height: 114,
+            width: 72,
+            height: 72,
             borderRadius: 65,
-            backgroundColor: colors.mint,
-            borderWidth: 10,
-            borderColor: "#e7f4e9",
+            backgroundColor: palette.mint,
+            borderWidth: 4,
+            borderColor: palette.soft,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name="check-circle" size={48} />
+          <Icon name="check-circle" size={32} />
         </View>
         <Copy kind="title" style={{ textAlign: "center" }}>
           {c.title === "Una conversación familiar"
-            ? "Tu conversación está a salvo"
+            ? "Tu conversación"
             : c.title}
         </Copy>
         <Badge>
@@ -62,19 +80,35 @@ export default function Saved() {
         <Copy kind="label">Título de la charla · Opcional</Copy>
         <TextInput
           accessibilityLabel="Título de la conversación"
-          placeholder={c.title === "Una conversación familiar" ? "Se propondrá un título al analizar la charla" : c.title}
+          placeholder={
+            c.title === "Una conversación familiar"
+              ? "Se propondrá un título al analizar la charla"
+              : c.title
+          }
           value={title}
-          onChangeText={(value) => { setTitle(value); setTitleChanged(false); }}
+          onChangeText={(value) => {
+            setTitle(value);
+            setTitleChanged(false);
+          }}
           style={styles.input}
         />
         <Button
           secondary
           label="Guardar título"
           icon="edit-3"
-          onPress={() => void lib.run(async () => { await lib.rename(c.id, title); setTitleChanged(true); })}
+          onPress={() =>
+            void lib.run(async () => {
+              await lib.rename(c.id, title);
+              setTitleChanged(true);
+            })
+          }
           disabled={!title.trim()}
         />
-        {titleChanged && <Copy kind="small" style={{ color: colors.primary }}>Título cambiado</Copy>}
+        {titleChanged && (
+          <Copy kind="small" style={{ color: colors.primary }}>
+            Título cambiado
+          </Copy>
+        )}
       </Card>
       <Card style={{ backgroundColor: colors.soft, borderWidth: 0 }}>
         <View style={styles.row}>
@@ -90,14 +124,22 @@ export default function Saved() {
         <Copy style={{ color: colors.muted }}>
           {c.status === "local"
             ? "Este audio está en el dispositivo. Para obtener una transcripción y un resumen, envíalo desde aquí o desde Recuerdos."
-            : lib.aiConfigured
-              ? "El servidor procesará el audio y vinculará cada dato con su fragmento original. Puedes salir de esta pantalla."
-              : "El audio está en el servidor. Añade la clave de IA para iniciar la transcripción y la extracción de recuerdos."}
+            : c.status === "failed"
+              ? "Revisa el error desde Recuerdos."
+              : c.status === "ready"
+                ? "Abre el recuerdo para consultar la transcripción y revisar los datos."
+                : lib.aiConfigured
+                  ? "El servidor procesará el audio y vinculará cada dato con su fragmento original. Puedes salir de esta pantalla."
+                  : "El audio está en el servidor. Añade la clave de IA para iniciar la transcripción y la extracción de recuerdos."}
         </Copy>
-        {c.status === "local" && !!apiUrl && !lib.networkBusy && <Button
-          label="Enviar para procesar con IA" icon="upload-cloud" disabled={lib.busy}
-          onPress={()=>void lib.run(()=>lib.retry(c))}
-        />}
+        {c.status === "local" && !!apiUrl && !lib.networkBusy && (
+          <Button
+            label="Enviar para procesar con IA"
+            icon="upload-cloud"
+            disabled={lib.busy}
+            onPress={() => void lib.run(() => lib.retry(c))}
+          />
+        )}
       </Card>
       <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
         <View style={styles.row}>
@@ -105,7 +147,9 @@ export default function Saved() {
           <Copy kind="heading">Lo que Origins organizará</Copy>
         </View>
         <Copy style={{ color: colors.muted }}>
-          La transcripción conservará fragmentos, personas, lugares y acontecimientos con su fuente. Todo dato nuevo quedará pendiente de revisión.
+          La transcripción conservará fragmentos, personas, lugares y
+          acontecimientos con su fuente. Todo dato nuevo quedará pendiente de
+          revisión.
         </Copy>
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           <Badge>{c.segments.length} fragmentos</Badge>
@@ -116,7 +160,8 @@ export default function Saved() {
       <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
         <Copy kind="heading">Para la próxima sobremesa</Copy>
         <Copy style={{ color: colors.muted }}>
-          Cuando termine el análisis, Origins propondrá preguntas para completar recuerdos y contrastar datos con la familia.
+          Cuando termine el análisis, Origins propondrá preguntas para completar
+          recuerdos y contrastar datos con la familia.
         </Copy>
       </Card>
       <Button

@@ -1,7 +1,7 @@
 import { MediaAccess } from "./MediaAccess";
 import { effectiveVoice, voiceMap } from "../lib/speaker-review";
 import { useEffect, useState } from "react";
-import { Image, View } from "react-native";
+import { ActivityIndicator, Image, View } from "react-native";
 import { router } from "expo-router";
 import { photo, profilePieces, type Story } from "@raices/shared";
 import { request } from "../lib/api";
@@ -9,23 +9,32 @@ import { shareCopy } from "../lib/audio-files";
 import { Button, Card, Copy, colors } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 function Thumbnail({ id }: { id: string }) {
-  const [uri, setUri] = useState("");
+  const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void request<{ uri: string }>("/media/document/" + id + "/thumbnail")
       .then((result) => {
         if (active) setUri(result.uri);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setUri("");
+      });
     return () => {
       active = false;
     };
   }, [id]);
+  if (uri === null)
+    return (
+      <ActivityIndicator
+        accessibilityLabel="Cargando fotografía"
+        color={colors.primary}
+      />
+    );
   return uri ? (
     <Image
       source={{ uri }}
       accessibilityLabel="Miniatura de la fotografía"
-      style={{ width: "100%", height: 170 }}
+      style={{ width: "100%", height: 220, borderRadius: 12 }}
       resizeMode="contain"
     />
   ) : null;
@@ -61,13 +70,17 @@ export function Multimedia({ person }: { person: string }) {
   if (!open)
     return (
       <Button
-        secondary
+        icon="image"
+        loading={busy}
         label="Perfil multimedia e historia"
         onPress={() => {
-          void lib.run(async () => {
-            await lib.refresh();
-            setOpen(true);
-          });
+          setBusy(true);
+          void lib
+            .run(async () => {
+              await lib.refresh();
+              setOpen(true);
+            })
+            .finally(() => setBusy(false));
         }}
       />
     );
@@ -78,33 +91,49 @@ export function Multimedia({ person }: { person: string }) {
         Para mostrar una pieza aquí, autoriza su uso y revisa las personas
         vinculadas.
       </Copy>
-      {[
-        "Fotografía antigua",
-        "Vídeo",
-        "Documento familiar",
-        "Objeto familiar",
-      ].map((kind) => (
+      <Copy kind="label">Añadir recuerdo</Copy>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {[
+          "Fotografía antigua",
+          "Vídeo",
+          "Documento familiar",
+          "Objeto familiar",
+        ].map((kind) => (
+          <Button
+            key={kind}
+            style={{ flexBasis: 172, flexGrow: 1 }}
+            icon={
+              kind === "Vídeo"
+                ? "video"
+                : kind === "Fotografía antigua"
+                  ? "camera"
+                  : kind === "Objeto familiar"
+                    ? "box"
+                    : "file-text"
+            }
+            secondary
+            label={"Añadir · " + kind}
+            onPress={() =>
+              router.push({
+                pathname: "/relic",
+                params: { kind, subject: person },
+              })
+            }
+          />
+        ))}
         <Button
-          key={kind}
           secondary
-          label={"Añadir · " + kind}
-          onPress={() =>
-            router.push({
-              pathname: "/relic",
-              params: { kind, subject: person },
-            })
-          }
+          disabled={lib.busy || !!lib.recording}
+          icon="upload"
+          style={{ flexGrow: 1, flexBasis: 172 }}
+          label="Añadir audio"
+          onPress={() => void lib.run(() => lib.importAudio(person))}
         />
-      ))}
+      </View>
       <Button
         secondary
         disabled={lib.busy || !!lib.recording}
-        label="Añadir audio"
-        onPress={() => void lib.run(() => lib.importAudio(person))}
-      />
-      <Button
-        secondary
-        disabled={lib.busy || !!lib.recording}
+        icon="mic"
         label={
           "Grabar recuerdo sobre " +
           lib.data.people.find((p) => p.id === person)?.name
@@ -141,7 +170,20 @@ export function Multimedia({ person }: { person: string }) {
         </Copy>
       )}
       {pieces.slice(0, limit).map((item) => (
-        <View key={item.id} style={{ gap: 6 }}>
+        <View
+          key={item.id}
+          style={{
+            gap: 10,
+            paddingTop: 16,
+            borderTopWidth: 1,
+            borderColor: colors.line,
+          }}
+        >
+          <Copy kind="small">
+            {new Date(item.createdAt).toLocaleDateString("es-ES", {
+              dateStyle: "long",
+            })}
+          </Copy>
           <Copy kind="label">
             {"segments" in item
               ? item.segments.some(

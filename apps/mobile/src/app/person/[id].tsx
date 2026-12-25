@@ -1,12 +1,14 @@
-import {useDevice} from "../../state/DevicePreferences";
+import { Avatar } from "../../components/PersonalSettings";
+import { useDevice } from "../../state/DevicePreferences";
 import { Birthday } from "../../components/Birthday";
-import {Legacy} from "../../components/Legacy";
-import {Multimedia} from "../../components/Multimedia";
-import {personArchive} from "../../lib/person-archive";
-import {PersonArchive} from "../../components/PersonArchive";
+import { Legacy } from "../../components/Legacy";
+import { Multimedia } from "../../components/Multimedia";
+import { personArchive } from "../../lib/person-archive";
+import { PersonArchive } from "../../components/PersonArchive";
 import { useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
-import { Field as TextInput ,
+import {
+  Field as TextInput,
   Badge,
   Button,
   Card,
@@ -34,7 +36,7 @@ import {
 } from "../../lib/demo";
 
 import type { SourceSearch } from "@raices/shared";
-import {ResearchResult} from "../../components/ResearchResult";
+import { ResearchResult } from "../../components/ResearchResult";
 function SourceResearch({
   personId,
   name,
@@ -138,7 +140,11 @@ function SourceResearch({
         let cursor = 0;
         const fragments: React.ReactNode[] = [];
         for (const citation of citations) {
-          if (!/^https?:\/\//i.test(citation.url)||citation.start < cursor || citation.end > search.text.length)
+          if (
+            !/^https?:\/\//i.test(citation.url) ||
+            citation.start < cursor ||
+            citation.end > search.text.length
+          )
             continue;
           fragments.push(search.text.slice(cursor, citation.start));
           fragments.push(
@@ -171,11 +177,25 @@ function SourceResearch({
           >
             <Copy kind="label">{search.query}</Copy>
             <Copy kind="small">
-              {new Date(search.createdAt).toLocaleDateString("es-ES")} ·
-              Resumen de búsqueda · Revisa cada enlace
+              {new Date(search.createdAt).toLocaleDateString("es-ES")} · Resumen
+              de búsqueda · Revisa cada enlace
             </Copy>
             <Copy>{fragments}</Copy>
-            {search.citations.map((c,index)=><ResearchResult key={index} index={index} search={search} personId={personId} refresh={async()=>setSearches(await request<SourceSearch[]>(`/people/${personId}/sources`))}/>)}
+            {search.citations.map((c, index) => (
+              <ResearchResult
+                key={index}
+                index={index}
+                search={search}
+                personId={personId}
+                refresh={async () =>
+                  setSearches(
+                    await request<SourceSearch[]>(
+                      `/people/${personId}/sources`,
+                    ),
+                  )
+                }
+              />
+            ))}
             {!citations.length && (
               <Copy kind="small">
                 No se encontraron enlaces citados para comprobar este resultado.
@@ -188,10 +208,10 @@ function SourceResearch({
   );
 }
 export default function Person() {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const { id } = useLocalSearchParams<{ id: string }>();
   const lib = useLibrary();
-  const [tab,setTab]=useState<"history"|"sources">("sources");
+  const [tab, setTab] = useState<"history" | "sources">("sources");
   const person = lib.data.people.find((p) => p.id === id);
   if (!person)
     return (
@@ -199,11 +219,17 @@ export default function Person() {
         <Copy>No se encuentra la persona.</Copy>
       </Screen>
     );
-  const inferredName = !lib.demo ? inferFamilySurnames(lib.data.people, lib.data.relationships || []).get(person.id) : undefined;
-  const sources=personArchive(lib.data,person);
-  const conversations=sources.filter(s=>"segments" in s.item).map(s=>s.item);
-  const documents=sources.filter(s=>"text" in s.item);
-  const events=sources.flatMap(s=>s.events);
+  const inferredName = !lib.demo
+    ? inferFamilySurnames(lib.data.people, lib.data.relationships || []).get(
+        person.id,
+      )
+    : undefined;
+  const sources = personArchive(lib.data, person);
+  const conversations = sources
+    .filter((s) => "segments" in s.item)
+    .map((s) => s.item);
+  const documents = sources.filter((s) => "text" in s.item);
+  const events = sources.flatMap((s) => s.events);
   const sameParents = (first: string, second: string) => {
     const a = demoFamilyParents[first] || [];
     const b = demoFamilyParents[second] || [];
@@ -243,69 +269,70 @@ export default function Person() {
   ].filter((group) => group.ids.length > 0);
   return (
     <Screen back title="Ficha biográfica">
-      {inferredName && <Card>
-        <Badge warm>Apellidos por confirmar</Badge>
-        <Copy>Posible nombre: {inferredName}</Copy>
-        <Copy kind="small">Deducido de los parentescos. El nombre registrado sigue siendo {person.name}.</Copy>
-        <Button secondary label="Confirmar este nombre" onPress={() => void lib.run(async () => {
-          await request(`/people/${person.id}/name`, { method: "PATCH", body: JSON.stringify({ originalName: person.name, name: inferredName }) });
-          await lib.refresh();
-        })} />
-      </Card>}
-      {!lib.demo && <CoupleEditor key={`couple:${person.id}`} personId={person.id} />}
-      {!lib.demo && <AddRelative person={person} />}
-      {lib.user && !lib.demo && <PersonSharing personId={person.id} />}
-      {lib.user && !lib.demo && (
-        <FindRelative personId={person.id} name={person.name} />
-      )}
-      <View style={{ alignItems: "center", gap: 10 }}>
-        <View
-          style={{
-            width: 100,
-            height: 100,
-            borderRadius: 55,
-            backgroundColor: palette.mint,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Copy kind="title" style={{ fontSize: 40, color: colors.primary }}>
-            {person.name
-              .split(" ")
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join("")}
-          </Copy>
-        </View>
-        <Copy kind="title" style={{ textAlign: "center" }}>
-          {person.name}
-        </Copy>
-        {lib.demo && <Badge warm>Perfil de ejemplo · datos ficticios</Badge>}
-        <Badge>
-          {conversations.length || documents.length
-            ? "Historia y fuentes disponibles"
-            : "En memoria viva"}
-        </Badge>
-        <Copy style={{ color: colors.muted, textAlign: "center" }}>
-          {person.aliases.join(" · ") || "Parte de nuestra historia"}
-        </Copy>
-      </View>
-      {!lib.demo && <Birthday key={`birthday:${person.id}`} personId={person.id} />}
-      {!lib.demo&&<Multimedia key={[lib.user,person.id,...[...lib.data.conversations,...(lib.data.documents??[])].filter(i=>i.media?.subjects.includes(person.id)).map(i=>i.id+"-"+i.media?.revision)].join("/")} person={person.id}/>}
-      {!lib.demo&&<Legacy key={lib.user+"-"+person.id} person={person.id}/>}
-      <Button secondary label="Cronología personal" icon="calendar" onPress={()=>router.push({pathname:"/timeline" as never,params:{personId:person.id}})} />
-      {!lib.demo && (
-        <SourceResearch
-          key={`research:${person.id}`}
-          personId={person.id}
-          name={person.name}
-          suggestions={conversations.flatMap((conversation) =>
-            conversation.claims
-              .filter((claim) => claim.personId === id)
-              .map((claim) => claim.statement),
+      <View
+        style={[styles.row, { gap: 16, paddingVertical: 8, flexWrap: "wrap" }]}
+      >
+        <Avatar name={person.name} />
+        <View style={{ flexGrow: 1, flexBasis: 190, gap: 4 }}>
+          <Copy kind="title">{person.name}</Copy>
+          {!!person.aliases.length && (
+            <Copy kind="small">{person.aliases.join(" · ")}</Copy>
           )}
+          {lib.demo && <Badge warm>Perfil de ejemplo · datos ficticios</Badge>}
+        </View>
+      </View>
+      {inferredName && (
+        <Card>
+          <Badge warm>Apellidos por confirmar</Badge>
+          <Copy>Posible nombre: {inferredName}</Copy>
+          <Copy kind="small">
+            Deducido de los parentescos. El nombre registrado sigue siendo{" "}
+            {person.name}.
+          </Copy>
+          <Button
+            secondary
+            label="Confirmar este nombre"
+            onPress={() =>
+              void lib.run(async () => {
+                await request(`/people/${person.id}/name`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    originalName: person.name,
+                    name: inferredName,
+                  }),
+                });
+                await lib.refresh();
+              })
+            }
+          />
+        </Card>
+      )}
+      {!lib.demo && (
+        <Birthday key={`birthday:${person.id}`} personId={person.id} />
+      )}
+      {!lib.demo && (
+        <Multimedia
+          key={[
+            lib.user,
+            person.id,
+            ...[...lib.data.conversations, ...(lib.data.documents ?? [])]
+              .filter((i) => i.media?.subjects.includes(person.id))
+              .map((i) => i.id + "-" + i.media?.revision),
+          ].join("/")}
+          person={person.id}
         />
       )}
+      <Button
+        secondary
+        label="Cronología personal"
+        icon="calendar"
+        onPress={() =>
+          router.push({
+            pathname: "/timeline" as never,
+            params: { personId: person.id },
+          })
+        }
+      />
       {lib.demo && person.id === demoUser.personId && (
         <Card>
           <Copy kind="heading">Sobre Elena</Copy>
@@ -332,7 +359,7 @@ export default function Person() {
                       key={relativeId}
                       secondary
                       label={relative.name}
-                      style={{ minHeight: 38, paddingHorizontal: 12 }}
+                      style={{ minHeight: 48, paddingHorizontal: 12 }}
                       onPress={() =>
                         router.push({
                           pathname: "/person/[id]",
@@ -347,94 +374,138 @@ export default function Person() {
           ))}
         </Card>
       )}
-      {!lib.demo && (lib.data.relationships || []).some((r) => r.fromId === id || r.toId === id) && <Card>
-        <Copy kind="heading">Vínculos registrados</Copy>
-        {(lib.data.relationships || []).filter((r) => r.fromId === id || r.toId === id).map((r) => {
-          const first = lib.data.people.find((p) => p.id === r.fromId)?.name;
-          const second = lib.data.people.find((p) => p.id === r.toId)?.name;
-          const status = coupleType(r.type);
-          return first && second ? <Copy key={r.id} kind="small">{first} — {status ? coupleLabels[status] : r.type+" de"} — {second}</Copy> : null;
-        })}
-      </Card>}
-      <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
+      {!lib.demo &&
+        (lib.data.relationships || []).some(
+          (r) => r.fromId === id || r.toId === id,
+        ) && (
+          <Card>
+            <Copy kind="heading">Vínculos registrados</Copy>
+            {(lib.data.relationships || [])
+              .filter((r) => r.fromId === id || r.toId === id)
+              .map((r) => {
+                const first = lib.data.people.find(
+                  (p) => p.id === r.fromId,
+                )?.name;
+                const second = lib.data.people.find(
+                  (p) => p.id === r.toId,
+                )?.name;
+                const status = coupleType(r.type);
+                return first && second ? (
+                  <Copy key={r.id} kind="small">
+                    {first} — {status ? coupleLabels[status] : r.type + " de"} —{" "}
+                    {second}
+                  </Copy>
+                ) : null;
+              })}
+          </Card>
+        )}
+      {!lib.demo && <Copy kind="heading">Familia</Copy>}
+      {!lib.demo && (
+        <CoupleEditor key={`couple:${person.id}`} personId={person.id} />
+      )}
+      {!lib.demo && <AddRelative person={person} />}
+      <Card style={{ backgroundColor: palette.mint, borderWidth: 0 }}>
         <View style={[styles.row, { justifyContent: "space-between" }]}>
-          <View>
-            <Copy kind="label">Archivo personal</Copy>
+          <View style={{ flex: 1 }}>
+            <Copy kind="heading">Archivo personal</Copy>
             <Copy kind="small">
-              {conversations.length} recuerdos · {documents.length} documentos ·{" "}
-              {events.length} acontecimientos · {sources.reduce((n,s)=>n+s.claims.length,0)} afirmaciones
+              {conversations.length}{" "}
+              {conversations.length === 1 ? "recuerdo" : "recuerdos"} ·{" "}
+              {documents.length}{" "}
+              {documents.length === 1 ? "documento" : "documentos"} ·{" "}
+              {events.length}{" "}
+              {events.length === 1 ? "acontecimiento" : "acontecimientos"} ·
+              Afirmaciones: {sources.reduce((n, s) => n + s.claims.length, 0)}
             </Copy>
           </View>
           <Icon name="heart" color={colors.terra} />
         </View>
-        <View style={styles.row}>
+        <View style={[styles.row, { flexWrap: "wrap" }]}>
           <Button
-            secondary={tab!=="history"}
+            secondary={tab !== "history"}
             label="Historia"
             icon="book-open"
-            style={{ flex: 1, minHeight: 46 }}
+            style={{
+              flexBasis: 120,
+              flexGrow: 1,
+              minHeight: 48,
+              paddingHorizontal: 6,
+            }}
             onPress={() => setTab("history")}
           />
           <Button
-            secondary={tab!=="sources"}
+            secondary={tab !== "sources"}
             label="Fuentes"
             icon="folder"
-            style={{ flex: 1, minHeight: 46 }}
-            onPress={()=>setTab("sources")}
+            style={{
+              flexBasis: 120,
+              flexGrow: 1,
+              minHeight: 48,
+              paddingHorizontal: 6,
+            }}
+            onPress={() => setTab("sources")}
           />
         </View>
       </Card>
-      {(person.matches?.map(m=>m.id)??person.candidateIds).slice(0,3).map((candidateId) => {
-        const candidate = lib.data.people.find((p) => p.id === candidateId);
-        if (!candidate) return null;
-        return (
-          <Card key={candidateId} style={{ backgroundColor: "#fff2e7" }}>
-            <Copy kind="small">{person.matches?.find(m=>m.id===candidateId)?.reason}</Copy>
-            {person.matches?.find(m=>m.id===candidateId)?.conflicts?.map(w=><Copy key={w}>Conflicto · {w}</Copy>)}
-            <Badge warm>Ayúdanos a conectar la historia</Badge>
-            <Copy>
-              ¿{person.name} y {candidate.name} son la misma persona?
-            </Copy>
-            <View style={styles.row}>
+      {(person.matches?.map((m) => m.id) ?? person.candidateIds)
+        .slice(0, 3)
+        .map((candidateId) => {
+          const candidate = lib.data.people.find((p) => p.id === candidateId);
+          if (!candidate) return null;
+          return (
+            <Card key={candidateId} style={{ backgroundColor: "#fff2e7" }}>
+              <Copy kind="small">
+                {person.matches?.find((m) => m.id === candidateId)?.reason}
+              </Copy>
+              {person.matches
+                ?.find((m) => m.id === candidateId)
+                ?.conflicts?.map((w) => (
+                  <Copy key={w}>Conflicto · {w}</Copy>
+                ))}
+              <Badge warm>Ayúdanos a conectar la historia</Badge>
+              <Copy>
+                ¿{person.name} y {candidate.name} son la misma persona?
+              </Copy>
+              <View style={styles.row}>
+                <Button
+                  label="Sí, unir"
+                  style={{ flex: 1 }}
+                  onPress={() =>
+                    void lib.run(async () => {
+                      await lib.merge(person.id, candidateId);
+                      router.replace({
+                        pathname: "/person/[id]",
+                        params: { id: candidateId },
+                      });
+                    })
+                  }
+                />
+                <Button
+                  secondary
+                  label="Son distintos"
+                  style={{ flex: 1 }}
+                  onPress={() => void lib.run(() => lib.distinct(person.id))}
+                />
+              </View>
               <Button
-                label="Sí, unir"
-                style={{ flex: 1 }}
+                secondary
+                label="Ver por qué es una posible coincidencia"
+                icon="search"
                 onPress={() =>
-                  void lib.run(async () => {
-                    await lib.merge(person.id, candidateId);
-                    router.replace({
-                      pathname: "/person/[id]",
-                      params: { id: candidateId },
-                    });
+                  router.push({
+                    pathname: "/candidate" as never,
+                    params: { personId: person.id, candidateId },
                   })
                 }
               />
-              <Button
-                secondary
-                label="Son distintos"
-                style={{ flex: 1 }}
-                onPress={() => void lib.run(() => lib.distinct(person.id))}
-              />
-            </View>
-            <Button
-              secondary
-              label="Ver por qué es una posible coincidencia"
-              icon="search"
-              onPress={() =>
-                router.push({
-                  pathname: "/candidate" as never,
-                  params: { personId: person.id, candidateId },
-                })
-              }
-            />
-            <Copy kind="small">
-              Puedes revisarlo más tarde. Sus datos siguen separados hasta que
-              lo confirmes.
-            </Copy>
-          </Card>
-        );
-      })}
-      <PersonArchive sources={sources} tab={tab}/>
+              <Copy kind="small">
+                Puedes revisarlo más tarde. Sus datos siguen separados hasta que
+                lo confirmes.
+              </Copy>
+            </Card>
+          );
+        })}
+      <PersonArchive sources={sources} tab={tab} />
       <Card style={{ backgroundColor: "#f5f1eb", borderWidth: 0 }}>
         <Copy kind="heading">Grados de certeza</Copy>
         <Copy kind="small">
@@ -462,6 +533,26 @@ export default function Person() {
           ))}
         </View>
       </Card>
+      {!lib.demo && (
+        <SourceResearch
+          key={`research:${person.id}`}
+          personId={person.id}
+          name={person.name}
+          suggestions={conversations.flatMap((conversation) =>
+            conversation.claims
+              .filter((claim) => claim.personId === id)
+              .map((claim) => claim.statement),
+          )}
+        />
+      )}
+      {!lib.demo && <Copy kind="heading">Conexiones y legado</Copy>}{" "}
+      {lib.user && !lib.demo && <PersonSharing personId={person.id} />}
+      {lib.user && !lib.demo && (
+        <FindRelative personId={person.id} name={person.name} />
+      )}
+      {!lib.demo && (
+        <Legacy key={lib.user + "-" + person.id} person={person.id} />
+      )}
     </Screen>
   );
 }

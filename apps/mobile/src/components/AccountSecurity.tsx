@@ -296,9 +296,7 @@ function SecurityPanel() {
             (action === "delete" &&
               (confirmation !== "ELIMINAR" || username !== lib.username))
           }
-          style={
-            action === "delete" ? { backgroundColor: "#983c34" } : undefined
-          }
+          destructive={action==="delete"}
           onPress={() => void confirm()}
         />
         <Button

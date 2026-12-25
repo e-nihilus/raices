@@ -2,6 +2,7 @@ import { useDevice } from "../state/DevicePreferences";
 import React from "react";
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,19 +18,9 @@ import Feather from "@expo/vector-icons/Feather";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLibrary } from "../state/LibraryProvider";
-export const colors = {
-  bg: "#f6fbf5",
-  ink: "#181d1a",
-  muted: "#5c6560",
-  primary: "#385645",
-  sage: "#496652",
-  soft: "#f0f5f0",
-  mint: "#c9ead4",
-  line: "#e5e9e4",
-  terra: "#8c4e2a",
-  peach: "#ffdbca",
-  white: "#ffffff",
-};
+import { colors, space, radius } from "./theme";
+import { OriginsMark } from "./OriginsMark";
+export { colors };
 function useInk() {
   const { palette } = useDevice();
   return (color: ColorValue | undefined) => {
@@ -42,6 +33,15 @@ function useInk() {
     if (color === colors.muted) return palette.muted;
     if (color === colors.ink) return palette.ink;
     if (color === colors.terra) return palette.terra;
+    for (const key of [
+      "recording",
+      "error",
+      "success",
+      "pending",
+      "conflict",
+      "danger",
+    ] as const)
+      if (color === colors[key]) return palette[key];
     return color;
   };
 }
@@ -50,6 +50,7 @@ export function Field({ style, ...props }: TextInputProps) {
   const size = StyleSheet.flatten(style)?.fontSize ?? 16;
   return (
     <TextInput
+      accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
       {...props}
       placeholderTextColor={palette.muted}
       style={[
@@ -57,8 +58,8 @@ export function Field({ style, ...props }: TextInputProps) {
         {
           fontSize: size * prefs.scale,
           color: palette.ink,
-          backgroundColor: palette.soft,
-          borderColor: prefs.contrast ? palette.ink : "#78877c",
+          backgroundColor: palette.card,
+          borderColor: prefs.contrast ? palette.ink : palette.control,
         },
       ]}
     />
@@ -70,7 +71,10 @@ export function Copy({
   kind = "body",
   style,
   ...props
-}: TextProps & { fixed?: boolean; kind?: "body" | "title" | "heading" | "small" | "label" }) {
+}: TextProps & {
+  fixed?: boolean;
+  kind?: "body" | "title" | "heading" | "small" | "label";
+}) {
   const { prefs } = useDevice();
   const ink = useInk();
   const base: import("react-native").TextStyle = StyleSheet.flatten([
@@ -129,6 +133,7 @@ export function Button({
   onPress,
   icon,
   secondary = false,
+  destructive = false,
   disabled = false,
   loading = false,
   style,
@@ -137,11 +142,17 @@ export function Button({
   onPress: () => void;
   icon?: React.ComponentProps<typeof Feather>["name"];
   secondary?: boolean;
+  destructive?: boolean;
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
 }) {
   const { palette, prefs } = useDevice();
+  const foreground = secondary
+    ? destructive
+      ? palette.danger
+      : palette.primary
+    : colors.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -155,25 +166,35 @@ export function Button({
         style,
         {
           backgroundColor: secondary
-            ? palette.soft
-            : (style?.backgroundColor ?? palette.accent),
+            ? pressed
+              ? palette.mint
+              : palette.card
+            : destructive
+              ? colors.danger
+              : pressed
+                ? palette.pressed
+                : (style?.backgroundColor ?? palette.accent),
+          ...(secondary && {
+            borderWidth: 1,
+            borderColor: destructive ? palette.danger : palette.control,
+          }),
         },
         secondary &&
           prefs.contrast && { borderWidth: 1, borderColor: palette.primary },
-        { opacity: disabled || loading ? 0.5 : pressed ? 0.8 : 1 },
+        { opacity: disabled || loading ? 0.66 : pressed ? 0.94 : 1 },
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={secondary ? colors.primary : colors.white} />
+        <ActivityIndicator color={foreground} />
       ) : (
-        icon && (
-          <Icon name={icon} color={secondary ? colors.primary : colors.white} />
-        )
+        icon && <Icon name={icon} color={foreground} />
       )}
       <Copy
         kind="label"
         style={{
-          color: secondary ? colors.primary : colors.white,
+          color: foreground,
+          fontSize: 17,
+          lineHeight: 24,
           textAlign: "center",
           flexShrink: 1,
         }}
@@ -204,7 +225,12 @@ export function Card({
       style={[
         styles.card,
         style,
-        { backgroundColor: surface, borderColor: palette.line },
+        {
+          backgroundColor: surface,
+          borderColor: prefs.contrast
+            ? palette.ink
+            : (style?.borderColor ?? palette.line),
+        },
         prefs.contrast && { borderWidth: 1 },
       ]}
     >
@@ -215,9 +241,11 @@ export function Card({
 export function Badge({
   children,
   warm = false,
+  tone,
 }: {
   children: React.ReactNode;
   warm?: boolean;
+  tone?: "recording" | "error" | "success" | "pending" | "conflict" | "warning";
 }) {
   const { palette, dark } = useDevice();
   return (
@@ -231,13 +259,18 @@ export function Badge({
               : colors.peach
             : dark
               ? palette.mint
-              : "#e3f0e6",
+              : colors.mint,
         },
       ]}
     >
       <Copy
         kind="small"
-        style={{ color: warm ? colors.terra : colors.primary }}
+        style={{
+          fontFamily: "JakartaSemi",
+          fontSize: 14,
+          lineHeight: 20,
+          color: tone ? palette[tone] : warm ? colors.terra : colors.primary,
+        }}
       >
         {children}
       </Copy>
@@ -261,12 +294,28 @@ export function Screen({
 }) {
   const { palette } = useDevice();
   const insets = useSafeAreaInsets();
+  const margin = useWindowDimensions().width < 375 ? space.lg : space.xl;
+  const gutter = {
+    paddingLeft: margin + insets.left,
+    paddingRight: margin + insets.right,
+  };
   const library = useLibrary();
   return (
     <View
       style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}
     >
-      <View style={[styles.header, wide && { maxWidth: 1280 }]}>
+      <View
+        style={[
+          styles.header,
+          gutter,
+          {
+            backgroundColor: palette.card,
+            borderBottomWidth: 1,
+            borderColor: palette.line,
+          },
+          wide && { maxWidth: 1280 },
+        ]}
+      >
         <View style={[styles.row, { flex: 1 }]}>
           {back ? (
             <Pressable
@@ -280,11 +329,21 @@ export function Screen({
               <Icon name="arrow-left" />
             </Pressable>
           ) : (
-            <View style={[styles.logo, { backgroundColor: palette.mint }]}>
-              <Icon name="git-branch" size={20} />
-            </View>
+            !title && <OriginsMark color={palette.primary} />
           )}
-          <Copy kind="heading" style={{ flexShrink: 1, color: colors.primary }}>
+          <Copy
+            kind="heading"
+            style={{
+              flexShrink: 1,
+              color: colors.primary,
+              ...(!title && {
+                fontSize: 30,
+                lineHeight: 36,
+                letterSpacing: -1,
+                paddingTop: 6,
+              }),
+            }}
+          >
             {title || "Origins"}
           </Copy>
         </View>
@@ -317,15 +376,24 @@ export function Screen({
         <ScrollView
           contentContainerStyle={[
             styles.content,
+            gutter,
             wide && { maxWidth: 1280 },
             { paddingBottom: 32 + insets.bottom },
           ]}
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
         >
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.content, wide && { maxWidth: 1280 }, { flex: 1 }]}>
+        <View
+          style={[
+            styles.content,
+            gutter,
+            wide && { maxWidth: 1280 },
+            { flex: 1 },
+          ]}
+        >
           {children}
         </View>
       )}
@@ -358,14 +426,14 @@ export function Empty({
 export const styles = StyleSheet.create({
   body: {
     fontFamily: "Jakarta",
-    fontSize: 16,
-    lineHeight: 25,
+    fontSize: 17,
+    lineHeight: 26,
     color: colors.ink,
   },
   title: {
     fontFamily: "Newsreader",
-    fontSize: 34,
-    lineHeight: 41,
+    fontSize: 31,
+    lineHeight: 38,
     color: colors.ink,
   },
   heading: {
@@ -376,92 +444,92 @@ export const styles = StyleSheet.create({
   },
   small: {
     fontFamily: "Jakarta",
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
     color: colors.muted,
   },
   label: {
     fontFamily: "JakartaSemi",
-    fontSize: 15,
-    lineHeight: 23,
+    fontSize: 16,
+    lineHeight: 24,
     color: colors.ink,
   },
   content: {
-    padding: 22,
-    gap: 22,
+    padding: space.lg,
+    gap: space.section,
     width: "100%",
-    maxWidth: 560,
+    maxWidth: 720,
     alignSelf: "center",
   },
   header: {
-    minHeight: 72,
+    minHeight: 60,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 22,
+    paddingHorizontal: space.md,
     width: "100%",
-    maxWidth: 560,
+    maxWidth: 720,
     alignSelf: "center",
   },
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
   logo: {
     width: 38,
     height: 38,
     borderRadius: 20,
-    backgroundColor: "#e8f0e9",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
   iconButton: {
-    minWidth: 48,
-    minHeight: 48,
+    minWidth: space.target,
+    minHeight: space.target,
     alignItems: "center",
     justifyContent: "center",
   },
   button: {
     minHeight: 56,
     maxWidth: "100%",
-    borderRadius: 30,
-    paddingHorizontal: 22,
+    borderRadius: radius.control,
+    paddingHorizontal: space.md,
     paddingVertical: 14,
     backgroundColor: colors.primary,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
+    gap: space.sm,
   },
-  secondary: { backgroundColor: "#e5ece6" },
+  secondary: { backgroundColor: colors.card },
   card: {
     backgroundColor: colors.white,
-    borderRadius: 28,
-    padding: 22,
+    borderRadius: radius.card,
+    padding: space.lg,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#eff3ee",
+    borderColor: colors.line,
   },
   badge: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     flexShrink: 1,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 20,
-    backgroundColor: "#e3f0e6",
+    backgroundColor: colors.mint,
   },
   input: {
     minHeight: 56,
     backgroundColor: colors.soft,
-    borderRadius: 16,
+    borderRadius: radius.control,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontFamily: "Jakarta",
     fontSize: 16,
     color: colors.ink,
     borderWidth: 1,
-    borderColor: "#78877c",
+    borderColor: colors.control,
   },
   demo: {
-    backgroundColor: "#fff2e7",
+    backgroundColor: colors.warm,
     paddingVertical: 8,
     paddingHorizontal: 12,
   },

@@ -32,11 +32,11 @@ function Options<K extends keyof DevicePreferences>({
             style={({ pressed }) => [
               styles.row,
               {
-                padding: 13,
-                minHeight: 50,
+                padding: 14,
+                minHeight: 56,
                 borderRadius: 16,
-                backgroundColor: selected ? palette.mint : palette.soft,
-                borderColor: selected ? palette.primary : palette.line,
+                backgroundColor: selected ? palette.mint : palette.card,
+                borderColor: selected ? palette.primary : palette.control,
                 borderWidth: 1,
                 opacity: pressed ? 0.65 : 1,
               },

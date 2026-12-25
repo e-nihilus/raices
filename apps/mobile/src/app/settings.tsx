@@ -20,7 +20,7 @@ import { preference } from "../lib/preferences";
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ gap: 7 }}>
-      <Copy kind="label" style={{ marginLeft: 6, color: colors.sage }}>
+      <Copy kind="heading" style={{ marginLeft: 4, color: colors.primary }}>
         {title}
       </Copy>
       <Card
@@ -28,7 +28,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
           paddingHorizontal: 16,
           paddingVertical: 1,
           gap: 0,
-          borderRadius: 20,
+          borderRadius: 18,
         }}
       >
         {children}
@@ -80,9 +80,9 @@ export default function Settings() {
             style={({ pressed }) => [
               styles.row,
               {
-                backgroundColor: pressed ? "#294536" : "#304f3f",
+                backgroundColor: pressed ? colors.pressed : colors.primary,
                 gap: 15,
-                borderRadius: 24,
+                borderRadius: 18,
                 padding: 20,
               },
             ]}
@@ -107,14 +107,14 @@ export default function Settings() {
             />
             <SettingsRow section="security" icon="lock" last/>
           </Group>
+          <Group title="Privacidad y datos">
+            <SettingsRow section="privacy" icon="shield" />
+            <SettingsRow section="connections" icon="users" last />
+          </Group>
           <Group title="Preferencias">
             <SettingsRow section="recording" icon="mic" detail="Modo inicial y pausas de entrevista" />
             <SettingsRow section="intelligence" icon="zap" detail="Envío de audios y resúmenes" />
             <SettingsRow section="tree" icon="git-branch" detail="Vista, apellidos y parentescos" last />
-          </Group>
-          <Group title="Privacidad y datos">
-            <SettingsRow section="privacy" icon="shield" />
-            <SettingsRow section="connections" icon="users" last />
           </Group>
           <Group title="Archivo y copias">
             <SettingsRow section="storage" icon="hard-drive" />

@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Field as TextInput, Button, Card, Copy, styles } from "./ui";
+import {
+  Field as TextInput,
+  Button,
+  Card,
+  Copy,
+  Badge,
+  colors,
+  styles,
+} from "./ui";
 import { router } from "expo-router";
 import {
   auditLabels,
@@ -97,6 +105,7 @@ export function DocumentAudit({
         {(Object.keys(labels) as Filter[]).map((f) => (
           <Button
             key={f}
+            style={{ minHeight: 48, paddingVertical: 8, paddingHorizontal: 10 }}
             secondary={filter !== f}
             label={labels[f] + " · " + rows.filter((r) => include(r, f)).length}
             onPress={() => {
@@ -122,13 +131,31 @@ export function DocumentAudit({
           : "Sin resultados"}
       </Copy>
       {results.slice(current * pageSize, (current + 1) * pageSize).map((r) => (
-        <View key={r.code} style={{ gap: 6 }}>
+        <View
+          key={r.code}
+          style={{
+            gap: 10,
+            paddingTop: 14,
+            borderTopWidth: 1,
+            borderColor: colors.line,
+          }}
+        >
           <Button
             secondary={r !== selected}
             label={r.code + " · " + r.label}
             onPress={() => open(r === selected ? "" : r.code)}
           />
-          <Copy kind="small">
+          <Badge
+            tone={
+              r.status === "conflict"
+                ? "conflict"
+                : r.status === "incorporated"
+                  ? "success"
+                  : r.unverified
+                    ? "warning"
+                    : "pending"
+            }
+          >
             {[
               auditLabels[r.status],
               r.match && "Coincidencia",
@@ -137,7 +164,7 @@ export function DocumentAudit({
             ]
               .filter(Boolean)
               .join(" · ")}
-          </Copy>
+          </Badge>
           {r.evidenceKind && <Copy kind="label">{r.evidenceKind}</Copy>}
           <Copy>{r.reason}</Copy>
           {selected === r && (

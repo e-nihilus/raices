@@ -48,7 +48,7 @@ export default function Timeline() {
         </Card>
       )}
       {entries.slice(0, limit).map((e, i) => (
-        <View key={e.source + "/" + e.id} style={{ gap: 10 }}>
+        <View key={e.source + "/" + e.id} style={{ gap: 12,borderLeftWidth:2,borderLeftColor:colors.sage,paddingLeft:14 }}>
           {(i === 0 || entries[i - 1].year !== e.year) && (
             <Copy kind="heading" style={{ color: colors.primary }}>
               {e.year ?? "Sin fecha conocida"}

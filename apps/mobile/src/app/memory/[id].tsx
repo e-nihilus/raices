@@ -94,7 +94,8 @@ export default function Memory() {
     );
   return (
     <Screen back title="Un recuerdo">
-      <Copy kind="title">{c.title}</Copy>
+      <View style={{ gap: 8 }}>
+        <Copy kind="title">{c.title}</Copy>
       <Copy kind="small">
         {new Date(c.createdAt).toLocaleDateString("es-ES", {
           day: "numeric",
@@ -104,6 +105,7 @@ export default function Memory() {
         · {new Date(c.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
         {" · "}{c.duration ? `Duración: ${formatTime(c.duration)}` : "Audio importado"}
       </Copy>
+      </View>
       {source && <Card>
         <Copy kind="small">{speakerContext(source, assignments, lib.data.people)}</Copy>
         <Copy>{source.originalText ?? source.text}</Copy>
@@ -125,8 +127,8 @@ export default function Memory() {
             onPress={() => setTab(key)}
             style={{
               flex: 1,
-              padding: 13,
-              borderRadius: 24,
+              paddingVertical:12,paddingHorizontal:5,minHeight:48,
+              borderRadius: 12,
               backgroundColor: tab === key ? colors.primary : palette.soft,
               alignItems: "center",
             }}
@@ -367,7 +369,7 @@ export default function Memory() {
           </>}
           {c.segments.length ? (
             c.segments.map((s) => (
-              <View key={s.id}>
+              <View key={s.id} style={{gap:8}}>
               <Pressable
                 key={s.id}
                 accessibilityRole="button"
@@ -375,8 +377,8 @@ export default function Memory() {
                   !c.demo && setSeek({ time: s.start, nonce: Date.now() })
                 }
               >
-                <Card>
-                  <Copy kind="small" style={{ color: colors.primary }}>
+                <Card style={{borderLeftWidth:3,borderLeftColor:palette.primary}}>
+                  <Copy kind="label" style={{ color: colors.primary }}>
                     {formatTime(s.start)} ·{" "}
                     {speakerContext(s, assignments, lib.data.people)}
                   </Copy>

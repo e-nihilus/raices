@@ -25,11 +25,11 @@ export function SettingsRow({
       style={({ pressed }) => [
         styles.row,
         {
-          gap: 13,
-          minHeight: 58,
+          gap: 12,
+          minHeight: 64,
           borderBottomWidth: last ? 0 : 1,
           borderColor: palette.line,
-          paddingVertical: 10,
+          paddingVertical: 14,
           opacity: pressed ? 0.6 : 1,
         },
       ]}
@@ -41,10 +41,10 @@ export function SettingsRow({
           borderRadius: 12,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: palette.soft,
+          backgroundColor: palette.mint,
         }}
       >
-        <Icon name={icon} size={18} />
+        <Icon name={icon} size={21} />
       </View>
       <View style={{ flex: 1 }}>
         <Copy kind="label">{sections[section]}</Copy>

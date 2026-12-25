@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Field as TextInput,
-  Badge,
   Button,
   Card,
   Copy,
@@ -80,69 +79,75 @@ export default function Relic() {
   };
   return (
     <Screen back title="Documento familiar">
-      <Badge warm>▧ FUENTE FAMILIAR</Badge>
       <Copy kind="title">Añadir al archivo familiar</Copy>
       <Copy style={{ color: colors.muted }}>
         Los documentos se analizan para proponer personas y parentescos con
         citas. Los vídeos se guardan sin transcripción.
       </Copy>
-      <View style={[styles.row, { flexWrap: "wrap" }]}>
-        {[
-          "Documento familiar",
-          "Fotografía antigua",
-          "Documento oficial",
-          "Carta",
-          "Objeto familiar",
-          "Vídeo",
-        ].map((item) => (
-          <Pressable
-            key={item}
-            onPress={() => setKind(item)}
-            style={{
-              backgroundColor: kind === item ? colors.primary : palette.soft,
-              paddingVertical: 11,
-              paddingHorizontal: 13,
-              borderRadius: 22,
-            }}
-          >
-            <Copy
-              kind="small"
-              style={{ color: kind === item ? "white" : colors.primary }}
+      <View style={{ gap: 12 }}>
+        <Copy kind="label">Tipo de archivo</Copy>
+        <View style={[styles.row, { flexWrap: "wrap" }]}>
+          {[
+            "Documento familiar",
+            "Fotografía antigua",
+            "Documento oficial",
+            "Carta",
+            "Objeto familiar",
+            "Vídeo",
+          ].map((item) => (
+            <Pressable
+              key={item}
+              accessibilityRole="button"
+              accessibilityState={{ selected: kind === item }}
+              onPress={() => setKind(item)}
+              style={{
+                backgroundColor: kind === item ? colors.primary : palette.soft,
+                paddingVertical: 12,
+                minHeight: 48,
+                paddingHorizontal: 13,
+                borderRadius: 12,
+              }}
             >
-              {item}
-            </Copy>
-          </Pressable>
-        ))}
-      </View>
-      <Card
-        style={{
-          backgroundColor: "#f5f1eb",
-          alignItems: "center",
-          paddingVertical: 32,
-        }}
-      >
-        <View
-          style={[styles.logo, { width: 64, height: 64, borderRadius: 32 }]}
-        >
-          <Icon name={file ? "check" : "camera"} size={30} />
+              <Copy
+                kind="small"
+                style={{ color: kind === item ? "white" : colors.primary }}
+              >
+                {item}
+              </Copy>
+            </Pressable>
+          ))}
         </View>
-        <Copy kind="heading" style={{ textAlign: "center" }}>
-          {file?.name || "Tu documento"}
-        </Copy>
-        <Copy kind="small" style={{ textAlign: "center" }}>
-          PDF, TXT, Markdown, GEDCOM en UTF-8, DOCX, JPG, PNG, WebP o MP4 ·
-          hasta 20 MB · original privado
-        </Copy>
-        <Button
-          secondary
-          label={file ? "Cambiar archivo" : "Elegir archivo"}
-          icon="upload"
-          onPress={() => void choose()}
-        />
-      </Card>
+        <Card
+          style={{
+            backgroundColor: palette.mint,
+            alignItems: "center",
+            paddingVertical: 20,
+          }}
+        >
+          <View
+            style={[styles.logo, { width: 64, height: 64, borderRadius: 32 }]}
+          >
+            <Icon name={file ? "check" : "camera"} size={30} />
+          </View>
+          <Copy kind="heading" style={{ textAlign: "center" }}>
+            {file?.name || "Tu documento"}
+          </Copy>
+          <Copy kind="small" style={{ textAlign: "center" }}>
+            PDF, TXT, Markdown, GEDCOM en UTF-8, DOCX, JPG, PNG, WebP o MP4 ·
+            hasta 20 MB · original privado
+          </Copy>
+          <Button
+            secondary
+            label={file ? "Cambiar archivo" : "Elegir archivo"}
+            icon="upload"
+            onPress={() => void choose()}
+          />
+        </Card>
+      </View>
       <View style={{ gap: 7 }}>
         <Copy kind="label">Título</Copy>
         <TextInput
+          accessibilityLabel="Título"
           value={title}
           onChangeText={setTitle}
           placeholder="Ej.: Partida de nacimiento de Juan García"

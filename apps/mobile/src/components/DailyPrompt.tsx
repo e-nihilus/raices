@@ -51,19 +51,19 @@ export function DailyPrompt() {
   const prompt = nextPrompt(pool, skipped);
   const hidden = pool.some((p) => skipped.includes(p.id));
   return (
-    <Card style={{ backgroundColor: "#e8f2ea", borderWidth: 0 }}>
+    <Card style={{ backgroundColor: colors.mint, borderWidth: 0 }}>
       <View style={[styles.row, { alignItems: "flex-start" }]}>
-        <Icon name="sun" color={colors.primary} />
+        <Icon name="message-square" color={colors.primary} />
         <View style={{ flex: 1, gap: 6 }}>
-          <Copy kind="small" style={{ color: colors.primary }}>
-            PREGUNTA DE HOY
+          <Copy kind="small" style={{ color: colors.primary,fontFamily:"JakartaSemi" }}>
+            Pregunta de hoy
           </Copy>
           <Copy
             accessibilityLiveRegion="polite"
             style={{
               fontFamily: "NewsreaderItalic",
-              fontSize: 21,
-              lineHeight: 29,
+              fontSize: 23,
+              lineHeight: 32,
             }}
           >
             {prompt?.text ?? "Ya has visto todas las preguntas disponibles."}

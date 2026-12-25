@@ -6,7 +6,7 @@ import {
   normalizeName,
   type FamilyDocument,
 } from "@raices/shared";
-import { Button, Card, Copy, Field, styles } from "./ui";
+import { Badge, Button, Card, Copy, Field, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 import { request } from "../lib/api";
 
@@ -30,6 +30,7 @@ export function ImportPreview({
     return (
       <Button
         secondary
+        icon="git-branch"
         label="Vista previa y aprobación por grupos"
         onPress={() => show(true)}
       />
@@ -152,6 +153,9 @@ export function ImportPreview({
         Revisa las coincidencias y contradicciones en Detecciones. Si falla una
         validación, se cancela todo el grupo.
       </Copy>
+      <Badge tone={selected.length ? "success" : "pending"}>
+        Selección · {selected.length} de 30
+      </Badge>
       {doc.claims
         .filter(
           (c) =>
@@ -164,6 +168,9 @@ export function ImportPreview({
         )
         .map((c) => (
           <Card key={c.id}>
+            <Badge tone={selected.includes(c.id) ? "success" : "pending"}>
+              {selected.includes(c.id) ? "Seleccionado" : "Pendiente"}
+            </Badge>
             <Copy>{c.statement}</Copy>
             <Copy kind="small">«{c.originalQuote ?? c.quote}»</Copy>
             {doc.relationships
@@ -174,6 +181,7 @@ export function ImportPreview({
                 </Copy>
               ))}
             <Button
+              icon={selected.includes(c.id) ? "check-square" : "square"}
               secondary={!selected.includes(c.id)}
               label={
                 selected.includes(c.id) ? "Quitar del grupo" : "Seleccionar"
@@ -199,6 +207,7 @@ export function ImportPreview({
         <>
           <Button
             secondary
+            destructive
             disabled={lib.busy}
             label={
               undo
