@@ -41,6 +41,7 @@ import { familyGraph } from "../components/family-graph";
 import { kinshipLabels } from "../components/family-kinship";
 import { FamilyTreeMap } from "../components/FamilyTreeMap";
 import { useLibrary } from "../state/LibraryProvider";
+import { useTreeError } from "../state/useTreeError";
 import { apiUrl, request } from "../lib/api";
 import { removeAudio } from "../lib/audio-files";
 
@@ -122,7 +123,7 @@ export default function VoiceTree() {
   const player = useAudioPlayer(null);
   const [speechUrl, setSpeechUrl] = useState("");
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useTreeError();
   const [latest, setLatest] = useState<Session | null>(null);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [notice, setNotice] = useState("");
@@ -148,7 +149,7 @@ export default function VoiceTree() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [setError]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -175,7 +176,7 @@ export default function VoiceTree() {
       await work();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "No se pudo completar la operación.",
+        e instanceof Error ? e : "No se pudo completar la operación.",
       );
     } finally {
       lock.current = false;

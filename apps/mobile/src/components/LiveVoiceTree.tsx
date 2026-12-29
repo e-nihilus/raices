@@ -7,6 +7,7 @@ import { useLiveMic } from "../lib/live-mic";
 import { liveScribe } from "../lib/live-scribe";
 import { liveProjection, liveUpdates } from "../lib/live-tree";
 import { useLibrary } from "../state/LibraryProvider";
+import { useTreeError } from "../state/useTreeError";
 import { Badge, Button, Card, Copy, colors, styles } from "./ui";
 import { FamilyTreeMap } from "./FamilyTreeMap";
 
@@ -27,7 +28,7 @@ export function LiveVoiceTree({
   const [draft, setDraft] = useState<VoiceDraft | null>(null);
   const [caption, setCaption] = useState("");
   const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useTreeError();
   const [focus, setFocus] = useState("");
   const session = useRef<{
     dispose: () => void;
@@ -107,7 +108,7 @@ export function LiveVoiceTree({
       stream?.cancel();
       release();
     }
-    function fail(message: string) {
+    function fail(message: string | Error) {
       if (closed) return;
       dispose();
       if (transcript) finish(transcript, true);
@@ -202,7 +203,7 @@ export function LiveVoiceTree({
         },
       });
     } catch (e) {
-      fail(e instanceof Error ? e.message : "No se pudo iniciar el directo.");
+      fail(e instanceof Error ? e : "No se pudo iniciar el directo.");
     }
   }
   const active = phase === "listening" || phase === "finishing";
