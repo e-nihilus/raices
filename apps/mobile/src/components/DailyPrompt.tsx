@@ -1,5 +1,6 @@
+import { cleanup } from "../lib/cleanup-device";
 import { useEffect, useMemo, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import {readPrivate} from "../lib/private-store";
 import { View } from "react-native";
 import { questionPool, nextPrompt } from "../lib/daily-question";
 import { useLibrary } from "../state/LibraryProvider";
@@ -20,7 +21,7 @@ export function DailyPrompt() {
   useEffect(() => {
     let active = true;
     const timer = setInterval(() => setDay(localDay()), 60000);
-    void AsyncStorage.getItem(key)
+    void readPrivate(key)
       .then((value) => {
         if (!active) return;
         const ids = value ? JSON.parse(value) : [];
@@ -39,7 +40,7 @@ export function DailyPrompt() {
   async function save(ids: string[]) {
     setSaving(true);
     try {
-      await AsyncStorage.setItem(key, JSON.stringify(ids));
+      await cleanup.write(demo ? "demo" : user ?? "local", key, JSON.stringify(ids));
       setSkipped(ids);
     } catch {
       setError("No se pudo guardar tu preferencia en este dispositivo.");

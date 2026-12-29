@@ -1,3 +1,4 @@
+import { useTreePerspective } from "../../state/TreePerspective";
 import {preference} from "../../lib/preferences";
 import {useState} from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -16,10 +17,10 @@ export default function Family() {
   const { data, preferences, demo,user, syncState, refresh } = useLibrary();
   const [retrying, setRetrying] = useState(false);
 
-  const [center, setCenter] = useState("");
+  const { center, setCenter, perspectiveId } = useTreePerspective();
   const focus = data.people.some((p) => p.id === center) ? center : "";
   const start =
-    focus ||
+    focus || perspectiveId ||
     (demo ? "demo-elena" : data.referencePersonId) ||
     data.people[0]?.id;
   return (
@@ -56,6 +57,9 @@ export default function Family() {
           />
         )}
       </View>
+      {!demo && !!user && data.conversations.filter(c=>c.status==="ready"&&c.segments.length).length>1 && (
+        <Button secondary label="Revisar parentescos entre conversaciones" icon="git-branch" onPress={()=>router.push(preference("tree"))}/>
+      )}
       {!demo && syncState === "pending" && <Copy>Actualizando el árbol y tu ficha…</Copy>}
       {!demo && syncState === "failed" && (
         <>
@@ -73,8 +77,9 @@ export default function Family() {
       )}
       {data.people.length > 0 && (
         <FamilyTreeMap
-          key={JSON.stringify([focus, preferences.treeView, data.referencePersonId])}
-          focusId={focus}
+          key={JSON.stringify([preferences.treeView, data.referencePersonId])}
+          focusId={focus || perspectiveId}
+          perspectiveId={perspectiveId}
           explorer={{ data, start, focus, change: setCenter }}
           people={data.people}
           relationships={data.relationships}

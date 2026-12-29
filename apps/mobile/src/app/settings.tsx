@@ -112,9 +112,9 @@ export default function Settings() {
             <SettingsRow section="connections" icon="users" last />
           </Group>
           <Group title="Preferencias">
-            <SettingsRow section="recording" icon="mic" detail="Modo inicial y pausas de entrevista" />
+            <SettingsRow section="recording" icon="mic" detail="Audio, modo inicial y pausas" />
             <SettingsRow section="intelligence" icon="zap" detail="Envío de audios y resúmenes" />
-            <SettingsRow section="tree" icon="git-branch" detail="Vista, apellidos y parentescos" last />
+            <SettingsRow section="tree" icon="git-branch" detail="Vista y reconstrucción del árbol" last />
           </Group>
           <Group title="Archivo y copias">
             <SettingsRow section="storage" icon="hard-drive" />

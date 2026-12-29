@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { googleReady } from "./identity.ts";
 import type { Express, Request } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -29,6 +30,15 @@ export function securityRoutes(app: Express, db: Sql) {
     if (!res.locals.account) return res.sendStatus(403);
     res.set("Cache-Control", "no-store");
     next();
+  });
+  app.post("/security/deletion-receipt", async (_req, res) => {
+    const user = res.locals.userId;
+    const [row] = await db.all(
+      `INSERT INTO deletion_receipts(receipt,user_id) VALUES(?,?)
+       ON CONFLICT(user_id) DO UPDATE SET user_id=excluded.user_id RETURNING receipt`,
+      [randomUUID(), user],
+    );
+    res.json({ user, receipt: row.receipt });
   });
   app.get("/security", async (req, res) => {
     const id = res.locals.userId;

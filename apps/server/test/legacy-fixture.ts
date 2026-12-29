@@ -13,6 +13,8 @@ export function createApp(db: Sql) {
       return res
         .status(409)
         .json({ error: "Ese nombre de usuario ya está seleccionado" });
+    // These integration accounts exercise online features. Real accounts start opted out.
+    await db.all("INSERT INTO account_preferences(user_id,ai_consent) VALUES(?,'v1')",[user.id]);
     const token = await createSession(db, user.id, req.get("user-agent"));
     res.status(201).json({ user, token });
   });

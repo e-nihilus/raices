@@ -73,7 +73,7 @@ export default function Saved() {
             ? "Subiendo al servidor…"
             : c.status === "local"
               ? "Guardada en este dispositivo"
-              : "Audio guardado en el servidor"}
+              : c.audioAvailable===false ? "Solo transcripción" : "Audio guardado en el servidor"}
         </Badge>
       </View>
       <Card>
@@ -115,7 +115,7 @@ export default function Saved() {
           <Icon name="sun" color={colors.terra} />
           <Copy kind="heading">
             {c.status === "local"
-              ? "La voz original, conservada"
+              ? "Audio local pendiente de envío"
               : c.status === "ready"
                 ? "Recuerdos organizados"
                 : "Organizando los recuerdos"}
@@ -123,12 +123,14 @@ export default function Saved() {
         </View>
         <Copy style={{ color: colors.muted }}>
           {c.status === "local"
-            ? "Este audio está en el dispositivo. Para obtener una transcripción y un resumen, envíalo desde aquí o desde Recuerdos."
+            ? "Este audio solo está en este dispositivo. Antes de cambiar de teléfono o desinstalar Origins, envíalo o guarda una copia ZIP con contraseña."
             : c.status === "failed"
               ? "Revisa el error desde Recuerdos."
               : c.status === "ready"
                 ? "Abre el recuerdo para consultar la transcripción y revisar los datos."
-                : lib.aiConfigured
+                : c.error?.startsWith("Límite de IA")
+                  ? c.error+" El audio queda en cola."
+                  : lib.aiConfigured
                   ? "El servidor procesará el audio y vinculará cada dato con su fragmento original. Puedes salir de esta pantalla."
                   : "El audio está en el servidor. Añade la clave de IA para iniciar la transcripción y la extracción de recuerdos."}
         </Copy>

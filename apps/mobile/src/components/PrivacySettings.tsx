@@ -1,3 +1,4 @@
+import { AiConsent, PrivacyNotice } from "./AiConsent";
 import { useState } from "react";
 import { Linking, Platform, Switch, View } from "react-native";
 import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
@@ -23,6 +24,8 @@ export function PrivacySettings() {
   }
   return (
     <>
+      <AiConsent />
+      <PrivacyNotice />
       <Card>
         <Copy kind="heading">Quién puede encontrarme</Copy>
         <Copy kind="small">

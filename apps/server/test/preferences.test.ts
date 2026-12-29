@@ -41,6 +41,7 @@ test("preferencias privadas, parciales y validadas por cuenta", async (t) => {
   ])
     assert.equal((await call(one, invalid)).status, 400);
   const changes = {
+    keepAudio: false,
     autoSend: false,
     recordingMode: "interview",
     silenceSeconds: 15,
@@ -49,6 +50,7 @@ test("preferencias privadas, parciales y validadas por cuenta", async (t) => {
   const tree = { treeView: "fit", inferredNames: false, kinshipLabels: false };
   await Promise.all([call(one, tree), call(one, { summaryStyle: "brief" })]);
   assert.deepEqual(await (await call(await createSession(db, a!.id))).json(), {
+    aiConsent:"off",
     ...changes,
     ...tree,
     summaryStyle: "brief",

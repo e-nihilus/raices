@@ -154,3 +154,8 @@ export async function shareZip(
     "origins-" + new Date().toISOString().slice(0, 10) + ".zip",
   );
 }
+
+export function cleanExports() {}
+export const removeManagedAudio = removeAudio;
+
+export function releaseAudio(uri:string){if(uri.startsWith("blob:"))URL.revokeObjectURL(uri)}

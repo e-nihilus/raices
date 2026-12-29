@@ -26,7 +26,6 @@ import { normalizeName, type Library, type FamilyGraph } from "@raices/shared";
 import { familyRoute } from "../lib/family-route";
 
 const titles = {
-  center: "Buscar familiar",
   tools: "Herramientas del árbol",
   route: "Recorrido entre personas",
   details: "Vínculos y filiaciones",
@@ -40,7 +39,7 @@ export type ExplorerProps = {
   change: (id: string) => void;
 };
 
-function Tool({
+export function Tool({
   icon,
   label,
   onPress,
@@ -148,11 +147,6 @@ export function FamilyExplorer({
           onPress={() => open("reviews")}
         />
       )}
-      <Tool
-        icon="search"
-        label="Buscar y centrar a un familiar"
-        onPress={() => open("center")}
-      />
       {((user && !demo) ||
         data.people.length > 1 ||
         focus ||
@@ -322,21 +316,9 @@ export function FamilyExplorer({
                     ))}
                   </>
                 )}
-                {(mode === "center" || mode === "route") && !target && (
+                {mode === "route" && !target && (
                   <>
-                    <Copy kind="small">
-                      {mode === "center"
-                        ? "Centra el árbol sin cambiar tu ficha de referencia."
-                        : `Elige un destino desde ${name(start)}.`}
-                    </Copy>
-                    {mode === "center" && !!focus && (
-                      <Button
-                        secondary
-                        icon="crosshair"
-                        label="Restaurar vista inicial"
-                        onPress={() => center("")}
-                      />
-                    )}
+                    <Copy kind="small">Elige un destino desde {name(start)}.</Copy>
                     <TextInput
                       accessibilityLabel="Buscar familiar"
                       placeholder="Nombre o alias"
@@ -366,10 +348,7 @@ export function FamilyExplorer({
                             ? " · " + p.id.slice(-6)
                             : "")
                         }
-                        onPress={() => {
-                          if (mode === "center") center(p.id);
-                          else setTarget(p.id);
-                        }}
+                        onPress={() => setTarget(p.id)}
                       />
                     ))}
                     {!list.length && <Copy>Sin coincidencias.</Copy>}
@@ -382,7 +361,7 @@ export function FamilyExplorer({
                     )}
                   </>
                 )}
-                {mode === "route" && target && name(target) && (
+                {mode === "route" && !!target && !!name(target) && (
                   <>
                     <Button
                       secondary

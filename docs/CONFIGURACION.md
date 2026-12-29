@@ -4,6 +4,8 @@
 
 Las rutas y los comandos de esta guía parten de la raíz del proyecto.
 
+Antes de distribuir una versión, revisa el [estado de publicación](SEGURIDAD-FASE-4.md). Para las pruebas internas utiliza un entorno aislado con datos ficticios.
+
 ## Publicar la web y la API
 
 Para publicar solo la demo, importa el repositorio en Vercel desde la raíz y deja sin definir `EXPO_PUBLIC_API_URL`. [vercel.json](../vercel.json) compila la web y publica `apps/mobile/dist`.
@@ -39,6 +41,10 @@ base64 -i apps/server/supabase-ca.crt | pbcopy
 ```
 
 Pega el resultado en `SUPABASE_CA_CERT_BASE64`. No copies el certificado ni las claves al repositorio.
+
+En producción se requiere `DATABASE_SSL=true` y una CA PEM mediante `SUPABASE_CA_CERT_BASE64` o `SUPABASE_CA_CERT_PATH`. Usa el nombre DNS del certificado. Quita los parámetros TLS de la URL, incluido `sslmode`. Solo se admiten `application_name` y `connect_timeout` para evitar que la cadena reemplace la [configuración SSL de pg](https://node-postgres.com/features/ssl).
+
+Para distribuir en iOS o Android define `EXPO_PUBLIC_API_URL` con HTTPS, sin credenciales, parámetros ni fragmentos. HTTP solo se admite durante el desarrollo en localhost, loopback o IPv4 privada. Revisa las [cuotas de IA y el orden de despliegue](SEGURIDAD-FASE-3.md) antes de publicar.
 
 Genera una URL pública en Railway y comprueba que `GET /health` devuelve `"ok": true`. Después prueba el registro y una grabación con datos ficticios. La comprobación de salud no valida el saldo ni los permisos de los proveedores.
 
@@ -89,15 +95,15 @@ Mantén la pantalla de la entrevista abierta. Al terminar se guarda la pista con
 
 ### Documentos y manuscritos
 
-Los documentos admiten PDF, JPG, PNG y WebP. OpenAI lee su texto y extrae datos genealógicos con citas literales. Los nombres completos iguales se enlazan cuando hay una única coincidencia. Los apellidos compartidos sugieren posibles identidades para revisión, sin fusionarlas automáticamente. Los parentescos extraídos quedan **por confirmar** y conservan el documento original como fuente. Los archivos sin texto legible se guardan, pero no generan parentescos.
+En **Archivo IA → Añadir documento u objeto** se admiten archivos de hasta 20 MB. Puedes usar PDF, JPG, PNG, WebP, TXT, Markdown, GEDCOM en UTF-8 y DOCX. El servidor obtiene el texto y usa OpenAI para extraer datos genealógicos con citas literales. También se admite MP4 para conservar el original sin transcribirlo. Los nombres completos iguales se enlazan cuando hay una única coincidencia. Los apellidos compartidos sugieren posibles identidades para revisión, sin fusionarlas automáticamente. Los parentescos extraídos quedan **por confirmar** y conservan el documento original como fuente. Los archivos sin texto legible se guardan, pero no generan parentescos.
 
 En **Comparar lectura manuscrita** puedes comparar una línea con una transcripción humana y una lectura alternativa. Comprueba los nombres y fechas en el original antes de aceptar una coincidencia.
 
 ## Editar el árbol por voz
 
-En Árbol → Editar árbol con voz, elige quién habla, graba una o varias frases, revisa el texto y pulsa «Preparar vista previa». También se puede escribir. Para empezar un árbol vacío, crea primero tu ficha. Se admiten altas de padres, madres, hijos, hermanos y parejas. Si un vínculo necesita otra generación, identifica al familiar intermedio. Se aplican las mismas restricciones de progenitores que en el alta manual. La grabación admite hasta 10 MB por envío y el dictado completo hasta 12 000 caracteres.
+En Familia → Editar árbol con voz, elige quién habla, graba una o varias frases, revisa el texto y pulsa «Preparar vista previa». También se puede escribir. Para empezar un árbol vacío, crea primero tu ficha. Se admiten altas de padres, madres, hijos, hermanos y parejas. Si un vínculo necesita otra generación, identifica al familiar intermedio. Se aplican las mismas restricciones de progenitores que en el alta manual. La grabación admite hasta 10 MB por envío y el dictado completo hasta 12 000 caracteres.
 
-El servidor envía el audio temporal a ElevenLabs y el texto, nombres, alias y vínculos a OpenAI. La propuesta no modifica la biblioteca. Solo al confirmar se guardan las altas y el registro necesario para deshacerlas. No se guarda la transcripción ni se añade un recuerdo. Desde la misma pantalla se puede deshacer la última sesión propia si sus fichas y vínculos no se han modificado ni utilizado después. No hay edición en directo ni eliminación de fichas previas mediante dictado.
+El servidor envía el audio temporal a ElevenLabs y el texto, nombres, alias y vínculos a OpenAI. La propuesta no modifica la biblioteca. Solo al confirmar se guardan las altas y el registro necesario para deshacerlas. No se guarda la transcripción ni se añade un recuerdo. Desde la misma pantalla se puede deshacer la última sesión propia si sus fichas y vínculos no se han modificado ni utilizado después. En directo se actualiza la vista previa. El dictado no permite eliminar fichas previas.
 
 Si falta información, Origins pregunta de una en una hasta ocho veces. Puedes escuchar la pregunta, contestar mediante voz o texto (hasta 2000 caracteres por respuesta), omitir la duda o revisar solo los vínculos claros. «Corregir desde aquí» descarta las respuestas posteriores porque pueden depender de la que se corrige. Al cambiar de hablante se reinician las aclaraciones. Las preguntas sirven como contexto y las citas deben proceder del dictado o de tus respuestas. El diálogo se mantiene en memoria durante la sesión. La lectura opcional envía la pregunta a ElevenLabs y requiere permiso de síntesis de voz. El servidor conserva la lectura en memoria durante un máximo de diez minutos de acceso.
 
@@ -107,7 +113,7 @@ En la ficha de una persona puedes editar cada relación por separado. El corazó
 
 ### Árbol en directo
 
-En Árbol → Editar árbol con voz, selecciona al hablante con el dictado vacío y pulsa «Construir árbol en directo» y «Empezar directo». Espera a que aparezca «En directo» antes de hablar. Se admiten sesiones de hasta cinco minutos. Las fichas verdes son altas provisionales y las azules corresponden a personas existentes. Las propuestas se recalculan a partir del dictado acumulado, como máximo una vez cada cuatro segundos, sin solapar solicitudes. La latencia depende del audio, la red y el modelo. Puedes rectificar en voz alta. «Terminar y revisar» inicia una lectura completa con las aclaraciones habituales. Solo «Aplicar cambios» escribe en el árbol.
+En Familia → Editar árbol con voz, selecciona al hablante con el dictado vacío y pulsa «Construir árbol en directo» y «Empezar directo». Espera a que aparezca «En directo» antes de hablar. Se admiten sesiones de hasta cinco minutos. Las fichas verdes son altas provisionales y las azules corresponden a personas existentes. Las propuestas se recalculan a partir del dictado acumulado, como máximo una vez cada cuatro segundos, sin solapar solicitudes. La latencia depende del audio, la red y el modelo. Puedes rectificar en voz alta. «Terminar y revisar» inicia una lectura completa con las aclaraciones habituales. Solo «Aplicar cambios» escribe en el árbol.
 
 El servidor genera un token de un solo uso para ElevenLabs Scribe Realtime. La clave privada permanece en el servidor. El audio se transmite directamente a ElevenLabs sin guardar un archivo. Cada actualización envía texto y contexto familiar a OpenAI, lo que puede aumentar el coste frente a la grabación. Si se corta el directo, se conserva en pantalla el texto recibido para corregirlo o continuarlo con el dictado normal. Los segundos de audio que no llegaron a transcribirse no se pueden recuperar.
 
@@ -124,7 +130,7 @@ Las pruebas de archivo y voces solo aparecen en desarrollo o en una compilación
 ## Preferencias de la cuenta
 
 - Grabación comienza con Escuchar y una pausa de ocho segundos para las entrevistas naturales. Cambiar el modo inicial no activa el micrófono ni habilita automáticamente la entrevista natural.
-- Inteligencia artificial mantiene el envío automático de grabaciones libres y audios importados. Antes de subirlos, la aplicación comprueba la preferencia con el servidor. Si no puede confirmarla, conserva el audio en el dispositivo. Para enviarlo, abre el recuerdo y pulsa «Enviar para procesar con IA». Activar el envío automático después no sube grabaciones pendientes. Las entrevistas, los documentos y el dictado del árbol usan servicios en línea cuando se solicitan.
+- En **Privacidad y permisos** puedes [autorizar o retirar el uso de IA](PRIVACIDAD.md). El envío automático de grabaciones libres y audios importados empieza desactivado. Puedes activarlo por separado en **Inteligencia artificial**. Antes de subirlos, la aplicación comprueba la preferencia con el servidor. Si no puede confirmarla, conserva el audio en el dispositivo. Para enviarlo, abre el recuerdo y pulsa «Enviar para procesar con IA». Activar el envío automático después no sube grabaciones pendientes. Las entrevistas, los documentos y el dictado del árbol usan servicios en línea cuando se solicitan.
 - La extensión del resumen se consulta al procesar el audio según la cuenta que lo subió. No modifica resúmenes guardados. La revisión de fuentes y contradicciones se conserva en todos los formatos.
 - Árbol familiar permite cambiar el encuadre inicial en Familia y mostrar u ocultar los parentescos y apellidos deducidos en el mapa. Estas opciones no modifican las fichas ni los vínculos familiares.
 
@@ -146,7 +152,9 @@ En Ajustes → Archivo y copias puedes ver el tamaño de las grabaciones locales
 
 Sincronizar ahora actualiza la biblioteca sin enviar las grabaciones pendientes. Puedes revisarlas y enviarlas una a una. También puedes reintentar el análisis de documentos y audios con errores.
 
-La copia ZIP se prepara en el dispositivo y tiene un límite de 4 GB. Incluye `recuerdos.json`, `inventario.json` y los originales autorizados. Para cuentas conectadas incluye también `cuenta.json` con perfil, avatar y preferencias. Los audios pendientes de este dispositivo se añaden sin subirlos. El JSON independiente solo contiene los datos de la biblioteca. Las exclusiones de medios limitan los datos derivados de toda la biblioteca para evitar referencias cruzadas. Las copias no están cifradas. No incluyen credenciales, entrevistas sin terminar, borradores privados ni grabaciones pendientes en otros dispositivos. Son archivos de consulta, sin restauración automática.
+La copia ZIP se prepara en el dispositivo y tiene un límite de 4 GB. Incluye `recuerdos.json`, `inventario.json` y los originales autorizados. Para cuentas conectadas incluye también `cuenta.json` con perfil, avatar y preferencias. Los audios pendientes de este dispositivo se añaden sin subirlos. El JSON independiente solo contiene los datos de la biblioteca. Las exclusiones de medios limitan los datos derivados de toda la biblioteca para evitar referencias cruzadas. Las copias no incluyen credenciales, entrevistas sin terminar, borradores privados ni grabaciones pendientes en otros dispositivos. Son archivos de consulta, sin restauración automática.
+
+En iOS y Android puedes cifrar el ZIP con una contraseña de al menos 16 caracteres. El [exportador](../apps/mobile/src/lib/encrypted-export.ts) envuelve el archivo completo en una entrada llamada `Origins.zip`. Necesitarás un lector ZIP AES y la contraseña para extraerla. No hay recuperación de contraseña. El ZIP sin contraseña, el ZIP web y el JSON independiente se exportan sin cifrar. [Verifica la copia antes de cambiar de teléfono](USO.md#antes-de-cambiar-de-teléfono).
 
 ### Custodia del legado
 

@@ -63,6 +63,34 @@ test("almacenamiento y exportación protegen a cada familia, permisos y respuest
     ["audio:" + id, id, a!.id],
   );
   assert.equal((await get("/storage", "")).status, 401);
+  const clock = Date.now;
+  const now = clock();
+  const timer = t.mock.method(Date, "now", () => now);
+  const links: string[] = [];
+  try {
+    for (const [path, content] of [
+      [`/conversations/${id}/audio-url`, "mix"],
+      [`/conversations/${id}/audio-url?position=1`, "reply"],
+      [`/documents/${doc}/file-url`, "%PDF-test"],
+    ]) {
+      assert.equal((await get(path, other)).status, 404);
+      assert.equal((await get(path, "")).status, 401);
+      const response = await get(path);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      const { url } = await response.json();
+      const expires = new URL(url, response.url).searchParams.get("expires");
+      assert.equal(Number(expires), now + 600_000);
+      const file = await get(url, "");
+      assert.match(file.headers.get("cache-control") ?? "", /no-store/);
+      assert.equal(await file.text(), content);
+      links.push(url);
+    }
+    timer.mock.mockImplementation(() => now + 600_000);
+    for (const url of links) assert.equal((await get(url, "")).status, 403);
+  } finally {
+    timer.mock.restore();
+  }
   const report: StorageReport = await (await get("/storage")).json();
   assert.deepEqual(
     report.files.map((f) => f.size),

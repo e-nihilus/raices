@@ -57,11 +57,11 @@ export function MemoryReview({
           <Copy kind="label">Propuesta</Copy>
           <Copy>{p.after}</Copy>
           <Copy>«{p.quote}»</Copy>
-          <Button
+          {c.audioAvailable!==false && <Button
             secondary
             label={`Escuchar desde ${formatTime(segment.start)}`}
             onPress={() => seek(segment.start)}
-          />
+          />}
           <Copy kind="small">
             Solo cambia este pasaje del resumen. Se conserva la versión anterior
             y el árbol queda intacto.

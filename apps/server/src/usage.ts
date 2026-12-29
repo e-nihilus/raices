@@ -1,3 +1,4 @@
+import { budgeted, limits } from "./quota.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 const attempt = new AsyncLocalStorage<number>();
@@ -87,26 +88,34 @@ export function meteredFetch(task: Task): typeof fetch {
       } catch {
         /* Monitoring must never prevent the request. */
       }
-      const response = await fetch(url, options);
-      if (response.ok)
-        try {
-          const data = await response.clone().json();
-          ok = data.status === "completed";
-          if (typeof data.model === "string") model = data.model;
-          input = count(data.usage?.input_tokens);
-          output = count(data.usage?.output_tokens);
-          cached = count(data.usage?.input_tokens_details?.cached_tokens);
-          searches = Array.isArray(data.output)
-            ? data.output.filter(
-                (item: { type: string }) => item.type === "web_search_call",
-              ).length
-            : 0;
-          if (input || output)
-            usd = estimate(model, input, output, searches, cached);
-        } catch {
-          /* Unavailable accounting remains null. */
-        }
-      return response;
+      const reserved = { usd: limits().text };
+      return await budgeted(
+        actual,
+        reserved,
+        async () => {
+          const response = await fetch(url, options);
+          if (response.ok)
+            try {
+              const data = await response.clone().json();
+              ok = data.status === "completed";
+              if (typeof data.model === "string") model = data.model;
+              input = count(data.usage?.input_tokens);
+              output = count(data.usage?.output_tokens);
+              cached = count(data.usage?.input_tokens_details?.cached_tokens);
+              searches = Array.isArray(data.output)
+                ? data.output.filter(
+                    (item: { type: string }) => item.type === "web_search_call",
+                  ).length
+                : 0;
+              if (input || output)
+                usd = estimate(model, input, output, searches, cached);
+            } catch {
+              /* Unavailable accounting remains null. */
+            }
+          return response;
+        },
+        (response) => (response.ok ? { usd: usd ?? reserved.usd } : null),
+      );
     } finally {
       emit(actual, model, start, ok, usd, {
         input,
@@ -123,13 +132,20 @@ export async function speechUsage<T>(
   work: () => Promise<T>,
   units: (result: T) => number,
   voice = false,
+  expected = 0,
 ) {
   const start = Date.now();
   let ok = false,
     n = 0;
   try {
-    const result = await work();
-    n = count(units(result));
+    const cost = (value: number) => ({
+      usd: value * (voice ? 0.08 / 1000 : 0.2 / 3600),
+      seconds: voice ? 0 : value,
+    });
+    const result = await budgeted(task, cost(expected), work, (result) => {
+      n = count(units(result));
+      return cost(n || expected);
+    });
     ok = true;
     return result;
   } finally {

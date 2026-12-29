@@ -1,3 +1,4 @@
+import {withQuota,quotaError} from "./quota.ts";
 import {familySegments, readMarks} from "@raices/shared";
 import { recognizeOwner } from "./voice-profiles.ts";
 import { inAttempt } from "./usage.ts";
@@ -8,9 +9,11 @@ import { transcribe, extract } from "./ai.ts";
 import {
   visibleTreePeople,
   recordedRelations,
+  discardTemporaryAudio,
   saveExtraction,
 } from "./store.ts";
 import type { Sql } from "./db.ts";
+import { processRebuild } from "./tree-rebuild.ts";
 import { processNextDocument } from "./documents.ts";
 export async function processNext(
   db: Sql,
@@ -24,7 +27,7 @@ export async function processNext(
   const now = new Date().toISOString();
   const lease = new Date(Date.now() + 30 * 60_000).toISOString();
   const [job] = await db.all(
-    `UPDATE processing_jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=(SELECT id FROM processing_jobs WHERE (status='queued' AND available_at<=?) OR (status='running' AND lease_until<?) ORDER BY available_at LIMIT 1) AND ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) RETURNING *`,
+    `UPDATE processing_jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=(SELECT id FROM processing_jobs WHERE ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) AND NOT EXISTS (SELECT 1 FROM media_permissions m LEFT JOIN account_preferences p ON CAST(p.user_id AS TEXT)=m.manager WHERE m.conversation_id=processing_jobs.conversation_id AND COALESCE(p.ai_consent,'off')<>'v1') ORDER BY available_at LIMIT 1) AND ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) RETURNING *`,
     [lease, now, now, now, now],
   );
   if (!job) return false;
@@ -38,6 +41,7 @@ export async function processNext(
       [job.conversation_id],
     );
     if (!conversation) return true;
+    const runStage=<T>(stage:string,fn:()=>Promise<T>)=>withQuota(db,conversation.manager??conversation.family_id,"audio:"+job.id+":"+job.available_at+":"+stage,()=>inAttempt(job.attempts,fn));
     await db.all(
       "UPDATE conversations SET status='transcribing',error=NULL WHERE id=? AND status<>'ready'",
       [conversation.id],
@@ -71,7 +75,7 @@ export async function processNext(
           [conversation.id],
         );
         stage = "transcription";
-        segments = await inAttempt(job.attempts, () =>
+        segments = await runStage("transcription", () =>
           providers.transcribe(
             original,
             conversation.mime_type,
@@ -108,7 +112,7 @@ export async function processNext(
           visibleTreePeople(db, conversation.family_id),
           recordedRelations(db, conversation.family_id),
         ]);
-        extraction = await inAttempt(job.attempts, () =>
+        extraction = await runStage("extraction", () =>
           providers.extract(segments, people, relationships, conversation.summary_style ?? "standard",
             match && { label: match.label, name: match.name }),
         );
@@ -140,6 +144,14 @@ export async function processNext(
       Number.isInteger(status) && status >= 400 && status <= 599
         ? status
         : undefined;
+    const denied=quotaError(error);
+    if(denied){
+      await db.transaction(async tx=>{
+        const changed=await tx.all("UPDATE processing_jobs SET status='queued',attempts=attempts-1,lease_until=NULL,available_at=?,error=? WHERE id=? AND attempts=? AND status='running' RETURNING id",[new Date(Math.max(Date.now()+60000,denied.retryAt)).toISOString(),denied.message,job.id,job.attempts]);
+        if(changed.length)await tx.all("UPDATE conversations SET status='queued',error=? WHERE id=? AND status<>'ready'",[denied.message,job.conversation_id]);
+      });
+      return true;
+    }
     console.error("Error al procesar audio", { stage, status: safeStatus });
     const message = isPublicProcessingError(error)
       ? error.message
@@ -162,6 +174,7 @@ export async function processNext(
           job.attempts,
         ],
       );
+      if (changed.length && !retry) await discardTemporaryAudio(tx,job.conversation_id);
       if (changed.length)
         await tx.all(
           "UPDATE conversations SET status=?,error=? WHERE id=? AND status<>'ready'",
@@ -185,5 +198,21 @@ export function startWorker(db: Sql) {
       busy = false;
     }
   }, 2000);
-  return () => clearInterval(timer);
+  // Long cross-conversation analyses must not delay audio or document processing.
+  let rebuilding = false;
+  const treeTimer = setInterval(async () => {
+    if (rebuilding || !process.env.OPENAI_API_KEY) return;
+    rebuilding = true;
+    try {
+      await processRebuild(db);
+    } catch {
+      console.error("No se pudo consultar la cola de análisis familiar.");
+    } finally {
+      rebuilding = false;
+    }
+  }, 5000);
+  return () => {
+    clearInterval(timer);
+    clearInterval(treeTimer);
+  };
 }

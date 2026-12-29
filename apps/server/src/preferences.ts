@@ -8,6 +8,8 @@ import type { Sql, Row } from "./db.ts";
 const columns: Record<keyof Preferences, string> = {
   recordingMode: "recording_mode",
   silenceSeconds: "silence_seconds",
+  keepAudio: "keep_audio",
+  aiConsent: "ai_consent",
   autoSend: "auto_send",
   summaryStyle: "summary_style",
   treeView: "tree_view",
@@ -19,7 +21,9 @@ export function decodePreferences(row?: Row): Preferences {
   return preferencesSchema.parse({
     recordingMode: row.recording_mode,
     silenceSeconds: row.silence_seconds,
-    autoSend: !!row.auto_send,
+    keepAudio: row.keep_audio !== 0,
+    aiConsent: row.ai_consent === "v1" ? "v1" : "off",
+    autoSend: row.ai_consent === "v1" && !!row.auto_send,
     summaryStyle: row.summary_style,
     treeView: row.tree_view,
     inferredNames: !!row.inferred_names,
@@ -41,18 +45,48 @@ export function preferenceRoutes(app: Express, db: Sql) {
   });
   app.patch("/preferences", async (req, res) => {
     const patch = preferencesSchema.partial().parse(req.body);
+    if (patch.aiConsent !== undefined) {
+      if (patch.autoSend)
+        return res
+          .status(400)
+          .json({ error: "Activa el envío automático por separado." });
+      patch.autoSend = false;
+    }
     const keys = Object.keys(patch) as (keyof Preferences)[];
     if (!keys.length)
       return res.status(400).json({ error: "Elige una preferencia." });
     // Update only edited fields so devices cannot overwrite unrelated preferences.
     const names = keys.map((k) => columns[k]);
-    const values = keys.map((k) =>
+    const values: unknown[] = keys.map((k) =>
       typeof patch[k] === "boolean" ? Number(patch[k]) : patch[k],
     );
-    const [row] = await db.all(
-      `INSERT INTO account_preferences(user_id,${names.join(",")}) VALUES(?,${names.map(() => "?").join(",")}) ON CONFLICT(user_id) DO UPDATE SET ${names.map((n) => n + "=excluded." + n).join(",")} RETURNING *`,
-      [res.locals.userId, ...values],
-    );
+    if (patch.aiConsent !== undefined) {
+      names.push("ai_consent_at");
+      values.push(new Date().toISOString());
+    }
+    const row = await db.transaction(async (tx) => {
+      await tx.all(
+        "INSERT INTO account_preferences(user_id,auto_send) VALUES(?,0) ON CONFLICT(user_id) DO NOTHING",
+        [res.locals.userId],
+      );
+      const guard = patch.autoSend ? " AND ai_consent='v1'" : "";
+      const [saved] = await tx.all(
+        "UPDATE account_preferences SET " +
+          names.map((n) => n + "=?").join(",") +
+          " WHERE user_id=?" +
+          guard +
+          " RETURNING *",
+        [...values, res.locals.userId],
+      );
+      return saved;
+    });
+    if (!row)
+      return res
+        .status(403)
+        .json({
+          code: "AI_CONSENT",
+          error: "Autoriza primero el análisis con IA.",
+        });
     res.json(decodePreferences(row));
   });
 }

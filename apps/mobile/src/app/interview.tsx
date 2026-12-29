@@ -1,5 +1,7 @@
+import { cleanup } from "../lib/cleanup-device";
+import { draftKey } from "../lib/local-cleanup";
 import { LiveInterview } from "../components/LiveInterview";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { readPrivate } from "../lib/private-store";
 import { initialWindow, voiceWindow } from "../lib/interview-flow";
 import { monitorInterruption } from "../lib/interrupt";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,8 +18,13 @@ import {
 } from "expo-audio";
 import { formatTime } from "@raices/shared";
 import { Badge, Button, Card, Copy, Screen, colors } from "../components/ui";
-import { apiUrl, request } from "../lib/api";
-import { persistAudio, removeAudio, resolveAudio } from "../lib/audio-files";
+import { apiUrl, request, requireAccount } from "../lib/api";
+import {
+  persistAudio,
+  resolveAudio,
+  releaseAudio,
+  removeAudio,
+} from "../lib/audio-files";
 import { useLibrary } from "../state/LibraryProvider";
 
 type Clip = { uri: string; duration: number };
@@ -35,12 +42,13 @@ export default function Interview() {
         <Copy>Inicia sesión para hacer una entrevista.</Copy>
       </Screen>
     );
-  if (!classic) return <LiveInterview key={lib.user} onClassic={() => setClassic(true)} />;
+  if (!classic)
+    return <LiveInterview key={lib.user} onClassic={() => setClassic(true)} />;
   return <Session key={lib.user} account={lib.user} />;
 }
 function Session({ account }: { account: string }) {
   const lib = useLibrary();
-  const storage = "origins-interview-v1/" + account;
+  const storage = draftKey(account);
   const [natural, enable] = useState(false);
   const [pause, setPause] = useState<number>(lib.preferences.silenceSeconds);
   const [hold, setHold] = useState(false);
@@ -75,6 +83,7 @@ function Session({ account }: { account: string }) {
   const turnLock = useRef(false);
   const autoAdvance = useRef(false);
 
+  const originals = useRef(new Set<string>());
   const saveDraft = useCallback(
     async (
       question: string,
@@ -83,7 +92,8 @@ function Session({ account }: { account: string }) {
       finishing = false,
     ) => {
       try {
-        await AsyncStorage.setItem(
+        await cleanup.write(
+          account,
           storage,
           JSON.stringify({
             id: conversationId.current,
@@ -95,13 +105,21 @@ function Session({ account }: { account: string }) {
             participants: participants.current,
           }),
         );
+        for (const uri of originals.current) {
+          try {
+            await removeAudio(uri);
+            originals.current.delete(uri);
+          } catch {
+            /* Retry after next saved turn. */
+          }
+        }
       } catch {
         setNotice(
           "No se pudo guardar la recuperación local. Guarda la entrevista sin salir.",
         );
       }
     },
-    [storage],
+    [account, storage],
   );
   const loadFirst = useCallback(async () => {
     setPhase("loading");
@@ -132,7 +150,7 @@ function Session({ account }: { account: string }) {
     );
     if (!starting.current) {
       starting.current = true;
-      void AsyncStorage.getItem(storage)
+      void readPrivate(storage)
         .then((raw) => {
           if (!raw) return loadFirst();
           const draft = JSON.parse(raw);
@@ -174,52 +192,82 @@ function Session({ account }: { account: string }) {
       playsInSilentMode: true,
     });
     if (!recorder.uri) throw new Error("No se encuentra la respuesta grabada");
-    let uri = recorder.uri;
+    const original = recorder.uri;
+    if (Platform.OS !== "web") {
+      clips.current = [...clips.current, { uri: original, duration }];
+      await saveDraft(prompt?.question ?? "", turns, true);
+    }
+    let uri = original;
     try {
       uri = await persistAudio(
-        uri,
+        original,
         randomUUID(),
         Platform.OS === "web" ? "audio/webm" : "audio/mp4",
+        account,
       );
+      if (Platform.OS === "web") URL.revokeObjectURL(original);
+      else originals.current.add(original);
     } catch {
       setNotice(
-        "No hay espacio para recuperar esta respuesta tras una recarga. Guarda sin salir.",
+        "No se pudo proteger el audio. Conservamos la grabación original. Libera espacio y guarda la entrevista antes de salir.",
       );
     }
     const clip = { uri, duration };
-    clips.current = [...clips.current, clip];
+    clips.current = [
+      ...(Platform.OS === "web" ? clips.current : clips.current.slice(0, -1)),
+      clip,
+    ];
     setCount(clips.current.length);
     setPending(clip);
     await saveDraft(prompt?.question ?? "", turns, true);
     return clip;
-  }, [recorder, recorderState.durationMillis, saveDraft, prompt, turns]);
+  }, [
+    recorder,
+    recorderState.durationMillis,
+    saveDraft,
+    prompt,
+    turns,
+    account,
+  ]);
 
-  const addAudio = useCallback(async (data: FormData, clip: Clip) => {
-    if (Platform.OS === "web") {
-      const url = await resolveAudio(clip.uri);
-      try {
-        data.append("audio", await (await fetch(url)).blob(), "respuesta.webm");
-      } finally {
-        if (clip.uri.startsWith("idb:")) URL.revokeObjectURL(url);
+  const addAudio = useCallback(
+    async (data: FormData, clip: Clip, temps: string[]) => {
+      if (Platform.OS === "web") {
+        const url = await resolveAudio(clip.uri);
+        try {
+          data.append(
+            "audio",
+            await (await fetch(url)).blob(),
+            "respuesta.webm",
+          );
+        } finally {
+          if (clip.uri.startsWith("idb:")) URL.revokeObjectURL(url);
+        }
+      } else {
+        const uri = await resolveAudio(clip.uri);
+        temps.push(uri);
+        data.append("audio", {
+          uri,
+          name: "respuesta.m4a",
+          type: "audio/mp4",
+        } as unknown as Blob);
       }
-    } else
-      data.append("audio", {
-        uri: clip.uri,
-        name: "respuesta.m4a",
-        type: "audio/mp4",
-      } as unknown as Blob);
-  }, []);
+    },
+    [],
+  );
 
   const processAnswer = useCallback(
     async (clip: Clip) => {
       if (!prompt) return;
       setPhase("processing");
       setError("");
+      const temps: string[] = [];
       try {
         const data = new FormData();
         data.append("history", JSON.stringify(turns));
         data.append("question", prompt.question);
-        await addAudio(data, clip);
+        await addAudio(data, clip, temps);
+        requireAccount(account);
         const next = await request<Prompt & { answer: string }>(
           "/interview/turn",
           { method: "POST", body: data },
@@ -247,9 +295,11 @@ function Session({ account }: { account: string }) {
             : "No se pudo preparar la pregunta",
         );
         setPhase("ready");
+      } finally {
+        temps.forEach(releaseAudio);
       }
     },
-    [prompt, turns, addAudio, player, saveDraft],
+    [prompt, turns, addAudio, player, saveDraft, account],
   );
 
   const record = useCallback(async () => {
@@ -369,10 +419,32 @@ function Session({ account }: { account: string }) {
     finalizing,
   ]);
 
+  const [discardPending, setDiscardPending] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  async function discard() {
+    if (turnLock.current || phase === "recording" || finalizing) return;
+    turnLock.current = true;
+    setPhase("saving");
+    try {
+      player.pause();
+      await cleanup.finish(account, conversationId.current, [
+        ...clips.current,
+        ...Array.from(originals.current, (uri) => ({ uri })),
+      ]);
+      router.back();
+    } catch {
+      setDiscardPending(true);
+      setError("No se pudo terminar la limpieza. Reintenta el descarte.");
+      setPhase("ready");
+    } finally {
+      turnLock.current = false;
+    }
+  }
   const finish = async () => {
     if (turnLock.current) return;
     turnLock.current = true;
     setError("");
+    const temps: string[] = [];
     try {
       const wasRecording = phase === "recording";
       setPhase("saving");
@@ -388,21 +460,33 @@ function Session({ account }: { account: string }) {
       );
       data.append("bookmarks", "[]");
       data.append("participantIds", JSON.stringify(participants.current));
-      for (const clip of clips.current) await addAudio(data, clip);
+      for (const clip of clips.current) await addAudio(data, clip, temps);
       setFinalizing(true);
       await saveDraft(prompt?.question ?? "", turns, false, true);
+      requireAccount(account);
       await request(
         "/interview/finish",
         { method: "POST", body: data },
         600_000,
       );
       lib.setParticipantIds([]);
-      await lib.refresh();
-      await AsyncStorage.removeItem(storage);
-      for (const clip of clips.current) {
-        if (clip.uri.startsWith("blob:")) URL.revokeObjectURL(clip.uri);
-        else await removeAudio(clip.uri).catch(() => {});
-      }
+      await cleanup
+        .finish(account, conversationId.current, [
+          ...clips.current,
+          ...Array.from(originals.current, (uri) => ({ uri })),
+        ])
+        .catch(() =>
+          lib.setError(
+            "Entrevista guardada. Comprueba la limpieza local al volver a abrir Origins.",
+          ),
+        );
+      await lib
+        .refresh()
+        .catch(() =>
+          lib.setError(
+            "Entrevista guardada. Actualiza la biblioteca para verla.",
+          ),
+        );
       router.replace({
         pathname: "/saved",
         params: { id: conversationId.current },
@@ -415,10 +499,23 @@ function Session({ account }: { account: string }) {
       );
       setPhase("ready");
     } finally {
+      temps.forEach(releaseAudio);
       turnLock.current = false;
     }
   };
 
+  if (discardPending)
+    return (
+      <Screen title="Eliminar entrevista">
+        <Copy>{error}</Copy>
+        <Button
+          destructive
+          label="Reintentar eliminación"
+          disabled={phase === "saving"}
+          onPress={() => void discard()}
+        />
+      </Screen>
+    );
   const busy =
     phase === "loading" || phase === "processing" || phase === "saving";
   return (
@@ -434,8 +531,9 @@ function Session({ account }: { account: string }) {
           </Copy>
         )}
         <Copy kind="small">
-          En modo natural el micrófono se abre después de cada pregunta.
-          Actívalo solo si todos están de acuerdo.
+          El borrador solo está en este dispositivo hasta que guardes la
+          entrevista. En modo natural el micrófono se abre después de cada
+          pregunta. Actívalo solo si todos están de acuerdo.
         </Copy>
         <Button
           secondary
@@ -608,6 +706,36 @@ function Session({ account }: { account: string }) {
         disabled={busy || (!count && phase !== "recording")}
         onPress={() => void finish()}
       />
+      {count > 0 &&
+        !finalizing &&
+        phase === "ready" &&
+        (confirmDiscard ? (
+          <Card>
+            <Copy>
+              Se eliminarán todas las respuestas de esta entrevista del
+              dispositivo. Esta acción es irreversible.
+            </Copy>
+            <Button
+              destructive
+              label="Eliminar respuestas"
+              onPress={() => void discard()}
+            />
+            <Button
+              secondary
+              label="Cancelar"
+              onPress={() => setConfirmDiscard(false)}
+            />
+          </Card>
+        ) : (
+          <Button
+            secondary
+            label="Descartar entrevista"
+            onPress={() => {
+              setHandsFree(false);
+              setConfirmDiscard(true);
+            }}
+          />
+        ))}
       {!count && phase !== "recording" && (
         <Button
           secondary

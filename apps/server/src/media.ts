@@ -186,7 +186,7 @@ export function mediaRoutes(app: Express, db: Sql) {
       "audio",
       z.uuid().parse(req.params.id),
     );
-    if (!row || row.policy === "exclude") return res.sendStatus(404);
+    if (!row?.keep_audio || row.policy === "exclude") return res.sendStatus(404);
     res.json({ ok: true });
   });
   app.get("/media/document/:id/thumbnail", limit, async (req, res) => {
@@ -245,7 +245,7 @@ export function mediaRoutes(app: Express, db: Sql) {
       .parse(req.body);
     const get = () => piece(db, familyId, "audio", id);
     const row = await get();
-    if (row?.policy !== "include" || row.status !== "ready")
+    if (!row?.keep_audio || row.policy !== "include" || row.status !== "ready")
       return res.sendStatus(404);
     const [s] = await db.all(
       "SELECT s.start_time,s.end_time FROM source_segments s JOIN segments t ON t.id=s.id WHERE t.conversation_id=? AND s.id=?",

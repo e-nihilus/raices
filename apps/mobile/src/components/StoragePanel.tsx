@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import type { StorageReport } from "@raices/shared";
-import { Button, Card, Copy, colors, styles } from "./ui";
+import { Button, Card, Copy, colors, Field, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 import { audioSize } from "../lib/audio-files";
 import { apiUrl, request } from "../lib/api";
@@ -307,29 +307,31 @@ export function SyncPanel() {
           <Copy kind="small">
             {item.error || "No se pudo completar el procesamiento."}
           </Copy>
-          <Button
-            secondary
-            disabled={blocked}
-            label="Reintentar procesamiento"
-            onPress={() =>
-              perform(async () => {
-                if ("segments" in item) await lib.retry(item);
-                else {
-                  await request("/documents/" + item.id + "/retry", {
-                    method: "POST",
-                  });
-                  await lib.refresh();
-                }
-              }, "Reintento solicitado.")
-            }
-          />
+          {!("segments" in item && item.canRetry === false) && (
+            <Button
+              secondary
+              disabled={blocked}
+              label="Reintentar procesamiento"
+              onPress={() =>
+                perform(async () => {
+                  if ("segments" in item) await lib.retry(item);
+                  else {
+                    await request("/documents/" + item.id + "/retry", {
+                      method: "POST",
+                    });
+                    await lib.refresh();
+                  }
+                }, "Reintento solicitado.")
+              }
+            />
+          )}
         </Card>
       ))}
       {!!processing.length && (
         <Card>
           <Copy kind="heading">En proceso</Copy>
           {processing.map((p) => (
-            <Copy key={p.id}>{p.title}</Copy>
+            <Copy key={p.id}>{p.title}{p.error?.startsWith("Límite de IA") ? " · "+p.error : ""}</Copy>
           ))}
         </Card>
       )}
@@ -342,6 +344,9 @@ export function DataExport() {
   const [busy, setBusy] = useState(false),
     [message, notify] = useState("");
   const cancel = useRef(false);
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const encrypt = Platform.OS !== "web" && !!(password || repeat);
   const [creatingZip, setCreatingZip] = useState(false);
   useEffect(
     () => () => {
@@ -361,8 +366,15 @@ export function DataExport() {
     void lib
       .run(async () => {
         try {
-          if (full) await lib.exportComplete(notify, () => cancel.current);
-          else await lib.exportData();
+          if (full) {
+            await lib.exportComplete(
+              notify,
+              () => cancel.current,
+              encrypt ? password : undefined,
+            );
+            setPassword("");
+            setRepeat("");
+          } else await lib.exportData();
           notify(
             "Copia preparada. Comprueba que se haya guardado antes de borrar datos.",
           );
@@ -382,6 +394,7 @@ export function DataExport() {
     <>
       <Card>
         <Copy kind="heading">Copia completa en ZIP</Copy>
+        {Platform.OS !== "web" && <Copy>Las grabaciones sin enviar y los borradores solo están en este dispositivo. Antes de cambiar de teléfono o desinstalar Origins, termina las entrevistas y guarda una copia ZIP con contraseña. Los borradores no se incluyen en el ZIP.</Copy>}
         <Copy>
           {apiUrl
             ? "Incluye los datos de tu biblioteca y tu cuenta, las grabaciones, las respuestas originales de entrevistas, las fotos y los documentos permitidos."
@@ -399,10 +412,50 @@ export function DataExport() {
             referencias cruzadas.
           </Copy>
         )}
+        {Platform.OS !== "web" && (
+          <>
+            <Copy kind="label">Contraseña opcional para el ZIP</Copy>
+            <Copy kind="small">
+              Usa una frase única de al menos 16 caracteres. Necesitarás una
+              aplicación compatible con ZIP AES para extraer Origins.zip. Si
+              olvidas la contraseña no podremos recuperarla.
+            </Copy>
+            <Field
+              style={styles.input}
+              secureTextEntry
+              autoCorrect={false}
+              autoCapitalize="none"
+              editable={!busy}
+              value={password}
+              onChangeText={setPassword}
+              accessibilityLabel="Contraseña para la copia"
+              placeholder="Dejar vacío para exportar sin cifrar"
+            />
+            {encrypt && (
+              <Field
+                style={styles.input}
+                secureTextEntry
+                autoCorrect={false}
+                autoCapitalize="none"
+                editable={!busy}
+                value={repeat}
+                onChangeText={setRepeat}
+                accessibilityLabel="Repetir contraseña"
+                placeholder="Repetir contraseña"
+              />
+            )}
+            {encrypt && repeat !== password && (
+              <Copy kind="small">Las contraseñas deben coincidir.</Copy>
+            )}
+          </>
+        )}
         <Button
           icon="archive"
-          disabled={blocked}
-          label="Preparar copia ZIP"
+          disabled={
+            blocked ||
+            (encrypt && (password.trim().length < 16 || password !== repeat))
+          }
+          label={encrypt ? "Preparar ZIP cifrado" : "Preparar copia ZIP"}
           onPress={() => start(true)}
         />
         {busy && creatingZip && (
@@ -432,9 +485,9 @@ export function DataExport() {
         />
       </Card>
       <Copy kind="small">
-        Estas copias contienen información privada y no están cifradas.
-        Guárdalas en un lugar seguro. No incluyen contraseñas ni claves de
-        acceso.
+        El JSON y el ZIP sin contraseña contienen información privada sin
+        cifrar. Guárdalas en un lugar seguro. No incluyen contraseñas ni claves
+        de acceso.
       </Copy>
       {!!apiUrl && (
         <Button

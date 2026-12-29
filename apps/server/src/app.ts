@@ -1,3 +1,6 @@
+import { requiresAiConsent } from "@raices/shared";
+import { hasAiConsent } from "./consent.ts";
+import {withQuota,requestId,quotaError,liveQuota} from "./quota.ts";
 import {readMarks,writeMarks} from "@raices/shared";
 import {storageRoutes} from "./storage.ts";
 import { identityRoutes, linkRoutes } from "./identity.ts";
@@ -20,11 +23,12 @@ import express, {
 } from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { rebuildRoutes,forgetTreeSource } from "./tree-rebuild.ts";
 import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { z } from "zod";
 import { randomUUID, createHash, timingSafeEqual, createHmac } from "node:crypto";
-import { validBirthday, coupleTypes, personCouples, relativeTypes, familyVariant, voiceHistory, certaintySchema, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
+import { genderOptions, validBirthday, coupleTypes, personCouples, relativeTypes, familyVariant, voiceHistory, certaintySchema, normalizeName, parentChildEdge, directKind, familyLinkError, relationshipIdentityKey, manualRelativeRestrictions, familyGraph, type Person, type Relationship } from "@raices/shared";
 import { type Sql } from "./db.ts";
 import { sharedTree } from "./shared-tree.ts";
 import { ensureFamily, library, visibleTreePeople, lockFamily, recordedRelations, FamilyConflict, mergePeople, json, personFrom } from "./store.ts";
@@ -46,6 +50,7 @@ import {
   publicUser,
   revokeSession,
   sessionUser,
+  revokeWithProof,
   usernameKey,
   verifyPassword,
 } from "./auth.ts";
@@ -139,6 +144,11 @@ export function createApp(db: Sql) {
     process.env.ALLOWED_ORIGINS || "http://localhost:8081"
   ).split(",");
   app.use(cors({ origin: origins }));
+  // Account responses can contain media capabilities, session data or private records.
+  app.use((_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  });
   app.use(express.json({ limit: "100kb" }));
   app.use(rateLimit({ windowMs: 60_000, limit: 120, skip:req=>req.method==="GET"&&req.path.startsWith("/export/file/") }));
   app.use("/export/file",rateLimit({windowMs:60_000,limit:120,skipSuccessfulRequests:true}));
@@ -155,7 +165,7 @@ export function createApp(db: Sql) {
     const entry = spokenQuestions.get(id);
     if (
       !entry || !/^\d+$/.test(expires) ||
-      entry.expires !== Number(expires) || Date.now() > entry.expires ||
+      entry.expires !== Number(expires) || Date.now() >= entry.expires ||
       !safeEquals(sig, signature(`interview:${id}`, expires))
     )
       return res.sendStatus(403);
@@ -182,12 +192,12 @@ export function createApp(db: Sql) {
       typeof expires !== "string" ||
       typeof sig !== "string" ||
       !/^\d+$/.test(expires) ||
-      Number(expires) < Date.now() ||
+      Number(expires) <= Date.now() ||
       !safeEquals(sig, signature(position?"answer:"+req.params.id+":"+position:req.params.id as string, expires))
     )
       return res.sendStatus(403);
     if(position){
-      const [file]=await db.all("SELECT audio_path,mime_type FROM interview_originals WHERE conversation_id=? AND position=?",[req.params.id,Number(position)]);
+      const [file]=await db.all("SELECT i.audio_path,i.mime_type FROM interview_originals i JOIN conversations c ON c.id=i.conversation_id WHERE c.keep_audio=1 AND i.conversation_id=? AND i.position=?",[req.params.id,Number(position)]);
       if(!file)return res.sendStatus(404);
       res.setHeader("Cache-Control","private, no-store");
       return res.type(file.mime_type).send(await readAudio(file.audio_path));
@@ -195,7 +205,7 @@ export function createApp(db: Sql) {
     const [c] = await db.all("SELECT * FROM conversations WHERE id=?", [
       req.params.id,
     ]);
-    if (!c) return res.sendStatus(404);
+    if (!c?.keep_audio) return res.sendStatus(404);
     res.setHeader("Cache-Control", "private, no-store");
     res.type(c.mime_type).send(await readAudio(c.audio_path));
   });
@@ -205,7 +215,7 @@ export function createApp(db: Sql) {
       typeof expires !== "string" ||
       typeof sig !== "string" ||
       !/^\d+$/.test(expires) ||
-      Number(expires) < Date.now() ||
+      Number(expires) <= Date.now() ||
       !safeEquals(sig, signature(`document:${req.params.id}`, expires))
     )
       return res.sendStatus(403);
@@ -222,6 +232,21 @@ export function createApp(db: Sql) {
   });
   const authLimit = rateLimit({ windowMs: 60_000, limit: 10 });
   identityRoutes(app,db);
+  app.post("/auth/revoke",rateLimit({windowMs:60000,limit:30}),async(req,res)=>{
+    res.set("Cache-Control","no-store");
+    const {proof}=z.object({proof:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(req.body);
+    await revokeWithProof(db,proof);
+    res.json({ok:true});
+  });
+  app.post("/auth/deletion-status", rateLimit({ windowMs: 60000, limit: 30 }), async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { receipt } = z.object({ receipt: z.string().uuid() }).parse(req.body);
+    const [deleted] = await db.all(
+      "SELECT 1 FROM deletion_receipts WHERE receipt=? AND user_id IS NULL",
+      [receipt],
+    );
+    res.json({ deleted: Boolean(deleted) });
+  });
   app.get("/auth/username-available", authLimit, async (req, res) => {
     const result = credentials.shape.username.safeParse(req.query.username);
     if (!result.success)
@@ -276,7 +301,13 @@ export function createApp(db: Sql) {
       res.locals.userId,
       res.locals.account ? "app" : "legacy",
     );
-    next();
+    withQuota(db,res.locals.userId,requestId(req.get("idempotency-key")),next);
+  });
+  // Multipart middleware may finish on the request stream's async context.
+  const resumeQuota=(req:Request,res:Response,next:NextFunction)=>withQuota(db,res.locals.userId,requestId(req.get("idempotency-key")),next);
+  app.use(async (req,res,next)=>{
+    if (!requiresAiConsent(req.method, req.path) || await hasAiConsent(db,res.locals.userId)) return next();
+    res.status(403).json({code:"AI_CONSENT",error:"Autoriza el uso de IA en Ajustes → Privacidad y permisos antes de continuar."});
   });
   mediaRoutes(app,db);
   legacyRoutes(app,db);
@@ -489,14 +520,16 @@ export function createApp(db: Sql) {
       );
     res.json({ ok: true });
   });
+  rebuildRoutes(app,db);
   app.get("/library", async (_req, res) =>
     res.json(await library(db, res.locals.familyId, res.locals.userId)),
   );
   app.post("/family/voice/live-token", rateLimit({windowMs:60_000,limit:5}), async (_req,res)=>{
     res.setHeader("Cache-Control","private, no-store");
     try {
-      res.json(await liveVoiceToken());
-    } catch {
+      res.json(await liveQuota("tree-session",liveVoiceToken));
+    } catch(error) {
+      if(quotaError(error))throw error;
       res.status(503).json({error:"No se pudo iniciar la voz en directo. Prueba el dictado por grabación."});
     }
   });
@@ -519,7 +552,8 @@ export function createApp(db: Sql) {
         draft.speech = { expires, sig: signature(`tree:${res.locals.userId}:${draft.question}`, expires) };
       }
       res.json(draft);
-    } catch {
+    } catch(error) {
+      if(quotaError(error))throw error;
       res.status(502).json({ error: "No se pudo interpretar el dictado. Puedes corregir el texto y volver a intentarlo." });
     }
   });
@@ -546,6 +580,28 @@ export function createApp(db: Sql) {
     });
     if (!created) return res.status(409).json({ error: "Añade familiares desde una ficha existente." });
     res.status(201).json({ id });
+  });
+  app.put("/people/:id/gender", async (req, res) => {
+    const personId = uuid.parse(req.params.id);
+    const family = res.locals.familyId;
+    const choice = z.enum(genderOptions).nullable();
+    const { gender, previous } = z.object({ gender: choice, previous: choice }).parse(req.body);
+    const found = await db.transaction(async (tx) => {
+      await lockFamily(tx, family);
+      if (!(await visibleTreePeople(tx, family)).some(p => p.id === personId)) return false;
+      const [row] = await tx.all("SELECT gender FROM person_genders WHERE person_id=?", [personId]);
+      const current = row?.gender ?? null;
+      if (current === gender) return true;
+      if (current !== previous)
+        throw new FamilyConflict("El género cambió en otra sesión. Actualiza la ficha antes de editarlo.");
+      if (gender === null)
+        await tx.all("DELETE FROM person_genders WHERE person_id=?", [personId]);
+      else
+        await tx.all("INSERT INTO person_genders(person_id,gender) VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET gender=excluded.gender", [personId,gender]);
+      return true;
+    });
+    if (!found) return res.status(404).json({ error: "No se encontró la ficha en tu árbol." });
+    res.json({ gender });
   });
   app.put("/people/:id/birthday", async (req, res) => {
     const personId = uuid.parse(req.params.id);
@@ -709,8 +765,9 @@ export function createApp(db: Sql) {
       sdp: z.string().max(65536).startsWith("v=0").regex(/^m=audio /m).refine(value => !/^m=video /m.test(value)),
     }).strict().parse(req.body);
     try {
-      res.set("Cache-Control", "no-store").json({ sdp: await connectInterview(sdp) });
+      res.set("Cache-Control", "no-store").json({ sdp: await liveQuota("interview-session",()=>connectInterview(sdp)) });
     } catch (error) {
+      if(quotaError(error))throw error;
       console.warn("Entrevista en directo", error instanceof Error && /^Realtime HTTP [0-9]+$/.test(error.message) ? error.message : "Error de conexión");
       res.status(502).json({ error: "OpenAI no pudo iniciar la conversación. Reintenta o usa la entrevista por turnos." });
     }
@@ -732,7 +789,7 @@ export function createApp(db: Sql) {
   };
   const voiceLimits = rateLimit({ windowMs: 60_000, limit: 30 });
   app.post("/archive/voice/question", voiceLimits,
-    multer({limits:{fields:2,files:0,fieldSize:2*1024*1024}}).none(),async(req,res)=>{
+    multer({limits:{fields:2,files:0,fieldSize:2*1024*1024}}).none(),resumeQuota,async(req,res)=>{
       const {audio,mime}=z.object({audio:z.string().min(8).base64(),mime:z.enum(["audio/webm","audio/mp4","audio/wav"])}).parse(req.body);
       if(!process.env.ELEVENLABS_API_KEY)return res.status(503).json({error:"La transcripción de voz no está configurada."});
       const segments=await transcribe(Buffer.from(audio,"base64"),mime,"turn");
@@ -754,7 +811,7 @@ export function createApp(db: Sql) {
       expires: z.string().regex(/^\d+$/),
       sig: z.string(),
     }).parse(req.body);
-    if (Number(expires) < Date.now() || !safeEquals(sig, signature(`tree:${res.locals.userId}:${question}`, expires)))
+    if (Number(expires) <= Date.now() || !safeEquals(sig, signature(`tree:${res.locals.userId}:${question}`, expires)))
       return res.status(403).json({ error: "La lectura ha caducado. Puedes responder a la pregunta escrita." });
     res.json(await renderQuestion(question,true));
   });
@@ -771,7 +828,7 @@ export function createApp(db: Sql) {
   app.post(
     "/interview/turn",
     rateLimit({ windowMs: 60_000, limit: 20 }),
-    interviewTurnUpload.single("audio"),
+    interviewTurnUpload.single("audio"),resumeQuota,
     async (req, res) => {
       if (!interviewConfigured())
         return res.status(503).json({ error: "La entrevista con voz no está configurada" });
@@ -809,7 +866,7 @@ export function createApp(db: Sql) {
       const duration = z.coerce.number().min(0).max(14400).parse(req.body.duration);
       const bookmarks = z.array(z.number().nonnegative()).max(100).parse(JSON.parse(req.body.bookmarks || "[]"));
       const audio = await combineInterviewAudio(files.map((file) => ({ buffer: file.buffer, mime: file.mimetype.split(";")[0] })));
-      const path = `${family}/${id}`;
+      const path = `${family}/${randomUUID()}`;
       await saveAudio(path, audio, "audio/mpeg");
       const saved=[path];
       try {
@@ -820,6 +877,7 @@ export function createApp(db: Sql) {
             [id, family, "Una entrevista familiar", new Date().toISOString(), duration, "queued", path, "audio/mpeg", json(bookmarks)],
           );
           await keepOriginals(tx,id,originals);
+          await tx.all("UPDATE conversations SET keep_audio=COALESCE((SELECT keep_audio FROM account_preferences WHERE CAST(user_id AS TEXT)=?),1) WHERE id=?", [res.locals.userId,id]);
           await registerPiece(tx,"audio",id,res.locals.userId);
           await addParticipants(tx,family,id,participants.parse(JSON.parse(req.body.participantIds || "[]")));
           await tx.all(
@@ -1055,7 +1113,7 @@ export function createApp(db: Sql) {
         return res
           .status(400)
           .json({ error: "Formato de audio no compatible" });
-      const path = `${family}/${id}`;
+      const path = `${family}/${randomUUID()}`;
       await saveAudio(path, req.file.buffer, mime);
       try {
         await db.transaction(async (tx) => {
@@ -1073,6 +1131,7 @@ export function createApp(db: Sql) {
               writeMarks(marks),
             ],
           );
+          await tx.all("UPDATE conversations SET keep_audio=COALESCE((SELECT keep_audio FROM account_preferences WHERE CAST(user_id AS TEXT)=?),1) WHERE id=?", [res.locals.userId,id]);
           await registerPiece(tx,"audio",id,res.locals.userId);
           await addParticipants(tx,family,id,participants.parse(JSON.parse(req.body.participantIds || "[]")));
           await tx.all(
@@ -1134,6 +1193,8 @@ export function createApp(db: Sql) {
   app.post("/conversations/:id/retry", async (req, res) => {
     const c = await conversation(req.params.id as string, res.locals.familyId);
     if (!c) return res.sendStatus(404);
+    if (!c.keep_audio && c.status==="failed" && !(await db.all("SELECT 1 FROM audio_progress WHERE conversation_id=?", [c.id])).length)
+      return res.status(409).json({error:"El audio temporal ya se eliminó. Vuelve a enviar la grabación."});
     if (!["failed", "queued"].includes(c.status))
       return res
         .status(409)
@@ -1152,7 +1213,7 @@ export function createApp(db: Sql) {
   });
   app.get("/conversations/:id/audio-url", async (req, res) => {
     const c = await conversation(req.params.id as string, res.locals.familyId);
-    if (!c) return res.sendStatus(404);
+    if (!c?.keep_audio) return res.sendStatus(404);
     if(req.query.position!==undefined){
       const position=z.coerce.number().int().min(1).max(20).parse(req.query.position);
       const [original]=await db.all("SELECT position FROM interview_originals WHERE conversation_id=? AND position=?",[c.id,position]);
@@ -1185,6 +1246,7 @@ export function createApp(db: Sql) {
     await deleteAudio(c.audio_path);
     await db.transaction(async (tx) => {
       await lockFamily(tx, res.locals.familyId);
+      await forgetTreeSource(tx,res.locals.familyId,c.id);
       await preserveOtherCitations(tx, res.locals.familyId, c.id, "audio");
       await tx.all("DELETE FROM people WHERE family_id=? AND id IN (SELECT person_id FROM conversation_pending_people WHERE conversation_id=?)", [res.locals.familyId, c.id]);
       await redactHistory(tx,res.locals.familyId,c.id);
@@ -1264,7 +1326,7 @@ export function createApp(db: Sql) {
     multer({
       storage: multer.memoryStorage(),
       limits: { fileSize: 10 * 1024 * 1024, files: 1 },
-    }).single("audio"),
+    }).single("audio"),resumeQuota,
     async (req, res) => {
       if (!req.file)
         return res.status(400).json({ error: "Falta la grabación" });
@@ -1514,6 +1576,11 @@ export function createApp(db: Sql) {
   });
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      const denied=quotaError(error);
+      if(denied){
+        res.set("Retry-After",String(Math.max(1,Math.ceil((denied.retryAt-Date.now())/1000))));
+        return res.status(denied.duplicate?409:429).json({code:denied.duplicate?"AI_DUPLICATE":"AI_QUOTA",error:denied.message,retryAt:new Date(denied.retryAt).toISOString()});
+      }
       if (_req.path === "/library") {
         const code = error instanceof Error && "code" in error ? String(error.code) : "";
         const schema = code === "42P01" || code === "42703";

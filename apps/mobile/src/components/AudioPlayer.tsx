@@ -1,3 +1,6 @@
+import { useDeviceLocked } from "./DeviceLock";
+import { useIsFocused } from "expo-router";
+import { releaseAudio } from "../lib/audio-files";
 import { useDevice } from "../state/DevicePreferences";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -16,29 +19,43 @@ export function AudioPlayer({
   seek?: { time: number; nonce: number };
 }) {
   const { palette } = useDevice();
-  const [uri, setUri] = useState<string | null>(null);
+  const [sourceState, setSource] = useState<{
+    uri: string;
+    key: string;
+  } | null>(null);
+  const visible = useIsFocused();
+  const locked = useDeviceLocked();
+  const sourceKey = JSON.stringify([
+    conversation.id,
+    conversation.audioUri,
+    position,
+  ]);
+  const uri =
+    visible && !locked && sourceState?.key === sourceKey
+      ? sourceState.uri
+      : null;
   const player = useAudioPlayer(uri);
   const status = useAudioPlayerStatus(player);
   const { run } = useLibrary();
   const { id, audioUri, demo } = conversation;
   const lastSeek = useRef<number | null>(null);
   useEffect(() => {
+    if (!visible || locked) return;
     let active = true;
     let source: string | undefined;
     void audioUrl({ id, audioUri, demo }, position)
       .then((url) => {
         source = url;
-        if (active) setUri(url);
-        else if (Platform.OS === "web" && url.startsWith("blob:"))
-          URL.revokeObjectURL(url);
+        if (active) setSource({ uri: url, key: sourceKey });
+        else releaseAudio(url);
       })
       .catch(() => {});
     return () => {
       active = false;
-      if (Platform.OS === "web" && source?.startsWith("blob:"))
-        URL.revokeObjectURL(source);
+      if (source) releaseAudio(source);
+      setSource(null);
     };
-  }, [id, audioUri, demo, position]);
+  }, [id, audioUri, demo, position, visible, locked, sourceKey]);
   useEffect(() => {
     // Buffering and library refreshes must not replay an old seek request.
     if (!uri || !seek || lastSeek.current === seek.nonce) return;

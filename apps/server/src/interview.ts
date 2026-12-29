@@ -63,6 +63,7 @@ export async function speakInterviewQuestion(question: string, tree = false) {
     },
     () => Array.from(question).length,
     true,
+    Array.from(question).length,
   );
 }
 

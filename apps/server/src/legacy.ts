@@ -74,14 +74,14 @@ async function pack(
         : "SELECT storage_path,mime_type FROM documents WHERE family_id=? AND id=?",
       [family, item.id],
     );
-    const file = await store(
+    const file = audio && item.audioAvailable===false ? undefined : await store(
       audio
         ? await readAudio(row.audio_path)
         : await readDocumentFile(row.storage_path),
       row.mime_type,
     );
     const turns = [];
-    if (audio) {
+    if (audio && item.audioAvailable!==false) {
       const answers = await db.all(
         "SELECT position,audio_path,mime_type FROM interview_originals WHERE conversation_id=? ORDER BY position",
         [item.id],

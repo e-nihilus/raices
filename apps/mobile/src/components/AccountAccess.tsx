@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { PrivacyNotice } from "./AiConsent";
+import {revocations} from "../lib/revocations";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Field as TextInput, Screen, Card, Copy, Button, styles } from "./ui";
 import {
   apiUrl,
@@ -12,6 +14,7 @@ import { useGoogle } from "../lib/google";
 
 type Mode = "login" | "register" | "recover";
 export function AccountAccess() {
+  const pending=useSyncExternalStore(revocations.subscribe,revocations.status,()=>false);
   const { authorizeGoogle, cancelGoogle } = useGoogle();
   const [mode, setMode] = useState<Mode>("login"),
     [sent, setSent] = useState(false),
@@ -77,6 +80,10 @@ export function AccountAccess() {
   const secret = signingIn ? "Contraseña" : "Nueva contraseña";
   return (
     <Screen hideSettings>
+      {pending && <Card>
+        <Copy>Sesión cerrada en este dispositivo. Falta confirmar el cierre en el servidor. Puedes revocar la sesión desde otro dispositivo en Seguridad.</Copy>
+        <Button secondary label="Reintentar cierre" onPress={()=>void revocations.flush()} />
+      </Card>}
       <Copy kind="title">
         {signingIn
           ? "Tu espacio familiar"
@@ -219,6 +226,7 @@ export function AccountAccess() {
           </>
         )}
       </Card>
+      <PrivacyNotice />
     </Screen>
   );
 }

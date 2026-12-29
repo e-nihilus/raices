@@ -1,3 +1,4 @@
+import {withQuota,quotaError} from "./quota.ts";
 import { digital, directText } from "./digital-document.ts";
 import { inAttempt } from "./usage.ts";
 import {
@@ -472,6 +473,7 @@ export async function linkDocumentPerson(
     );
     await tx.all(
       `DELETE FROM people WHERE id=? AND family_id=?
+      AND NOT EXISTS (SELECT 1 FROM person_genders WHERE person_id=people.id)
       AND NOT EXISTS (SELECT 1 FROM person_birthdays WHERE person_id=people.id)
       AND NOT EXISTS (SELECT 1 FROM document_people WHERE person_id=?)
       AND NOT EXISTS (SELECT 1 FROM conversation_pending_people WHERE person_id=?)`,
@@ -493,7 +495,7 @@ export async function processNextDocument(
   const now = new Date().toISOString();
   const lease = new Date(Date.now() + 30 * 60_000).toISOString();
   const [job] = await db.all(
-    "UPDATE document_processing_jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=(SELECT id FROM document_processing_jobs WHERE (status='queued' AND available_at<=?) OR (status='running' AND lease_until<?) ORDER BY available_at LIMIT 1) AND ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) RETURNING *",
+    "UPDATE document_processing_jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=(SELECT id FROM document_processing_jobs WHERE ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) AND NOT EXISTS (SELECT 1 FROM media_permissions m LEFT JOIN account_preferences p ON CAST(p.user_id AS TEXT)=m.manager WHERE m.document_id=document_processing_jobs.document_id AND COALESCE(p.ai_consent,'off')<>'v1') ORDER BY available_at LIMIT 1) AND ((status='queued' AND available_at<=?) OR (status='running' AND lease_until<?)) RETURNING *",
     [lease, now, now, now, now],
   );
   if (!job) return false;
@@ -506,17 +508,18 @@ export async function processNextDocument(
       .catch(() => {});
   }, 60_000);
   try {
-    const [doc] = await db.all("SELECT * FROM documents WHERE id=?", [
+    const [doc] = await db.all("SELECT d.*,m.manager FROM documents d LEFT JOIN media_permissions m ON m.document_id=d.id WHERE d.id=?", [
       job.document_id,
     ]);
     if (!doc || doc.status === "ready") return true;
+    const runStage=<T>(stage:string,fn:()=>Promise<T>)=>withQuota(db,doc.manager??doc.family_id,"document:"+job.id+":"+job.available_at+":"+stage,()=>inAttempt(job.attempts,fn));
     let text: string = doc.extracted_text;
     if (!text) {
       await db.all(
         "UPDATE documents SET status='reading',error=NULL WHERE id=? AND status<>'ready'",
         [doc.id],
       );
-      text = await inAttempt(job.attempts, async () =>
+      text = await runStage("read", async () =>
         providers.readDocumentText(
           await providers.readDocumentFile(doc.storage_path),
           doc.mime_type,
@@ -538,7 +541,7 @@ export async function processNextDocument(
       [doc.id],
     );
     const extraction = text
-      ? await inAttempt(job.attempts, () =>
+      ? await runStage("facts", () =>
           providers.extractDocumentFacts(
             text,
             people,
@@ -558,6 +561,14 @@ export async function processNextDocument(
         };
     await saveDocumentExtraction(db, doc.id, extraction);
   } catch (error) {
+    const denied=quotaError(error);
+    if(denied){
+      await db.transaction(async tx=>{
+        const changed=await tx.all("UPDATE document_processing_jobs SET status='queued',attempts=attempts-1,lease_until=NULL,available_at=?,error=? WHERE id=? AND attempts=? AND status='running' RETURNING id",[new Date(Math.max(Date.now()+60000,denied.retryAt)).toISOString(),denied.message,job.id,job.attempts]);
+        if(changed.length)await tx.all("UPDATE documents SET status='queued',error=? WHERE id=? AND status<>'ready'",[denied.message,job.document_id]);
+      });
+      return true;
+    }
     const message = isPublicProcessingError(error)
       ? error.message
       : "No se pudo procesar el documento. Revisa el archivo y la configuración de OpenAI.";

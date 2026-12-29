@@ -37,6 +37,7 @@ import {
   type VoiceTurn,
   voiceTurnLimit,
 } from "@raices/shared";
+import { familyGraph } from "../components/family-graph";
 import { kinshipLabels } from "../components/family-kinship";
 import { FamilyTreeMap } from "../components/FamilyTreeMap";
 import { useLibrary } from "../state/LibraryProvider";
@@ -66,6 +67,8 @@ function PersonChoice({
   const labels = kinshipLabels(
     data.referencePersonId,
     data.relationships || [],
+    familyGraph(data.people, data.relationships ?? []),
+    data.genderOverrides,
   );
   const [query, setQuery] = useState("");
   const matches = people.filter((p) =>

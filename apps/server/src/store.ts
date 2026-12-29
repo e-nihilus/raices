@@ -119,11 +119,11 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     }
   });
   const conversations = await db.all(
-    "SELECT c.*,(SELECT COUNT(*) FROM interview_originals i WHERE i.conversation_id=c.id) AS original_count,(SELECT report FROM interview_comparisons r WHERE r.conversation_id=c.id) AS comparison FROM conversations c WHERE c.family_id=? ORDER BY created_at DESC",
+    "SELECT c.*,EXISTS(SELECT 1 FROM audio_progress ap WHERE ap.conversation_id=c.id) AS has_progress,(SELECT COUNT(*) FROM interview_originals i WHERE i.conversation_id=c.id) AS original_count,(SELECT report FROM interview_comparisons r WHERE r.conversation_id=c.id) AS comparison FROM conversations c WHERE c.family_id=? ORDER BY created_at DESC",
     [familyId],
   );
   const personRows = await db.all(
-    "SELECT p.*, CAST(b.birth_date AS TEXT) AS birth_date FROM people p LEFT JOIN person_birthdays b ON b.person_id=p.id WHERE p.family_id=? ORDER BY p.name",
+    "SELECT p.*, g.gender AS gender_override, CAST(b.birth_date AS TEXT) AS birth_date FROM people p LEFT JOIN person_genders g ON g.person_id=p.id LEFT JOIN person_birthdays b ON b.person_id=p.id WHERE p.family_id=? ORDER BY p.name",
     [familyId],
   );
   const people = personRows.map(personFrom);
@@ -252,6 +252,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   result.relationships = uniqueFamilyLinks(result.relationships!.sort((a, b) => Number(citationIds.has(a.id)) - Number(citationIds.has(b.id))));
   result.people = people.filter((person) => visibleIds.has(person.id) && !pendingIds.has(person.id));
   const visible = new Set(result.people.map((p) => p.id));
+  const overrides = personRows.filter(row => row.gender_override && visible.has(row.id));
+  if (overrides.length) result.genderOverrides = Object.fromEntries(overrides.map(row => [row.id, row.gender_override]));
   const dated = personRows.filter(row => row.birth_date && visible.has(row.id));
   if (dated.length) result.birthdays = Object.fromEntries(dated.map(row => [row.id, row.birth_date]));
   for (const doc of result.documents) {
@@ -341,7 +343,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     const history = summaryRows.filter(row => row.conversation_id === c.id);
     result.conversations.push({
       ...(c.comparison && {interviewComparison:parse(c.comparison)}),
-      ...(Number(c.original_count)>0 && {originalCount:Number(c.original_count)}),
+      ...(!c.keep_audio && {audioAvailable:false}),
+      ...(c.keep_audio && Number(c.original_count)>0 && {originalCount:Number(c.original_count)}),
       participantIds:participants.map(r=>r.person_id).filter(id=>visible.has(id)),
       summaryProposal:proposeSummary(c.summary,segments),
       summaryHistory:history.map(r=>({revision:r.revision,previous:r.previous_summary,accepted:r.accepted_summary,createdAt:r.created_at})),
@@ -355,6 +358,10 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       status: c.status,
       summary: c.summary,
       error: c.error,
+      ...(!c.keep_audio && c.status==="failed" && !c.has_progress && {
+        canRetry:false,
+        error:"No se pudo guardar la transcripción. Se ha solicitado el borrado del audio temporal. Si conservas el original, vuelve a importarlo.",
+      }),
       mimeType: c.mime_type,
       ...readMarks(c.bookmarks),
       segments,
@@ -404,6 +411,25 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     }
   }
   return result;
+}
+// Enqueue in the same transaction as the terminal state. The file cleaner
+// retries failed removals even after a restart.
+export async function discardTemporaryAudio(tx: Sql, id: string) {
+  const files = await tx.all(`SELECT audio_path FROM conversations WHERE id=? AND keep_audio=0
+    UNION SELECT i.audio_path FROM interview_originals i JOIN conversations c ON c.id=i.conversation_id WHERE c.id=? AND c.keep_audio=0`, [id,id]);
+  for (const {audio_path} of files)
+    await tx.all("INSERT INTO account_file_cleanup(kind,path,retry_at) VALUES('audio',?,?) ON CONFLICT DO NOTHING",[audio_path,new Date().toISOString()]);
+  if(files.length) await tx.all("DELETE FROM interview_originals WHERE conversation_id=?",[id]);
+}
+// Caller holds the family lock. Every row in a generation shares a token.
+// A new upload supersedes in-flight work without losing manual dismissals.
+export async function scheduleTree(tx: Sql,family:string,manual=false){
+  const [previous]=await tx.all("SELECT token FROM tree_rebuilds WHERE status IN ('queued','running') AND conversation_id IN (SELECT id FROM conversations WHERE family_id=?) LIMIT 1",[family]);
+  const full=manual||previous?.token.startsWith("full:");
+  const token=(full?"full:":"auto:")+randomUUID();
+  await tx.all(`INSERT INTO tree_rebuilds(conversation_id,status,token)
+    SELECT id,'queued',? FROM conversations c WHERE family_id=? AND status='ready' AND EXISTS (SELECT 1 FROM segments WHERE conversation_id=c.id)
+    ON CONFLICT(conversation_id) DO UPDATE SET status='queued',token=excluded.token,lease_until=NULL`,[token,family]);
 }
 export async function saveExtraction(
   db: Sql,
@@ -626,6 +652,8 @@ export async function saveExtraction(
       await tx.all("INSERT INTO interview_comparisons(conversation_id,report) VALUES(?,?)",[conversationId,json(report)]);
       await tx.all("UPDATE interview_originals SET transcript=NULL WHERE conversation_id=?",[conversationId]);
     }
+    if(segments.length) await scheduleTree(tx,conversation.family_id);
+    await discardTemporaryAudio(tx,conversationId);
     await tx.all("DELETE FROM audio_progress WHERE conversation_id=?",[conversationId]);
     await tx.all(
       "UPDATE processing_jobs SET status='done', lease_until=NULL, error=NULL WHERE conversation_id=?",
@@ -664,6 +692,11 @@ export async function mergePeople(
       if (reason) throw new FamilyConflict(reason);
       remaining.push(link);
     }
+    const overrides = await tx.all("SELECT person_id,gender FROM person_genders WHERE person_id IN (?,?)", [sourceId,targetId]);
+    if (overrides.length === 2 && overrides[0].gender !== overrides[1].gender)
+      throw new FamilyConflict("Las fichas tienen géneros distintos. Revísalos antes de unirlas.");
+    if (overrides.length === 1 && overrides[0].person_id === sourceId)
+      await tx.all("UPDATE person_genders SET person_id=? WHERE person_id=?", [targetId,sourceId]);
     const birthdays = await tx.all("SELECT person_id, CAST(birth_date AS TEXT) AS date FROM person_birthdays WHERE person_id IN (?,?)", [sourceId,targetId]);
     if (birthdays.length === 2 && birthdays[0].date !== birthdays[1].date)
       throw new FamilyConflict("Las fichas tienen fechas de nacimiento distintas. Revísalas antes de unirlas.");

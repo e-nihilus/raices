@@ -1,6 +1,21 @@
+import {
+  protectAudio,
+  readAudio,
+  protectedSize,
+  deleteProtected,
+} from "./private-store.native";
+import { audioRef } from "./vault-format";
+import { encryptExport } from "./encrypted-export";
+import { getRandomValues, randomUUID } from "expo-crypto";
+import { isExport, isManagedAudio } from "./local-cleanup";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-export async function persistAudio(uri: string, id: string, mime: string) {
+export async function persistAudio(
+  uri: string,
+  _id: string,
+  mime: string,
+  user: string,
+) {
   const extension = mime.includes("webm")
     ? "webm"
     : mime.includes("mpeg")
@@ -8,27 +23,95 @@ export async function persistAudio(uri: string, id: string, mime: string) {
       : mime.includes("wav")
         ? "wav"
         : "m4a";
-  const target = new File(Paths.document, `${id}.${extension}`);
-  new File(uri).copy(target);
-  return target.uri;
+  return protectAudio(user, uri, extension);
+}
+const tempAudio = /^origins-play-[a-f0-9-]{36}\.(?:m4a|mp3|wav|webm)$/i;
+export function releaseAudio(uri: string) {
+  if (!uri.startsWith(Paths.cache.uri)) return;
+  const file = new File(uri);
+  if (tempAudio.test(file.name) && file.exists) {
+    try {
+      file.delete();
+    } catch {
+      /* Clean abandoned playback files at next launch. */
+    }
+  }
 }
 export async function resolveAudio(uri: string) {
-  return uri;
+  const ref = audioRef(uri);
+  if (!ref) return uri;
+  if (Paths.availableDiskSpace < ref.size + 1024 * 1024)
+    throw Error("Libera espacio para abrir el audio.");
+  const file = new File(
+    Paths.cache,
+    "origins-play-" + randomUUID() + "." + ref.extension,
+  );
+  try {
+    file.create();
+    const handle = file.open();
+    try {
+      await readAudio(uri, (bytes) => handle.writeBytes(bytes));
+    } finally {
+      handle.close();
+    }
+    return file.uri;
+  } catch (error) {
+    releaseAudio(file.uri);
+    throw error;
+  }
 }
 export async function removeAudio(uri: string) {
+  if (audioRef(uri)) return deleteProtected(uri);
   const file = new File(uri);
   if (file.exists) file.delete();
 }
+export async function removeManagedAudio(uri: string) {
+  if (audioRef(uri)) return deleteProtected(uri);
+  const root = Paths.document.uri.replace(/\/?$/, "/");
+  if (!uri.startsWith(root) || !isManagedAudio(uri.slice(root.length))) {
+    throw Error(
+      "No se pudo identificar la grabación. Se ha conservado para revisión.",
+    );
+  }
+  await removeAudio(uri);
+}
+export function cleanExports() {
+  let failed = false;
+  for (const file of Paths.cache.list()) {
+    if (
+      file instanceof File &&
+      (isExport(file.name) || tempAudio.test(file.name))
+    ) {
+      try {
+        file.delete();
+      } catch {
+        failed = true;
+      }
+    }
+  }
+  if (failed) throw Error("Quedan exportaciones temporales pendientes.");
+}
+
 export async function shareJson(text: string) {
-  const file = new File(Paths.cache, "origins-recuerdos.json");
-  file.write(text);
-  if (await Sharing.isAvailableAsync())
+  if (!(await Sharing.isAvailableAsync()))
+    throw new Error("No se puede compartir en este dispositivo");
+  const file = new File(Paths.cache, "origins-" + randomUUID() + ".json");
+  try {
+    file.write(text);
     await Sharing.shareAsync(file.uri, { mimeType: "application/json" });
-  else throw new Error("No se puede compartir en este dispositivo");
+  } finally {
+    if (file.exists) file.delete();
+  }
 }
 export async function shareAudio(uri: string) {
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri);
-  else throw new Error("No se puede compartir en este dispositivo");
+  if (!(await Sharing.isAvailableAsync()))
+    throw new Error("No se puede compartir en este dispositivo");
+  const source = await resolveAudio(uri);
+  try {
+    await Sharing.shareAsync(source);
+  } finally {
+    releaseAudio(source);
+  }
 }
 
 export async function shareCopy(content: string, kind: "clip" | "story") {
@@ -36,7 +119,7 @@ export async function shareCopy(content: string, kind: "clip" | "story") {
     throw Error("No se puede compartir en este dispositivo");
   const file = new File(
     Paths.cache,
-    "origins-" + Date.now() + (kind === "clip" ? ".mp3" : ".txt"),
+    "origins-" + randomUUID() + (kind === "clip" ? ".mp3" : ".txt"),
   );
   try {
     if (kind === "clip") file.write(content, { encoding: "base64" });
@@ -52,7 +135,7 @@ export async function shareCopy(content: string, kind: "clip" | "story") {
 export async function downloadLegacy(url: string, authorization: string) {
   if (!(await Sharing.isAvailableAsync()))
     throw Error("No se puede compartir en este dispositivo");
-  const file = new File(Paths.cache, "origins-legado-" + Date.now() + ".tar");
+  const file = new File(Paths.cache, "origins-" + randomUUID() + ".tar");
   try {
     await File.downloadFileAsync(url, file, {
       headers: { Authorization: authorization },
@@ -64,6 +147,7 @@ export async function downloadLegacy(url: string, authorization: string) {
 }
 
 export async function audioSize(uri: string) {
+  if (audioRef(uri)) return protectedSize(uri);
   const file = new File(uri);
   return file.exists ? file.size : null;
 }
@@ -72,9 +156,10 @@ export async function readChunks(
   write: (bytes: Uint8Array) => void,
   headers?: Record<string, string>,
 ) {
+  if (audioRef(uri)) return readAudio(uri, write);
   const remote = /^https?:/.test(uri);
   const file = remote
-    ? new File(Paths.cache, "origins-source-" + Date.now())
+    ? new File(Paths.cache, "origins-" + randomUUID() + ".part")
     : new File(uri);
   try {
     if (remote) await File.downloadFileAsync(uri, file, { headers });
@@ -96,23 +181,60 @@ export async function readChunks(
 }
 export async function shareZip(
   build: (write: (bytes: Uint8Array) => void) => Promise<void>,
+  password?: string,
+  check: () => void = () => {},
 ) {
   if (!(await Sharing.isAvailableAsync()))
     throw Error("No se puede compartir en este dispositivo");
-  const file = new File(Paths.cache, "origins-" + Date.now() + ".zip");
-  file.create();
+  const file = new File(Paths.cache, "origins-" + randomUUID() + ".zip");
+  const encrypted = password
+    ? new File(Paths.cache, "origins-" + randomUUID() + ".zip")
+    : null;
   try {
+    file.create();
     const handle = file.open();
     try {
       await build((bytes) => handle.writeBytes(bytes));
     } finally {
       handle.close();
     }
-    await Sharing.shareAsync(file.uri, {
+    if (encrypted && password) {
+      // zip.js requires a secure random source before its first import.
+      if (!globalThis.crypto)
+        Object.defineProperty(globalThis, "crypto", {
+          value: { getRandomValues },
+          configurable: true,
+        });
+      else if (!globalThis.crypto.getRandomValues)
+        Object.assign(globalThis.crypto, { getRandomValues });
+      encrypted.create();
+      const output = encrypted.open();
+      try {
+        await encryptExport(
+          file.readableStream(),
+          new WritableStream({
+            write(bytes) {
+              output.writeBytes(bytes);
+            },
+          }),
+          password,
+          check,
+        );
+      } finally {
+        output.close();
+      }
+      file.delete();
+    }
+    check();
+    await Sharing.shareAsync((encrypted ?? file).uri, {
       mimeType: "application/zip",
       UTI: "public.zip-archive",
     });
   } finally {
-    if (file.exists) file.delete();
+    try {
+      if (file.exists) file.delete();
+    } finally {
+      if (encrypted?.exists) encrypted.delete();
+    }
   }
 }

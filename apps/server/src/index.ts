@@ -1,9 +1,13 @@
+import {limits} from "./quota.ts";
 import { verifyVoiceSetup } from "./voice-profiles.ts";
 import { cleanAccountFiles } from "./account-deletion.ts";
 import { createDatabase } from "./db.ts";
 import { createApp } from "./app.ts";
 import { startWorker } from "./worker.ts";
 import { aiConfigured } from "./ai.ts";
+import { checkStagingTarget } from "./staging.ts";
+checkStagingTarget(process.env);
+limits();
 if (
   !process.env.DATABASE_URL &&
   (process.env.NODE_ENV === "production" ||

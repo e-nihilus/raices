@@ -16,7 +16,10 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint -w @raices/mobile",
     "test": "npm run test -w @raices/server",
-    "build:web": "npm run build:web -w @raices/mobile",
+    "security:release": "node scripts/security-release.cjs",
+    "security:staging": "node --import tsx apps/server/src/check-staging.ts",
+    "security:voice:mac": "cd apps/server && sh test-voice-macos.sh",
+    "build:web": "npm run build:web -w @raices/mobile && node scripts/privacy-pages.cjs",
     "setup:local": "node scripts/setup-local.mjs",
     "format": "prettier --write apps/mobile/src apps/server/src apps/server/test packages/shared/src docs README.md"
   },

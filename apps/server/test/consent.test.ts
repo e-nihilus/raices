@@ -1,0 +1,161 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { createDatabase } from "../src/db.ts";
+import { createAccount, createSession } from "../src/auth.ts";
+import { createApp } from "../src/app.ts";
+import { budgeted, withQuota } from "../src/quota.ts";
+import { processNext } from "../src/worker.ts";
+import { registerPiece } from "../src/media.ts";
+import { ensureFamily } from "../src/store.ts";
+import { requiresAiConsent } from "@raices/shared";
+
+async function setup(t: TestContext) {
+  assert.ok(!process.env.DATABASE_URL && !process.env.SUPABASE_URL);
+  const db = createDatabase(":memory:");
+  const server = createApp(db).listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  t.after(async () => {
+    server.close();
+    await db.close();
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error();
+  const { port } = address;
+  async function account(name: string) {
+    const user = await createAccount(db, name, "test-pass123");
+    assert.ok(user);
+    const token = await createSession(db, user.id);
+    const call = (path: string, method: string, body?: object) =>
+      fetch("http://127.0.0.1:" + port + path, {
+        method,
+        headers: {
+          authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    return {
+      id: user.id,
+      post: (path: string) => call(path, "POST"),
+      prefs: (value?: object) =>
+        call("/preferences", value ? "PATCH" : "GET", value),
+    };
+  }
+  return { db, a: await account("ana"), b: await account("bea") };
+}
+
+test("permiso explícito por cuenta, envío independiente y retirada", async (t) => {
+  const { db, a, b } = await setup(t);
+  const initial = await (await a.prefs()).json();
+  assert.equal(initial.autoSend, false);
+  assert.equal(initial.aiConsent, "off");
+  for (const path of [
+    "/conversations",
+    "/documents",
+    "/family/voice/live-token",
+    "/interview/live",
+    "/people/id/sources",
+    "/claims/id/review",
+    "/archive/voice/read",
+    "/media/document/id/suggest",
+    "/tree/rebuild",
+    "/conversations/id/retry",
+  ]) {
+    assert.ok(requiresAiConsent("POST", path));
+    const r = await a.post(path);
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).code, "AI_CONSENT");
+  }
+  assert.equal(requiresAiConsent("GET", "/people/id/sources"), false);
+  assert.equal((await a.prefs({ autoSend: true })).status, 403);
+  assert.equal(
+    (await a.prefs({ aiConsent: "v1", autoSend: true })).status,
+    400,
+  );
+  assert.equal((await a.prefs({ aiConsent: true })).status, 400);
+  assert.equal(
+    (await (await a.prefs({ aiConsent: "v1" })).json()).autoSend,
+    false,
+  );
+  assert.equal((await a.post("/documents")).status, 400);
+  assert.equal((await b.post("/documents")).status, 403);
+  assert.equal(
+    (await (await a.prefs({ autoSend: true })).json()).autoSend,
+    true,
+  );
+  const revoked = await (await a.prefs({ aiConsent: "off" })).json();
+  assert.equal(revoked.autoSend, false);
+  assert.equal((await a.post("/documents")).status, 403);
+  const [record] = await db.all(
+    "SELECT ai_consent_at FROM account_preferences WHERE user_id=?",
+    [a.id],
+  );
+  assert.ok(Number.isFinite(Date.parse(record.ai_consent_at)));
+});
+
+test("la retirada pausa la cola sin consumir intentos y bloquea la siguiente llamada a IA", async (t) => {
+  const { a, b, db } = await setup(t);
+  const family = await ensureFamily(db, a.id, "app");
+  await a.prefs({ aiConsent: "v1" });
+  await db.all(
+    "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type) VALUES('c',?,'voz','2026','queued','original','audio/mpeg')",
+    [family],
+  );
+  await registerPiece(db, "audio", "c", a.id);
+  await db.all(
+    "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES('job','c','2000')",
+  );
+  let calls = 0;
+  const send = () => budgeted("voice", { usd: 0.01 }, async () => ++calls);
+  await assert.rejects(
+    withQuota(db, a.id, "mixed", send, [b.id]),
+    /autorización/,
+  );
+  await withQuota(db, a.id, "job", async () => {
+    await send();
+    await a.prefs({ aiConsent: "off" });
+    await assert.rejects(send(), /autorización/);
+  });
+  assert.equal(calls, 1);
+  const unexpected = async (): Promise<never> => {
+    throw Error("unexpected");
+  };
+  assert.equal(
+    await processNext(db, {
+      readAudio: unexpected,
+      transcribe: unexpected,
+      extract: unexpected,
+    }),
+    false,
+  );
+  assert.equal(
+    (await db.all("SELECT attempts FROM processing_jobs"))[0].attempts,
+    0,
+  );
+});
+
+import { checkStagingTarget } from "../src/staging.ts";
+test("preproducción exige el mismo proyecto en API y PostgreSQL con TLS", () => {
+  const ref = "abcdefghijabcdefghij";
+  const config = {
+    ORIGINS_ENV: "staging",
+    STAGING_SUPABASE_REF: ref,
+    NODE_ENV: "production",
+    DATABASE_SSL: "true",
+    SUPABASE_URL: "https://" + ref + ".supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "test",
+    DATABASE_URL:
+      "postgres://postgres." + ref + "@test.pooler.supabase.com/postgres",
+  };
+  checkStagingTarget(config);
+  for (const override of [
+    { DATABASE_SSL: "false" },
+    { STAGING_SUPABASE_REF: "" },
+    {
+      DATABASE_URL:
+        "postgres://postgres.other@test.pooler.supabase.com/postgres",
+    },
+    { SUPABASE_URL: "https://other.supabase.co" },
+  ])
+    assert.throws(() => checkStagingTarget({ ...config, ...override }));
+});

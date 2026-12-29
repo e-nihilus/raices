@@ -4,14 +4,21 @@ Para instalar la aplicación o probar la demo, empieza por el [README del proyec
 
 | Necesito… | Guía |
 | --- | --- |
+| Grabar, contrastar citas, revisar parentescos o resolver problemas | [Guía de uso](USO.md) |
+| Cambiar de teléfono o revisar la protección de datos | [Almacenamiento móvil](SEGURIDAD-FASE-2.md), [inventario](SEGURIDAD-INVENTARIO-MOVIL.md) y [seguridad del servidor](SEGURIDAD-FASE-3.md) |
+| Revisar el consentimiento, la política y la baja | [Privacidad](PRIVACIDAD.md) |
+| Preparar la API y los clientes de prueba | [Preproducción](PREPRODUCCION.md) |
 | Configurar cuentas, móvil, web o servidor | [Configuración y uso](CONFIGURACION.md) |
 | Entender dónde se guardan los datos y cómo se procesan | [Arquitectura](ARQUITECTURA.md) |
 | Elegir modelos, revisar el consumo o estimar un presupuesto | [IA y costes](AUDITORIA-IA-ORIGINS.md) |
 | Comprobar una versión antes de publicarla | [Validación](VALIDACION.md) |
+| Revisar la seguridad de iOS, Android y el servidor | [Auditoría móvil](AUDITORIA-SEGURIDAD-MOVIL.md), [plan de corrección](PLAN-SEGURIDAD-MOVIL.md) y [validación de publicación](SEGURIDAD-FASE-4.md) |
 | Consultar la segunda auditoría y sus regresiones | [Informe de la versión 0.2.0](AUDITORIA-2.md) |
 | Consultar el archivo mientras grabo | [Consultas durante la grabación](PLAN-OYE-ORIGINS.md) |
 
 ## Estado del proyecto
+
+**Publicación móvil bloqueada** según la [revisión de la versión 0.3.0](SEGURIDAD-FASE-4.md). Usa datos ficticios en las pruebas internas.
 
 Este resumen describe el código del repositorio. La versión instalada en cada entorno puede variar.
 

@@ -1,3 +1,4 @@
+import { PerspectiveBar, TreeSearch } from "./PerspectiveBar";
 import {useDevice} from "../state/DevicePreferences";
 import { useLibrary } from "../state/LibraryProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +21,8 @@ import { familyGraph, type FamilyGraph } from "./family-graph";
 import { FamilyExplorer, type ExplorerProps } from "./FamilyExplorer";
 import { FamilyDetails } from "./FamilyDetails";
 import { siblingPaths } from "./tree-paths";
-import { CoupleIcon, MapPerson, TreeLines, TreePaper } from "./FamilyArt";
+import { CoupleIcon, MapPerson, TreeLines } from "./FamilyArt";
+import { TreePaper } from "./TreePaper";
 import {
   boundVerticalTranslation,
   NODE_HEIGHT,
@@ -45,6 +47,13 @@ const demoGraph: FamilyGraph = {
   inferredSiblingParents: false,
   inconsistentPeople: [],
 };
+// Only the demo fixture stores parents in father, mother order.
+const demoLinks = [
+  ...Object.entries(demoFamilyParents).flatMap(([toId, parents]) =>
+    parents.map((fromId, index) => ({fromId, toId, type: index === 0 ? "padre" : "madre"})),
+  ),
+  ...demoFamilyPartners.map(([fromId, toId]) => ({fromId, toId, type: "pareja"})),
+];
 const MAX_SCALE = 2;
 
 type Point = { x: number; y: number };
@@ -153,6 +162,7 @@ type FamilyTreeMapProps = {
   relationships?: Relationship[];
   demo?: boolean;
   focusId?: string;
+  perspectiveId?: string;
   explorer?: ExplorerProps;
   referencePersonId?: string | null;
   previewIds?: Set<string>;
@@ -162,6 +172,8 @@ type FamilyTreeMapProps = {
 
 export function FamilyTreeMap(props: FamilyTreeMapProps) {
   const {palette,reduced}=useDevice();
+  // Recenter both canvases without dismissing the full-screen modal.
+  const canvasKey = JSON.stringify([props.focusId, props.perspectiveId, props.explorer?.focus]);
   const [fullscreen, setFullscreen] = useState(false);
   const [fade] = useState(() => new Animated.Value(0));
   const open = () => {
@@ -200,7 +212,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
   }, [fullscreen, close]);
   return (
     <>
-      <FamilyTreeCanvas {...props} onFullscreen={open} />
+      <FamilyTreeCanvas key={canvasKey} {...props} onFullscreen={open} />
       <Modal
         visible={fullscreen}
         transparent
@@ -215,6 +227,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
               style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 12 }}
             >
               <FamilyTreeCanvas
+                key={canvasKey}
                 {...props}
                 fullscreen
                 onFullscreen={() => close()}
@@ -233,6 +246,7 @@ function FamilyTreeCanvas({
   relationships,
   referencePersonId,
   focusId,
+  perspectiveId,
   explorer,
   demo = false,
   onOpenPerson,
@@ -242,7 +256,7 @@ function FamilyTreeCanvas({
   onFullscreen,
 }: FamilyTreeMapProps & { fullscreen?: boolean; onFullscreen: () => void }) {
   const {palette,reduced}=useDevice();
-  const { preferences } = useLibrary();
+  const { preferences, data: { genderOverrides } } = useLibrary();
   const treeView = explorer && !demo ? preferences.treeView : "auto";
   const centerOnPerson = !!focusId || (treeView === "reference" && !!referencePersonId);
   const graph = useMemo(
@@ -250,8 +264,13 @@ function FamilyTreeCanvas({
     [people, relationships],
   );
   const kinship = useMemo(
-    () => kinshipLabels(referencePersonId, relationships || [], graph),
-    [referencePersonId, relationships, graph],
+    () => kinshipLabels(
+      perspectiveId || referencePersonId,
+      demo ? demoLinks : relationships || [],
+      demo ? demoGraph : graph,
+      demo ? undefined : genderOverrides,
+    ),
+    [perspectiveId, referencePersonId, relationships, graph, demo, genderOverrides],
   );
   const inferredNames = useMemo(
     () =>
@@ -282,7 +301,8 @@ function FamilyTreeCanvas({
     const right = Math.max(...points.map((p) => p.x)) + NODE_WIDTH / 2;
     return { top, bottom, left, right };
   }, [positions]);
-  const reference = demo ? "demo-elena" : referencePersonId;
+  const perspective = perspectiveId ? people.find(p => p.id === perspectiveId) : undefined;
+  const reference = perspectiveId || (demo ? "demo-elena" : referencePersonId);
   const center = focusId || reference;
   const home = center ? positions[center] : undefined;
   const [view, setView] = useState<MapView>({ x: 0, y: 0, scale: 1 });
@@ -614,6 +634,7 @@ function FamilyTreeCanvas({
 
   return (
     <View style={{ gap: 10, ...(fullscreen ? { flex: 1 } : {}) }}>
+      {explorer && perspective && <PerspectiveBar name={perspective.name} />}
       <View style={[styles.row, { justifyContent: "space-between",flexWrap:"wrap" }]}>
         <View style={[styles.row, { gap: 7, flexShrink: 1 }]}>
           {(liveIds || demo) && (
@@ -633,6 +654,9 @@ function FamilyTreeCanvas({
           </Copy>
         </View>
         <View style={[styles.row, { gap: 5,flexWrap:"wrap" }]}>
+          {explorer && (
+            <TreeSearch onLocate={explorer.change} onRecenter={centerReference} />
+          )}
           {explorer && !fullscreen && (
             <FamilyExplorer {...explorer} graph={graph} demo={demo} />
           )}
@@ -710,7 +734,7 @@ function FamilyTreeCanvas({
                 height: liveIds
                   ? 330
                   : explorer
-                    ? clamp(windowSize.height - (!referencePersonId && !demo ? 424 : 362), 320, 1040)
+                    ? clamp(windowSize.height - (!referencePersonId && !demo ? 428 : 366) - (perspective ? 66 : 0), 320, 1040)
                     : windowSize.width < 640
                       ? clamp(windowSize.height - 422, 320, 520)
                       : clamp(windowSize.height - 388, 440, 700),
@@ -722,7 +746,12 @@ function FamilyTreeCanvas({
           backgroundColor: palette.soft,
         }}
       >
-        <TreePaper />
+        <TreePaper
+          width={sizeRef.current.width}
+          height={sizeRef.current.height}
+          offsetX={view.x + (mapWidth * view.scale - sizeRef.current.width) / 2}
+          offsetY={view.y + (mapHeight * view.scale - sizeRef.current.height) / 2}
+        />
         <View
           style={{
             position: "absolute",
@@ -758,14 +787,17 @@ function FamilyTreeCanvas({
                 key={person.id}
                 person={person}
                 reference={person.id === reference}
+                located={person.id === explorer?.focus}
                 proposed={previewIds?.has(person.id)}
                 linked={liveIds?.has(person.id)}
                 point={point}
                 inferredName={inferredNames.get(person.id)}
                 subtitle={
-                  demo
-                    ? person.aliases[0]?.replace(" de Elena", "")
-                    : preferences.kinshipLabels ? kinship.get(person.id) : undefined
+                  person.id === reference
+                    ? perspectiveId ? "Perspectiva" : "Tú"
+                    : demo && !perspectiveId
+                      ? person.aliases[0]?.replace(" de Elena", "")
+                      : demo || preferences.kinshipLabels ? kinship.get(person.id) : undefined
                 }
                 onPress={() => {
                   if (!dragging.current) onOpenPerson(person.id);

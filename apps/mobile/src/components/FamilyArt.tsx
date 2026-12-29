@@ -1,7 +1,7 @@
 import { useDevice } from "../state/DevicePreferences";
-import { memo, useId } from "react";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
-import Svg, { Circle, Defs, G, Path, Pattern, Rect } from "react-native-svg";
+import Svg, { Circle, G, Path } from "react-native-svg";
 import type { Person } from "@raices/shared";
 import { Copy, colors } from "./ui";
 import { NODE_WIDTH, NODE_HEIGHT, realFamilySegments } from "./family-layout";
@@ -82,23 +82,6 @@ export function CoupleIcon({
     </Svg>
   );
 }
-export const TreePaper = memo(function TreePaper() {
-  const { palette } = useDevice();
-  const id = "dots" + useId().replace(/[^a-zA-Z0-9]/g, "");
-  return (
-    <View pointerEvents="none" style={{ position: "absolute", inset: 0 }}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <Pattern id={id} patternUnits="userSpaceOnUse" width={24} height={24}>
-            <Circle cx={12} cy={12} r={1} fill={palette.line} />
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-});
-
 export const TreeLines = memo(function TreeLines({
   graph,
   positions,
@@ -191,6 +174,7 @@ export function MapPerson({
   person,
   point,
   reference,
+  located,
   subtitle,
   inferredName,
   proposed,
@@ -200,6 +184,7 @@ export function MapPerson({
   person: Person;
   point: Point;
   reference: boolean;
+  located?: boolean;
   subtitle?: string;
   inferredName?: string;
   proposed?: boolean;
@@ -217,7 +202,8 @@ export function MapPerson({
       ) % tints.length
     ];
   const name = inferredName || person.name;
-  const role = reference ? "Tú" : subtitle;
+  const role = subtitle;
+  const longRole = (role?.length ?? 0) * prefs.scale > 15;
   const border = proposed
     ? "#338458"
     : linked
@@ -231,6 +217,7 @@ export function MapPerson({
       accessibilityLabel={[
         "Ver ficha de " + name,
         role,
+        located && "Resultado de búsqueda",
         inferredName && "Apellidos deducidos por confirmar",
         proposed && "Ficha nueva",
       ]
@@ -245,10 +232,10 @@ export function MapPerson({
         height: NODE_HEIGHT,
         alignItems: "center",
         justifyContent: "center",
-        gap: 3,
+        gap: longRole ? 2 : 3,
         borderRadius: 14,
-        borderWidth: proposed || linked || dark ? 2 : 1,
-        borderColor: border,
+        borderWidth: located ? 3 : proposed || linked || dark ? 2 : 1,
+        borderColor: located ? palette.terra : border,
         backgroundColor: proposed
           ? "#d4f1dc"
           : linked
@@ -263,15 +250,15 @@ export function MapPerson({
       <View
         style={{
           width: 94,
-          height: 34,
+          height: longRole ? 24 : 34,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
         <View
           style={{
-            width: 32,
-            height: 32,
+            width: longRole ? 24 : 32,
+            height: longRole ? 24 : 32,
             borderRadius: 21,
             backgroundColor: dark ? "#f6e5bb" : tint,
             alignItems: "center",
@@ -284,8 +271,8 @@ export function MapPerson({
             maxFontSizeMultiplier={1.15}
             style={{
               color: dark ? colors.primary : ink,
-              fontSize: 18,
-              lineHeight: 25,
+              fontSize: longRole ? 14 : 18,
+              lineHeight: longRole ? 18 : 25,
               paddingTop: 4,
             }}
           >
@@ -315,13 +302,13 @@ export function MapPerson({
       </Copy>
       {!!role && (
         <Copy
-          numberOfLines={1}
+          numberOfLines={longRole ? 2 : 1}
           fixed
           maxFontSizeMultiplier={1.15}
           style={{
             fontFamily: "JakartaSemi",
             fontSize: Math.min(15, 13 * prefs.scale),
-            lineHeight: 18,
+            lineHeight: longRole ? 17 : 18,
             textAlign: "center",
             width: 130,
             color: dark

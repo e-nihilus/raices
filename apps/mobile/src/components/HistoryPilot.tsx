@@ -1,6 +1,7 @@
+import { cleanup } from "../lib/cleanup-device";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import {readPrivate} from "../lib/private-store";
 import { Badge, Button, Card, Copy, colors, styles } from "./ui";
 import {
   budgets,
@@ -53,7 +54,7 @@ function Investigation({ account, id }: { account: string; id: CaseId }) {
   const [position, move] = useState(0);
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem(key)
+    void readPrivate(key)
       .then((raw) => {
         if (active) {
           update(restoreTrial(raw, id));
@@ -73,12 +74,12 @@ function Investigation({ account, id }: { account: string; id: CaseId }) {
   async function save(next: Trial) {
     work(true);
     try {
-      const saved = restoreTrial(await AsyncStorage.getItem(key), id);
+      const saved = restoreTrial(await readPrivate(key), id);
       if (!trial && saved) {
         update(saved);
         return;
       }
-      await AsyncStorage.setItem(key, JSON.stringify(next));
+      await cleanup.write(account, key, JSON.stringify(next));
       update(next);
       warn("");
     } catch {

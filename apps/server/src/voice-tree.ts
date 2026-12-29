@@ -398,6 +398,7 @@ export async function undoVoiceTree(
       "event_people",
       "family_reference_people",
       "person_birthdays",
+      "person_genders",
       "document_claims",
       "document_people",
       "document_event_people",

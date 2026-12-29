@@ -114,6 +114,8 @@ export type Conversation = {
   status: ConversationStatus;
   summary: string;
   error: string | null;
+  audioAvailable?: boolean;
+  canRetry?: boolean;
   audioUri?: string;
   mimeType?: string;
   segments: Segment[];
@@ -250,7 +252,10 @@ export type FamilyDocument = {
   }[];
 };
 export * from "./birthday.ts";
+export const genderOptions = ["female", "male", "nonbinary", "unspecified"] as const;
+export type PersonGender = typeof genderOptions[number];
 export type Library = {
+  genderOverrides?: Record<string, PersonGender>;
   birthdays?: Record<string, string>;
   relationships?: Relationship[];
   conversations: Conversation[];
@@ -353,3 +358,21 @@ export * from "./media.ts";
 export * from "./manuscript.ts";
 
 export * from "./recording-marks.ts";
+
+export type TreeReview = {
+  total: number;
+  pending: number;
+  failed: number;
+  proposals: {
+    id: string;
+    conversationId: string;
+    title: string;
+    quote: string;
+    from: string;
+    to?: string;
+    type?: string;
+    newPeople: string[];
+    reason?:string;
+    citations?:{conversationId:string;segmentId:string;title:string;start:number;speaker:string|null;quote:string}[];
+  }[];
+};

@@ -1,248 +1,336 @@
 import {
+  directKind,
+  familyVariant,
   normalizeName,
-  directKind, familyVariant,
-  type FamilyGraph,
   parentChildEdge,
-  type Relationship,
+  type FamilyGraph,
+  type FamilyLink,
+  type PersonGender,
 } from "@raices/shared";
 
-/** Labels are relative to the selected user, not to the narrator of an audio. */
-export function kinshipLabels(
-  referenceId: string | null | undefined,
-  relations: Relationship[],
-  graph?: FamilyGraph,
-): Map<string, string> {
-  const labels = new Map<string, Set<string>>();
-  if (!referenceId) return new Map();
-  if (graph) {
-    const pair = (a: string, b: string) => JSON.stringify([a, b].sort());
-    const siblings = new Set(graph.siblings.map(([a, b]) => pair(a, b)));
-    const partners = new Set(graph.partners.map(([a,b])=>pair(a,b)));
-    const previous = new Set((graph.formerPartners??[]).map(([a,b])=>pair(a,b)));
-    relations = relations.filter((r) => {
-      const edge = parentChildEdge(r.fromId, r.toId, r.type);
-      if (edge) return graph.parentsByChild.get(edge[1])?.has(edge[0]);
-      const kind = directKind(r.type);
-      if (kind === "partner") return (familyVariant(r.type)==="former"?previous:partners).has(pair(r.fromId, r.toId));
-      if (kind === "sibling") return siblings.has(pair(r.fromId, r.toId));
-      return true;
-    });
-  }
-  const add = (id: string, label: string) => {
-    const values = labels.get(id) || new Set<string>();
-    if (
-      label === "hermano/a" &&
-      (values.has("hermano") || values.has("hermana"))
-    )
-      return;
-    if ((label === "hermano" || label === "hermana") && values.has("hermano/a"))
-      values.delete("hermano/a");
-    if (
-      label === "progenitor/a" &&
-      (values.has("padre") || values.has("madre"))
-    )
-      return;
-    if ((label === "padre" || label === "madre") && values.has("progenitor/a"))
-      values.delete("progenitor/a");
-    values.add(label);
-    labels.set(id, values);
-  };
-  add(referenceId, "Tú");
-  const normalize = (type: string) =>
-    normalizeName(type)
-      .replace(/[_-]+/g, " ")
-      .replace(/^(es |su )/, "");
-  const direct = new Map([
-    ["father", "padre"],
-    ["mother", "madre"],
-    ["son", "hijo"],
-    ["daughter", "hija"],
-    ["brother", "hermano"],
-    ["sister", "hermana"],
-    ["conyuge", "cónyuge"],
-    ["spouse", "pareja"],
-    ["partner", "pareja"],
-    ["pareja actual","pareja"],
-    ["novio", "pareja"],
-    ["novia", "pareja"],
-    ["esposo", "pareja"],
-    ["esposa", "pareja"],
-  ]);
-  const genders = new Map<string, Set<"m" | "f">>();
-  for (const relation of relations) {
-    const type =
-      direct.get(normalize(relation.type)) || normalize(relation.type);
-    const gender =
-      /^(padre|hijo|hermano|abuelo|tio|primo|cunado|suegro)(?:\b|$)/.test(type)
-        ? "m"
-        : /^(madre|hija|hermana|abuela|tia|prima|cunada|suegra)(?:\b|$)/.test(
-              type,
-            )
-          ? "f"
-          : null;
-    if (!gender) continue;
-    const found = genders.get(relation.fromId) || new Set<"m" | "f">();
-    found.add(gender);
-    genders.set(relation.fromId, found);
-  }
-  const gendered = (
-    id: string,
-    masculine: string,
-    feminine: string,
-    neutral: string,
-  ) => {
-    const found = genders.get(id);
-    return found?.size === 1
-      ? found.has("m")
-        ? masculine
-        : feminine
-      : neutral;
-  };
-  const supported =
-    /^(padre|madre|progenitor|progenitora|hijo|hija|hermano|hermana|pareja|abuelo materno|abuela materna|abuelo paterno|abuela paterna|primo|prima|cunado|cunada|suegro|suegra|tio|tia)$/;
-  const accent = (label: string) =>
-    (
-      ({
-        cunado: "cuñado",
-        cunada: "cuñada",
-        tio: "tío",
-        tia: "tía",
-      }) as Record<string, string>
-    )[label] || label;
-  for (const r of relations) {
-    const type = direct.get(normalize(r.type)) || normalize(r.type);
-    const variant=familyVariant(r.type);
-    if(variant && (r.fromId===referenceId||r.toId===referenceId)){
-      const other=r.fromId===referenceId?r.toId:r.fromId;
-      if(variant==="former")add(other,"expareja");
-      else if(variant==="half")add(other,r.toId===referenceId?r.type:"medio hermano/a");
-      else add(other,r.toId===referenceId?r.type:variant==="adoptiveParent"?"hijo/a adoptivo/a":"progenitor/a adoptivo/a");
-      continue;
-    }
-    if (type === "cónyuge" && (r.fromId === referenceId || r.toId === referenceId)) {
-      add(r.fromId === referenceId ? r.toId : r.fromId, type);
-      continue;
-    }
-    if (r.toId === referenceId && supported.test(type))
-      add(r.fromId, accent(type));
-    if (r.fromId !== referenceId) continue;
-    if (/^(hermano|hermana)$/.test(type))
-      add(r.toId, gendered(r.toId, "hermano", "hermana", "hermano/a"));
-    else if (type === "pareja") add(r.toId, "pareja");
-    else if (/^(padre|madre|progenitor|progenitora)$/.test(type))
-      add(r.toId, gendered(r.toId, "hijo", "hija", "hijo/a"));
-    else if (/^(hijo|hija)$/.test(type))
-      add(r.toId, gendered(r.toId, "padre", "madre", "progenitor/a"));
-  }
-  // Infer a maternal/paternal grandparent only from explicit parent links.
-  for (const parentRelation of relations) {
-    const kind =
-      direct.get(normalize(parentRelation.type)) ||
-      normalize(parentRelation.type);
-    if (
-      parentRelation.toId !== referenceId ||
-      !["madre", "padre"].includes(kind)
-    )
-      continue;
-    for (const grand of relations) {
-      const edge = parentChildEdge(grand.fromId, grand.toId, grand.type);
-      if (!edge || edge[1] !== parentRelation.fromId || edge[0] === referenceId)
-        continue;
-      if (labels.has(edge[0])) continue;
-      const grandKind =
-        direct.get(normalize(grand.type)) || normalize(grand.type);
-      const gender =
-        grand.fromId === edge[0] && grandKind === "madre"
-          ? "abuela"
-          : grand.fromId === edge[0] && grandKind === "padre"
-            ? "abuelo"
-            : "abuelo/a";
-      add(
-        edge[0],
-        `${gender} ${kind === "madre" ? "materno" : "paterno"}${gender === "abuela" ? "a" : ""}`
-          .replace("maternoa", "materna")
-          .replace("paternoa", "paterna"),
-      );
-    }
-  }
-  const parentEdges = relations.flatMap((relation) => {
-    const edge = parentChildEdge(relation.fromId, relation.toId, relation.type);
-    return edge ? [{ parent: edge[0], child: edge[1], relation }] : [];
-  });
-  const siblings = relations.filter((relation) =>
-    directKind(relation.type)==="sibling",
-  );
-  const siblingOf = (personId: string) => {
-    const parents = new Set(parentEdges.filter((e) => e.child === personId).map((e) => e.parent));
-    return new Set([
-      ...siblings.filter((r) => r.fromId === personId || r.toId === personId)
-        .map((r) => r.fromId === personId ? r.toId : r.fromId),
-      ...parentEdges.filter((e) => e.child !== personId && parents.has(e.parent)).map((e) => e.child),
-    ]);
-  };
-  for (const id of siblingOf(referenceId)) {
-    const parents=(child:string)=>new Set(parentEdges.filter(e=>e.child===child).map(e=>e.parent));
-    const a=parents(id),b=parents(referenceId);
-    if(a.size===2&&b.size===2&&[...a].filter(p=>b.has(p)).length===1&&!labels.has(id))
-      add(id,gendered(id,"medio hermano","media hermana","medio hermano/a"));
-    if (!labels.has(id)) add(id, gendered(id, "hermano", "hermana", "hermano/a"));
-  }
-  const siblingsOfParents = new Set(
-    parentEdges
-      .filter((edge) => edge.child === referenceId)
-      .flatMap((edge) => [...siblingOf(edge.parent)]),
-  );
-  for (const relative of siblingsOfParents) {
-    if (!labels.has(relative))
-      add(relative, gendered(relative, "tío", "tía", "tío/a"));
-    for (const edge of parentEdges.filter((item) => item.parent === relative)) {
-      if (edge.child !== referenceId && !labels.has(edge.child))
-        add(edge.child, gendered(edge.child, "primo", "prima", "primo/a"));
-    }
-  }
-  const partners = relations
-    .filter((relation) =>
-      /^(pareja|novio|novia|esposo|esposa|conyuge|partner|spouse|husband|wife|marido|mujer)$/.test(
-        normalize(relation.type),
-      ),
-    )
-    .flatMap((relation) =>
-      relation.fromId === referenceId
-        ? [relation.toId]
-        : relation.toId === referenceId
-          ? [relation.fromId]
-          : [],
-    );
-  const uniquePartners = [...new Set(partners)];
-  if (uniquePartners.length === 1) {
-    for (const edge of parentEdges.filter(
-      (item) => item.child === uniquePartners[0],
-    )) {
-      if (!labels.has(edge.parent))
-        add(edge.parent, gendered(edge.parent, "suegro", "suegra", "suegro/a"));
-      for (const grand of parentEdges.filter(
-        (item) => item.child === edge.parent,
-      )) {
-        if (grand.parent !== referenceId && !labels.has(grand.parent))
-          add(
-            grand.parent,
-            gendered(
-              grand.parent,
-              "abuelo político",
-              "abuela política",
-              "abuelo/a político/a",
-            ),
-          );
+const roles = {
+  parent: ["padre", "madre", "progenitor/a"],
+  child: ["hijo", "hija", "hijo/a"],
+  sibling: ["hermano", "hermana", "hermano/a"],
+  half: ["medio hermano", "media hermana", "medio hermano/a"],
+  grandparent: ["abuelo", "abuela", "abuelo/a"],
+  grandchild: ["nieto", "nieta", "nieto/a"],
+  greatGrandparent: ["bisabuelo", "bisabuela", "bisabuelo/a"],
+  greatGrandchild: ["bisnieto", "bisnieta", "bisnieto/a"],
+  greatGreatGrandparent: ["tatarabuelo", "tatarabuela", "tatarabuelo/a"],
+  greatGreatGrandchild: ["tataranieto", "tataranieta", "tataranieto/a"],
+  uncle: ["tío", "tía", "tío/a"],
+  nephew: ["sobrino", "sobrina", "sobrino/a"],
+  greatUncle: ["tío abuelo", "tía abuela", "tío/a abuelo/a"],
+  greatNephew: ["sobrino nieto", "sobrina nieta", "sobrino/a nieto/a"],
+  cousin: ["primo", "prima", "primo/a"],
+  parentInLaw: ["suegro", "suegra", "suegro/a"],
+  childInLaw: ["yerno", "nuera", "yerno/nuera"],
+  siblingInLaw: ["cuñado", "cuñada", "cuñado/a"],
+  grandparentInLaw: [
+    "abuelo político",
+    "abuela política",
+    "abuelo/a político/a",
+  ],
+  grandchildInLaw: ["nieto político", "nieta política", "nieto/a político/a"],
+  adoptiveParent: [
+    "padre adoptivo",
+    "madre adoptiva",
+    "progenitor/a adoptivo/a",
+  ],
+  adoptedChild: ["hijo adoptivo", "hija adoptiva", "hijo/a adoptivo/a"],
+} as const;
+type Role = keyof typeof roles;
+
+// Each route has a reciprocal meaning. Only these paths are admissible:
+// U = parent, D = child, S = sibling, P = unambiguous current partner.
+const routes: [string, Role, Role][] = [
+  ["U", "parent", "child"],
+  ["UU", "grandparent", "grandchild"],
+  ["UUU", "greatGrandparent", "greatGrandchild"],
+  ["UUUU", "greatGreatGrandparent", "greatGreatGrandchild"],
+  ["S", "sibling", "sibling"],
+  ["US", "uncle", "nephew"],
+  ["UUS", "greatUncle", "greatNephew"],
+  ["USD", "cousin", "cousin"],
+  ["PU", "parentInLaw", "childInLaw"],
+  ["PS", "siblingInLaw", "siblingInLaw"],
+  ["PUU", "grandparentInLaw", "grandchildInLaw"],
+];
+const reverse = (path: string) =>
+  [...path]
+    .reverse()
+    .map((c) => (c === "U" ? "D" : c === "D" ? "U" : c))
+    .join("");
+const paths = new Map<string, Role>();
+const inverse = new Map<Role, Role>();
+for (const [path, role, back] of routes) {
+  paths.set(path, role);
+  paths.set(reverse(path), back);
+  inverse.set(role, back);
+  inverse.set(back, role);
+}
+
+const normalize = (type: string) =>
+  normalizeName(type)
+    .replace(/[_-]+/g, " ")
+    .replace(/^(?:es |su )+/, "")
+    .replace(/ (de|of)$/, "");
+const explicit = new Map<string, Role>();
+for (const key of inverse.keys()) {
+  for (const label of roles[key]) explicit.set(normalize(label), key);
+}
+type Index = Map<string, Set<string>>;
+function connect(index: Index, a: string, b: string) {
+  const values = index.get(a) ?? new Set<string>();
+  values.add(b);
+  index.set(a, values);
+}
+function connectBoth(index: Index, a: string, b: string) {
+  connect(index, a, b);
+  connect(index, b, a);
+}
+const pair = (a: string, b: string) => JSON.stringify([a, b].sort());
+
+function indexFamily(relations: FamilyLink[], graph?: FamilyGraph) {
+  const parents: Index = graph?.parentsByChild ?? new Map();
+  const children: Index = new Map(),
+    siblings: Index = new Map(),
+    partners: Index = new Map();
+  const half = new Set<string>(),
+    adopted = new Set<string>(),
+    former = new Set<string>();
+  const spouses = new Set<string>();
+  const gender: Index = new Map();
+  const otherLinks: FamilyLink[] = [];
+  for (const [a, b] of graph?.siblings ?? []) connectBoth(siblings, a, b);
+  for (const [a, b] of graph?.partners ?? []) connectBoth(partners, a, b);
+  for (const [a, b] of graph?.formerPartners ?? []) former.add(pair(a, b));
+  for (const [a, b] of graph?.halfSiblings ?? []) half.add(pair(a, b));
+
+  // Role evidence belongs to the source of a recorded link, never its target.
+  for (const link of relations) {
+    const { fromId: a, toId: b, type } = link;
+    if (a === b) continue;
+    const edge = parentChildEdge(a, b, type),
+      kind = directKind(type),
+      variant = familyVariant(type);
+    const normalized = normalize(type);
+    if (edge) {
+      if (!graph) connect(parents, edge[1], edge[0]);
+      if (!parents.get(edge[1])?.has(edge[0])) continue;
+      if (variant === "adoptiveParent" || variant === "adoptedChild")
+        adopted.add(pair(a, b));
+    } else if (kind === "sibling") {
+      if (!graph) connectBoth(siblings, a, b);
+      if (!siblings.get(a)?.has(b)) continue;
+      if (variant === "half") half.add(pair(a, b));
+    } else if (kind === "partner") {
+      if (!graph) {
+        if (variant === "former") former.add(pair(a, b));
+        else connectBoth(partners, a, b);
       }
-    }
-    for (const relative of siblingOf(uniquePartners[0])) {
-      if (relative !== referenceId && !labels.has(relative))
-        add(relative, gendered(relative, "cuñado", "cuñada", "cuñado/a"));
-    }
+      if (variant === "former" || !partners.get(a)?.has(b)) continue;
+      if (normalized === "conyuge") spouses.add(pair(a, b));
+    } else otherLinks.push(link);
+    const role = normalized.replace(
+      /^(medio |media |half |adoptive |adopted )/,
+      "",
+    );
+    if (
+      /^(padre|hijo|hermano|abuelo|bisabuelo|tatarabuelo|nieto|bisnieto|tataranieto|tio|primo|cunado|suegro|sobrino|yerno|novio|esposo|marido|father|son|brother|husband)( |$)/.test(
+        role,
+      )
+    )
+      connect(gender, a, "m");
+    if (
+      /^(madre|hija|hermana|abuela|bisabuela|tatarabuela|nieta|bisnieta|tataranieta|tia|prima|cunada|suegra|sobrina|nuera|novia|esposa|mujer|mother|daughter|sister|wife)( |$)/.test(
+        role,
+      )
+    )
+      connect(gender, a, "f");
   }
-  return new Map(
-    [...labels]
-      .filter(([, values]) => values.size === 1)
-      .map(([id, values]) => [id, [...values][0]]),
-  );
+  for (const [child, ids] of parents)
+    for (const parent of ids) connect(children, parent, child);
+  return {
+    parents,
+    children,
+    siblings,
+    partners,
+    half,
+    adopted,
+    former,
+    spouses,
+    gender,
+    otherLinks,
+  };
+}
+
+function suggestion(evidence?: Set<string>): "female" | "male" | undefined {
+  if (evidence?.size !== 1) return undefined;
+  return evidence.has("f") ? "female" : "male";
+}
+
+export function inferredGender(
+  id: string,
+  links: FamilyLink[],
+  graph: FamilyGraph,
+) {
+  return suggestion(indexFamily(links, graph).gender.get(id));
+}
+
+export function kinshipLabels(
+  reference: string | null | undefined,
+  relations: FamilyLink[],
+  graph?: FamilyGraph,
+  overrides?: Record<string, PersonGender>,
+): Map<string, string> {
+  const labels = new Map<string, string>();
+  if (!reference) return labels;
+  const referenceId = reference;
+  const {
+    parents,
+    children,
+    siblings,
+    partners,
+    half,
+    adopted,
+    former,
+    spouses,
+    gender,
+    otherLinks,
+  } = indexFamily(relations, graph);
+  const word = (id: string, role: Role) => {
+    const value = overrides?.[id] ?? suggestion(gender.get(id));
+    return roles[role][value === "male" ? 0 : value === "female" ? 1 : 2];
+  };
+  function grandparent(id: string, maternal: boolean) {
+    const label = word(id, "grandparent");
+    if (label === "abuelo/a") return label;
+    return (
+      label +
+      " " +
+      (maternal ? "matern" : "patern") +
+      (label === "abuela" ? "a" : "o")
+    );
+  }
+  const siblingCache: Index = new Map();
+  function siblingsOf(id: string) {
+    const cached = siblingCache.get(id);
+    if (cached) return cached;
+    const result = new Set(siblings.get(id));
+    for (const parent of parents.get(id) ?? [])
+      for (const child of children.get(parent) ?? [])
+        if (child !== id) result.add(child);
+    siblingCache.set(id, result);
+    return result;
+  }
+  function neighbors(id: string, step: string) {
+    if (step === "U") return parents.get(id);
+    if (step === "D") return children.get(id);
+    if (step === "S") return siblingsOf(id);
+    const current = partners.get(id);
+    if (current?.size !== 1) return;
+    const [other] = current;
+    if (partners.get(other)?.size === 1 && !former.has(pair(id, other)))
+      return current;
+  }
+  // Prefer specific direct facts. Conflicting paths of equal priority must
+  // not depend on insertion order.
+  const candidates = new Map<string, { rank: number; values: Set<string> }>();
+  function offer(id: string, value: string, rank: number) {
+    if (id === referenceId) return;
+    const old = candidates.get(id);
+    if (!old || rank < old.rank)
+      candidates.set(id, { rank, values: new Set([value]) });
+    else if (rank === old.rank) old.values.add(value);
+  }
+  for (const id of partners.get(referenceId) ?? []) {
+    const key = pair(referenceId, id);
+    if (!former.has(key)) offer(id, spouses.has(key) ? "cónyuge" : "pareja", 0);
+  }
+  for (const { fromId: a, toId: b } of relations) {
+    if ((a === referenceId || b === referenceId) && former.has(pair(a, b)))
+      offer(a === referenceId ? b : a, "expareja", 0);
+  }
+  for (const { fromId: a, toId: b, type } of otherLinks) {
+    if (a !== referenceId && b !== referenceId) continue;
+    const raw = normalize(type);
+    const base = raw.replace(/ (materno|materna|paterno|paterna)$/, "");
+    const role = explicit.get(base);
+    if (!role) continue;
+    if (b === referenceId)
+      offer(
+        a,
+        raw !== base && role === "grandparent"
+          ? grandparent(a, raw.includes(" matern"))
+          : word(a, role),
+        0,
+      );
+    else offer(b, word(b, inverse.get(role)!), 0);
+  }
+
+  for (const [path, role] of paths) {
+    function visit(id: string, depth: number, seen: Set<string>) {
+      if (depth < path.length) {
+        for (const next of neighbors(id, path[depth]) ?? []) {
+          if (seen.has(next)) continue;
+          seen.add(next);
+          visit(next, depth + 1, seen);
+          seen.delete(next);
+        }
+        return;
+      }
+      let label: string = word(id, role);
+      if (path === "S") {
+        const a = parents.get(referenceId),
+          b = parents.get(id);
+        if (
+          half.has(pair(id, referenceId)) ||
+          (a?.size === 2 &&
+            b?.size === 2 &&
+            [...a].filter((p) => b.has(p)).length === 1)
+        )
+          label = word(id, "half");
+      }
+      if ((path === "U" || path === "D") && adopted.has(pair(id, referenceId)))
+        label = word(id, path === "U" ? "adoptiveParent" : "adoptedChild");
+      if (path === "UU") {
+        const [, via] = seen;
+        const parent = word(via, "parent");
+        if (parent !== "progenitor/a")
+          label = grandparent(id, parent === "madre");
+      }
+      offer(id, label, path.includes("P") ? 10 + path.length : path.length);
+    }
+    visit(referenceId, 0, new Set([referenceId]));
+  }
+  // Describe shared descendants without assuming a couple. Combine
+  // multiple children before choosing the wording for either direction.
+  const otherParents: Index = new Map(),
+    otherGrandparents: Index = new Map();
+  for (const child of children.get(referenceId) ?? []) {
+    for (const other of parents.get(child) ?? []) {
+      if (other === referenceId) continue;
+      offer(other, "Hijos en común", 20);
+      for (const grand of parents.get(other) ?? [])
+        connect(otherGrandparents, grand, child);
+    }
+    for (const grandchild of children.get(child) ?? [])
+      for (const other of parents.get(grandchild) ?? [])
+        if (other !== child) connect(otherParents, other, grandchild);
+  }
+  for (const [id, ids] of otherParents) {
+    const who =
+      ids.size > 1 ? "sus nietos" : "su " + word([...ids][0], "grandchild");
+    offer(id, word(id, "parent") + " de " + who, 21);
+  }
+  for (const [id, ids] of otherGrandparents) {
+    const who = ids.size > 1 ? "sus hijos" : "su " + word([...ids][0], "child");
+    offer(id, word(id, "grandparent") + " de " + who, 21);
+  }
+  labels.set(referenceId, "Tú");
+  for (const [id, { values }] of candidates)
+    if (values.size === 1) labels.set(id, [...values][0]);
+  return labels;
 }

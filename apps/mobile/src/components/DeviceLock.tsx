@@ -1,4 +1,4 @@
-import {useDevice} from "../state/DevicePreferences";
+import { useDevice } from "../state/DevicePreferences";
 import {
   createContext,
   useContext,
@@ -17,6 +17,7 @@ const key = (user: string) => "origins.lock." + user;
 export const clearLock = (user: string) =>
   SecureStore.deleteItemAsync(key(user));
 const Context = createContext<{
+  locked: boolean;
   enabled: boolean;
   busy: boolean;
   toggle: () => void;
@@ -30,7 +31,7 @@ export function DeviceLock({
   children: ReactNode;
   user: string | null;
 }) {
-  const {palette}=useDevice();
+  const { palette } = useDevice();
   const [enabled, setEnabled] = useState(false),
     [available, setAvailable] = useState(false);
   const [ready, setReady] = useState(false),
@@ -95,7 +96,10 @@ export function DeviceLock({
       }
       if (toggle) {
         if (enabled) await clearLock(user);
-        else await SecureStore.setItemAsync(key(user), "on");
+        else
+          await SecureStore.setItemAsync(key(user), "on", {
+            keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+          });
         setEnabled(!enabled);
       } else {
         setOpened(true);
@@ -113,6 +117,7 @@ export function DeviceLock({
   return (
     <Context.Provider
       value={{
+        locked,
         enabled,
         available,
         busy,
@@ -149,6 +154,9 @@ export function DeviceLock({
       </Modal>
     </Context.Provider>
   );
+}
+export function useDeviceLocked() {
+  return useContext(Context)?.locked ?? false;
 }
 export function BiometricSetting() {
   const state = useContext(Context);

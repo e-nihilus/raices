@@ -2,13 +2,12 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Field as TextInput , Button, Card, Copy, colors, styles } from "./ui";
 import { useIsFocused } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { BiometricSetting, clearLock } from "./DeviceLock";
+import { cleanup, watchDeletion } from "../lib/cleanup-device";
+import { BiometricSetting } from "./DeviceLock";
 import { useAccountResource } from "./PersonalSettings";
 import { useLibrary } from "../state/LibraryProvider";
 import { useGoogle } from "../lib/google";
 import { endLocalSession, request, recover, sendEmail } from "../lib/api";
-import { removeAudio } from "../lib/audio-files";
 
 type Session = {
   id: string;
@@ -128,7 +127,7 @@ function SecurityPanel() {
         notify(google ? "Cuenta de Google vinculada." : "Correo verificado.");
         return;
       }
-      await request("/security/change", {
+      const change = () => request<{ok:boolean}>("/security/change", {
         method: "POST",
         body: JSON.stringify({
           action,
@@ -138,23 +137,24 @@ function SecurityPanel() {
         }),
       });
       if (action === "delete") {
-        const user = lib.user,
-          items = lib.actualData.conversations;
-        const clean = await Promise.allSettled([
-          clearLock(user),
-          AsyncStorage.removeItem("raices-library-" + user + "-v1"),
-          AsyncStorage.removeItem("origins-skipped-v1/" + user),
-          ...items.flatMap((item) =>
-            item.audioUri ? [removeAudio(item.audioUri)] : [],
-          ),
-        ]);
-        await endLocalSession();
-        if (clean.some((r) => r.status === "rejected"))
-          lib.setError(
-            "Cuenta eliminada. No se pudieron borrar todas las copias locales. Borra los datos de Origins en este dispositivo.",
-          );
+        const user = lib.user;
+        await watchDeletion(user);
+        let confirmed = false;
+        try {
+          await cleanup.erase(user, async () => {
+            const result = await change();
+            if (result.ok !== true) throw Error("No se pudo confirmar la baja.");
+            confirmed = true;
+          });
+        } catch (error) {
+          if (!confirmed) throw error;
+          lib.setError("Cuenta eliminada. Se reintentará la limpieza local al abrir Origins.");
+        } finally {
+          if (confirmed) await endLocalSession();
+        }
         return;
       }
+      await change();
       if (action === "password") {
         await endLocalSession();
         return;
@@ -248,9 +248,10 @@ function SecurityPanel() {
               personales. Los espacios con otros miembros se conservarán.
             </Copy>
             <Copy>
-              También se borrarán los recuerdos locales pendientes de este
-              dispositivo. Las copias descargadas y las de otros dispositivos se
-              conservarán. Exporta antes lo que quieras guardar.
+              Se borrarán también las grabaciones pendientes y los borradores.
+              Los dispositivos vinculados que hayan registrado la cuenta podrán
+              borrarlos al abrir Origins con conexión. Las exportaciones externas
+              se conservan. Guarda antes tus entrevistas. El JSON no incluye audios.
             </Copy>
             <Button
               secondary

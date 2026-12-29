@@ -13,6 +13,7 @@
       "bundleIdentifier": "com.raices.memoria"
     },
     "android": {
+      "allowBackup": false,
       "package": "com.raices.memoria"
     },
     "web": {
@@ -49,7 +50,8 @@
           "faceIDPermission": "Usa Face ID para desbloquear Origins en este dispositivo."
         }
       ],
-      "expo-secure-store",
+      ["expo-secure-store", {"configureAndroidBackup": false}],
+      "./plugins/with-private-data",
       "expo-web-browser",
       "expo-notifications"
     ],

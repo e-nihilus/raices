@@ -11,3 +11,5 @@ export function BiometricSetting() {
   return null;
 }
 export async function clearLock(_user: string) {}
+
+export function useDeviceLocked(){return false;}

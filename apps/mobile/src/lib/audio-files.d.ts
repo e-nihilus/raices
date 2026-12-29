@@ -2,6 +2,7 @@ export function persistAudio(
   uri: string,
   id: string,
   mime: string,
+  user: string,
 ): Promise<string>;
 export function resolveAudio(uri: string): Promise<string>;
 export function removeAudio(uri: string): Promise<void>;
@@ -23,4 +24,11 @@ export function readChunks(
 ): Promise<void>;
 export function shareZip(
   build: (write: (bytes: Uint8Array) => void) => Promise<void>,
+  password?: string,
+  check?: () => void,
 ): Promise<void>;
+
+export function cleanExports(): void;
+export function removeManagedAudio(uri: string): Promise<void>;
+
+export function releaseAudio(uri: string): void;

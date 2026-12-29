@@ -1,3 +1,5 @@
+import { AiConsent } from "./AiConsent";
+import { TreeRebuild } from "./TreeRebuild";
 import {useDevice} from "../state/DevicePreferences";
 import { Pressable, View } from "react-native";
 import { defaultPreferences, type Preferences } from "@raices/shared";
@@ -6,6 +8,12 @@ import { Button, Card, Copy, Icon, colors, styles } from "./ui";
 
 const panels = {
   recording: [
+    {
+      key: "keepAudio",
+      title: "Conservar el audio",
+      description: "Se aplica a las próximas subidas, incluidas entrevistas e importaciones. Si eliges solo texto, se elimina la copia de la app al sincronizar y el audio temporal del servidor al terminar el procesamiento, incluso si falla. No podrás volver a escucharlo. Las grabaciones anteriores no cambian.",
+      options: [[true,"Audio y transcripción"],[false,"Solo transcripción"]],
+    },
     {
       key: "recordingMode",
       title: "Al empezar una conversación",
@@ -125,11 +133,13 @@ function Panel({ section }: { section: keyof typeof panels }) {
           ? "Guardando…"
           : "Los cambios se guardan automáticamente en tu cuenta."}
       </Copy>
+      {section === "intelligence" && <AiConsent />}
       {items.map((item) => (
         <Card key={item.key}>
           <Copy kind="heading">{item.title}</Copy>
           <Copy kind="small">{item.description}</Copy>
           {item.options.map(([value, label]) => {
+            const disabled = saving || (item.key === "autoSend" && value === true && preferences.aiConsent !== "v1");
             const selected = preferences[item.key] === value;
             return (
               <Pressable
@@ -140,9 +150,9 @@ function Panel({ section }: { section: keyof typeof panels }) {
                 accessibilityState={{
                   selected,
                   checked: selected,
-                  disabled: saving,
+                  disabled,
                 }}
-                disabled={saving}
+                disabled={disabled}
                 onPress={() => {
                   if (!selected) void updatePreferences({ [item.key]: value });
                 }}
@@ -219,4 +229,4 @@ function Panel({ section }: { section: keyof typeof panels }) {
 }
 export const RecordingSettings = () => <Panel section="recording" />;
 export const AISettings = () => <Panel section="intelligence" />;
-export const TreeSettings = () => <Panel section="tree" />;
+export const TreeSettings = () => <><Panel section="tree" /><TreeRebuild /></>;

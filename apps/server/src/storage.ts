@@ -17,10 +17,10 @@ async function inventory(db: Sql, family: string) {
   const rows = await db.all(
     `
  SELECT 'audio' AS kind,c.id AS id,c.audio_path AS path,c.mime_type AS mime,NULL AS ordinal,m.policy,m.revision
- FROM conversations c LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=?
+ FROM conversations c LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=? AND c.keep_audio=1
  UNION ALL
  SELECT 'answer',c.id,o.audio_path,o.mime_type,o.position,m.policy,m.revision
- FROM interview_originals o JOIN conversations c ON o.conversation_id=c.id LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=?
+ FROM interview_originals o JOIN conversations c ON o.conversation_id=c.id LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=? AND c.keep_audio=1
  UNION ALL
  SELECT 'document',d.id,d.storage_path,d.mime_type,NULL,m.policy,m.revision
  FROM documents d LEFT JOIN media_permissions m ON m.document_id=d.id WHERE d.family_id=?
@@ -77,7 +77,7 @@ export function storageRoutes(app: Express, db: Sql) {
       const [row] = await db.all(
         doc
           ? "SELECT d.storage_path AS path FROM documents d LEFT JOIN media_permissions m ON m.document_id=d.id WHERE d.family_id=? AND d.id=? AND COALESCE(m.policy,'archive')<>'exclude'"
-          : `SELECT ${answer ? "o" : "c"}.audio_path AS path FROM conversations c ${answer ? "JOIN interview_originals o ON o.conversation_id=c.id" : ""} LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=? AND c.id=? AND COALESCE(m.policy,'archive')<>'exclude' ${answer ? "AND o.position=?" : ""}`,
+          : `SELECT ${answer ? "o" : "c"}.audio_path AS path FROM conversations c ${answer ? "JOIN interview_originals o ON o.conversation_id=c.id" : ""} LEFT JOIN media_permissions m ON m.conversation_id=c.id WHERE c.family_id=? AND c.keep_audio=1 AND c.id=? AND COALESCE(m.policy,'archive')<>'exclude' ${answer ? "AND o.position=?" : ""}`,
         answer ? [family, id, position] : [family, id],
       );
       return row?.path;
@@ -104,7 +104,7 @@ export function storageRoutes(app: Express, db: Sql) {
     const { files, stamp } = await inventory(db, family);
     const allowed = files.filter((f) => !f.excluded);
     const data = await library(db, family, user);
-    const pieces = [...data.conversations, ...(data.documents ?? [])];
+    const pieces = [...data.conversations.filter(c=>c.audioAvailable!==false), ...(data.documents ?? [])];
     const permitted = new Set(
       pieces
         .filter((p) => p.media?.policy !== "exclude")

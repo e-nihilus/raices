@@ -295,6 +295,11 @@ CREATE TABLE IF NOT EXISTS legacy_collections (
   PRIMARY KEY(person_id,manager)
 );
 
+CREATE TABLE IF NOT EXISTS person_genders (
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+  gender TEXT NOT NULL CHECK (gender IN ('female', 'male', 'nonbinary', 'unspecified'))
+);
+
 CREATE TABLE IF NOT EXISTS person_birthdays (
   person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
   birth_date TEXT NOT NULL
@@ -339,7 +344,9 @@ CREATE TABLE IF NOT EXISTS account_preferences (
   user_id TEXT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
   recording_mode TEXT NOT NULL DEFAULT 'listen' CHECK (recording_mode IN ('listen','interview')),
   silence_seconds INTEGER NOT NULL DEFAULT 8 CHECK (silence_seconds IN (8,15)),
-  auto_send INTEGER NOT NULL DEFAULT 1 CHECK (auto_send IN (0,1)),
+  ai_consent TEXT NOT NULL DEFAULT 'off',
+  ai_consent_at TEXT,
+  auto_send INTEGER NOT NULL DEFAULT 0 CHECK (auto_send IN (0,1)),
   summary_style TEXT NOT NULL DEFAULT 'standard' CHECK (summary_style IN ('brief','standard','detailed')),
   tree_view TEXT NOT NULL DEFAULT 'auto' CHECK (tree_view IN ('auto','reference','fit')),
   inferred_names INTEGER NOT NULL DEFAULT 1 CHECK (inferred_names IN (0,1)),
@@ -366,3 +373,34 @@ CREATE TABLE IF NOT EXISTS voice_profiles (
   PRIMARY KEY (family_id,user_id,person_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS voice_owner ON voice_profiles(family_id,user_id) WHERE role='owner';
+
+CREATE TABLE IF NOT EXISTS tree_rebuilds (
+  conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK(status IN ('queued','running','done','failed')),
+  token TEXT NOT NULL,
+  lease_until TEXT,
+  fingerprint TEXT,
+  dismissed TEXT NOT NULL DEFAULT '[]',
+  proposals TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS tree_rebuild_status ON tree_rebuilds(status,lease_until);
+
+CREATE TABLE IF NOT EXISTS deletion_receipts (
+  receipt TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE REFERENCES app_users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_revocations (
+  token_hash TEXT PRIMARY KEY REFERENCES app_sessions(token_hash) ON DELETE CASCADE,
+  proof_hash TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS ai_reservations (
+  operation TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  period BIGINT NOT NULL,
+  lease BIGINT NOT NULL,
+  micros BIGINT NOT NULL,
+  seconds BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_period_owner ON ai_reservations(period,owner);
+CREATE INDEX IF NOT EXISTS ai_lease ON ai_reservations(lease);

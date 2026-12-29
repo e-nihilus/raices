@@ -1,3 +1,4 @@
+import { cleanup, watchDeletion } from "../lib/cleanup-device";
 import {recordingPilot, updateMarks, type Mark, type MarkAction} from "../lib/recording-actions";
 import {useListenVoice} from "./useListenVoice";
 import { usePreferences } from "./usePreferences";
@@ -11,7 +12,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { migratePrivate, readPrivate } from "../lib/private-store";
 import { AppState, Platform } from "react-native";
 import { randomUUID } from "expo-crypto";
 import {
@@ -27,16 +28,15 @@ import { coupleKey, coupleType, type CoupleType, type Relationship, type Convers
 import {
   ApiError,
   apiUrl,
-  onAuthChange,
+  type Account,
   request,
-  restoreAuth,
   uploadConversation,
 } from "../lib/api";
 import {backup,releasable,storageReport} from "../lib/backup";
 import { persistAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
-function useLibraryState() {
+function useLibraryState(account: Account|null, initialError:string) {
   const [data, setData] = useState<Library>(empty),
     [loaded, setLoaded] = useState(false),
     [demo, setDemo] = useState(
@@ -46,13 +46,13 @@ function useLibraryState() {
     [syncState, setSyncState] = useState<"pending" | "ready" | "failed">("pending"),
     [lastSync,setLastSync]=useState<string>(),
     [syncError, setSyncError] = useState(""),
-    [error, setError] = useState(""),
+    [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false),
     [networkBusy, setNetworkBusy] = useState(false),
     [recording, setRecording] = useState(false),
     [bookmarks, setBookmarks] = useState<number[]>([]),
     [user, setUser] = useState<string | null>(null),
-    [username, setUsername] = useState<string | null>(null),
+    username = account?.username ?? null,
     [aiConfigured, setAiConfigured] = useState(false);
   const [participantIds,setParticipantIds]=useState<string[]>([]);
   const current = useRef(data);
@@ -77,11 +77,12 @@ function useLibraryState() {
   const commit = useCallback(
     async (next: Library | ((previous: Library) => Library)) => {
       const key = cacheKey.current;
+      const owner = loadedIdentity.current;
       const generation = scope.current;
       const task = commitQueue.current.then(async () => {
         if (generation !== scope.current) return;
         const value = typeof next === "function" ? next(current.current) : next;
-        await AsyncStorage.setItem(key, JSON.stringify(value));
+        await cleanup.write(owner ?? "local", key, JSON.stringify(value));
         if (generation !== scope.current) return;
         current.current = value;
         setData(value);
@@ -116,6 +117,12 @@ function useLibraryState() {
       latestResponse.current = sequence;
       phase = "storage";
       const syncedAt=new Date().toISOString();
+      for (const c of remote.conversations) {
+        if (c.audioAvailable !== false) continue;
+        const uri = current.current.conversations.find(x=>x.id===c.id)?.audioUri;
+        if (uri) await removeAudio(uri);
+        if (stale()) return;
+      }
       const ids = new Set(remote.conversations.map((c) => c.id));
       await commit((previous) => ({
         ...remote,
@@ -123,7 +130,7 @@ function useLibraryState() {
         conversations: [
           ...remote.conversations.map((c) => ({
             ...c,
-            audioUri: previous.conversations.find((x) => x.id === c.id)?.audioUri,
+            audioUri: c.audioAvailable===false ? undefined : previous.conversations.find((x) => x.id === c.id)?.audioUri,
           })),
           ...previous.conversations.filter(
             (c) => c.status === "local" && !ids.has(c.id),
@@ -146,52 +153,36 @@ function useLibraryState() {
       throw new Error(message);
     }
   }, [commit]);
+  const [loadError,setLoadError]=useState(false);
+  const [attempt,retryLoad]=useState(0);
   useEffect(() => {
-    let active = true;
-    async function load(nextIdentity: string | null) {
-      if (loadedIdentity.current === nextIdentity) return;
-      loadedIdentity.current = nextIdentity;
-      setParticipantIds([]);
-      setLoaded(false);
-      setSyncState("pending");
-      setSyncError("");
-      const identity = nextIdentity;
-      const key = `raices-library-${identity || "local"}-v1`;
-      const generation = ++scope.current;
-      const saved = await AsyncStorage.getItem(key);
-      if (!active || generation !== scope.current) return;
+    const identity = account?.id ?? null;
+    const owner=identity ?? "local";
+    const key = `raices-library-${owner}-v1`;
+    const generation = ++scope.current;
+    loadedIdentity.current = identity;
+    async function load() {
+      // The signed-out shell must not migrate or decrypt a local library.
+      let saved=null;
+      if (identity || !apiUrl) {
+        await migratePrivate(owner);
+        saved=await readPrivate(key);
+      }
+      if (generation !== scope.current) return;
       cacheKey.current = key;
       current.current = saved ? JSON.parse(saved) : empty;
       setLastSync((current.current as Library & {syncedAt?:string}).syncedAt);
       setData(current.current);
+      if (identity) setDemo(false);
       setLoaded(true);
       setUser(identity);
+      if (identity) void watchDeletion(identity).catch(() => {});
     }
-    void restoreAuth()
-      .then((account) => {
-        if (!active) return;
-        setUsername(account?.username || null);
-        if (account) setDemo(false);
-        return load(account?.id || null);
-      })
-      .catch(() => {
-        setError(
-          "No se pudo comprobar la sesión. Revisa la conexión e inténtalo de nuevo.",
-        );
-        void load(null);
-      });
-    const unsubscribe = onAuthChange((account) => {
-      setUsername(account?.username || null);
-      if (account) setDemo(false);
-      void load(account?.id || null).catch(() =>
-        setError("No se pudo abrir la biblioteca"),
-      );
+    void load().catch(() => {
+      if(generation===scope.current)setLoadError(true);
     });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
+    return () => { scope.current=generation+1; loadedIdentity.current=undefined; };
+  }, [account,attempt]);
   useEffect(() => {
     if (!loaded || !apiUrl || !user) return;
     let polling = false;
@@ -262,7 +253,7 @@ function useLibraryState() {
         // Confirm the current account setting before transmitting any audio.
         if (automatic) {
           const prefs = preferencesSchema.parse(await request("/preferences", {}, 8000));
-          if (generation !== scope.current || !prefs.autoSend) return;
+          if (generation !== scope.current || prefs.aiConsent !== "v1" || !prefs.autoSend) return;
         }
         const result = await uploadConversation(c);
         if (generation !== scope.current) return;
@@ -300,8 +291,9 @@ function useLibraryState() {
     subject?:string,
   ) => {
     const id = randomUUID();
-    const audioUri = await persistAudio(uri, id, mimeType);
-    const c: Conversation = {
+    const generation = scope.current;
+    const staged=Platform.OS!=="web" && /\/(?:Audio|ExpoAudio)\/recording-[a-f0-9-]+\.m4a$/i.test(uri);
+    const original: Conversation = {
       id,
       title,
       createdAt: new Date().toISOString(),
@@ -309,7 +301,7 @@ function useLibraryState() {
       status: "local",
       summary: "",
       error: null,
-      audioUri,
+      audioUri:uri,
       mimeType,
       segments: [],
       claims: [],
@@ -318,10 +310,17 @@ function useLibraryState() {
       assistantRanges,
       participantIds,
     };
-    await commit((previous) => ({
-      ...previous,
-      conversations: [c, ...previous.conversations],
-    }));
+    // A long encryption pass can be interrupted. Index the recorder's only
+    // persistent original first so the next unlock can resume its migration.
+    if(staged)await commit(previous=>({...previous,conversations:[original,...previous.conversations]}));
+    if(generation!==scope.current)return;
+    const audioUri = await persistAudio(uri, id, mimeType, user ?? "local");
+    if(generation!==scope.current)return;
+    const c={...original,audioUri};
+    await commit(previous=>({...previous,conversations:staged
+      ? previous.conversations.map(item=>item.id===id?{...item,audioUri}:item)
+      : [c,...previous.conversations]}));
+    if(generation!==scope.current||!current.current.conversations.some(item=>item.id===id&&item.audioUri===audioUri))return;
     setDemo(false);
     setParticipantIds([]);
     if (Platform.OS !== "web" && uri !== audioUri)
@@ -491,13 +490,13 @@ function useLibraryState() {
     }
     return count
   }
-  const exportComplete=async(progress:(value:string)=>void,cancelled:()=>boolean)=>{
+  const exportComplete=async(progress:(value:string)=>void,cancelled:()=>boolean,password?:string)=>{
     const generation=scope.current
     if(demo||recording||uploading.current.size)throw Error("Termina la grabación o la subida antes de exportar.")
     await backup(current.current,progress,()=>{
       if(cancelled())throw Error("Copia cancelada.");
       if(generation!==scope.current)throw Error("La sesión ha cambiado. Vuelve a exportar.")
-    })
+    }, password)
   }
   const exportData = async () => {
     const generation = scope.current;
@@ -567,6 +566,7 @@ function useLibraryState() {
     ...accountPreferences,
     data: demo ? demoLibrary : data,
     actualData: data,
+    loadError, retryLoad:()=>{setLoadError(false);retryLoad(n=>n+1)},
     participantIds,setParticipantIds,
     demo,
     setDemo,
@@ -606,8 +606,8 @@ function useLibraryState() {
 }
 type Context = ReturnType<typeof useLibraryState>;
 const LibraryContext = createContext<Context | null>(null);
-export function LibraryProvider({ children }: { children: React.ReactNode }) {
-  const value = useLibraryState();
+export function LibraryProvider({account,initialError,children}:{account:Account|null;initialError:string;children:React.ReactNode}){
+  const value = useLibraryState(account,initialError);
   return (
     <LibraryContext.Provider value={value}>{value.voice.bridge}{children}</LibraryContext.Provider>
   );

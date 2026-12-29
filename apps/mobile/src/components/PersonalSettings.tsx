@@ -289,7 +289,10 @@ export function ProfileEditor() {
     </>
   );
 }
-export function PersonPicker({ select }: { select: (p: Person) => void }) {
+export function PersonPicker(props:
+  | { select: (p: Person) => void }
+  | { renderResult: (person: Person, label: string) => React.ReactNode }
+) {
   const { data } = useLibrary();
   const [query, search] = useState(""),
     [limit, more] = useState(8);
@@ -310,22 +313,20 @@ export function PersonPicker({ select }: { select: (p: Person) => void }) {
           more(8);
         }}
       />
-      {list.slice(0, limit).map((p) => (
-        <Button
-          secondary
-          key={p.id}
-          label={[
-            p.name,
-            ...p.aliases,
-            list.some((o) => o.id !== p.id && o.name === p.name)
-              ? p.id.slice(-6)
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          onPress={() => select(p)}
-        />
-      ))}
+      {list.slice(0, limit).map((p) => {
+        const label = [
+          p.name,
+          ...p.aliases,
+          list.some((o) => o.id !== p.id && o.name === p.name)
+            ? p.id.slice(-6)
+            : "",
+        ].filter(Boolean).join(" · ");
+        return "renderResult" in props ? (
+          <View key={p.id}>{props.renderResult(p, label)}</View>
+        ) : (
+          <Button secondary key={p.id} label={label} onPress={() => props.select(p)} />
+        );
+      })}
       {!list.length && <Copy kind="small">No hay coincidencias.</Copy>}
       {list.length > limit && (
         <Button secondary label="Ver más" onPress={() => more(limit + 8)} />

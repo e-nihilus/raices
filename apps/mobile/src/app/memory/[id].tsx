@@ -110,11 +110,11 @@ export default function Memory() {
         <Copy kind="small">{speakerContext(source, assignments, lib.data.people)}</Copy>
         <Copy>{source.originalText ?? source.text}</Copy>
         {source.originalText != null && <Copy kind="small">Versión corregida · {source.text}</Copy>}
-        <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />
+        {c.audioAvailable!==false && <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />}
       </Card>}
-      <AudioPlayer conversation={c} seek={seek} />
+      {c.audioAvailable===false ? <Copy kind="small">Solo transcripción · Audio no disponible</Copy> : <AudioPlayer conversation={c} seek={seek} />}
       <MediaAccess key={c.id+"-"+c.media?.revision} item={c}/>
-      {source&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
+      {source&&c.audioAvailable!==false&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
       <View style={styles.row}>
         {[
           ["summary", "Resumen"],
@@ -150,14 +150,14 @@ export default function Memory() {
               : c.status === "queued"
                 ? "En cola"
                 : c.status === "failed"
-                  ? "Procesamiento pendiente de reintento"
+                  ? c.canRetry===false ? "Sin transcripción" : "Procesamiento pendiente de reintento"
                   : "Procesando"}
           </Badge>
           <Copy>
             {c.error ||
               "La transcripción y los acontecimientos aparecerán aquí cuando termine el procesamiento con IA."}
           </Copy>
-          {["local", "failed"].includes(c.status) && (
+          {c.canRetry!==false && ["local", "failed"].includes(c.status) && (
             <Button
               label={
                 c.status === "local"
@@ -227,7 +227,7 @@ export default function Memory() {
                       {segment ? speakerContext(segment, assignments, lib.data.people) : "Hablante sin identificar"} ·{" "}
                       {formatTime(segment?.start || 0)}
                     </Copy>
-                    {segment && (
+                    {segment && c.audioAvailable!==false && (
                       <Button
                         secondary
                         label={`Escuchar en ${formatTime(segment.start)}`}
@@ -372,6 +372,7 @@ export default function Memory() {
               <View key={s.id} style={{gap:8}}>
               <Pressable
                 key={s.id}
+                disabled={c.audioAvailable===false}
                 accessibilityRole="button"
                 onPress={() =>
                   !c.demo && setSeek({ time: s.start, nonce: Date.now() })
@@ -386,7 +387,7 @@ export default function Memory() {
                   {s.originalText != null && <Copy kind="small">{s.origin === "baseline" ? "Texto conservado al migrar" : "Transcripción inicial"} · {s.originalText}</Copy>}
                 </Card>
               </Pressable>
-              {c.media?.policy==="include"&&s.id!==source?.id&&<Clip key={s.id+"-"+c.media.revision} id={c.id} segment={s}/>}
+              {c.audioAvailable!==false&&c.media?.policy==="include"&&s.id!==source?.id&&<Clip key={s.id+"-"+c.media.revision} id={c.id} segment={s}/>}
               {!c.demo&&<Button secondary label={editVoice===s.id?"Cerrar edición de voz":"Corregir voz de este fragmento"} onPress={()=>setEditVoice(editVoice===s.id?undefined:s.id)}/>}
               {editVoice===s.id&&<VoiceEditor c={c} label={formatTime(s.start)} segment={s}/>}
               </View>
@@ -398,14 +399,14 @@ export default function Memory() {
           )}
         </>
       )}
-      {!!c.assistantRanges?.length && <Card>
+      {c.audioAvailable!==false && !!c.assistantRanges?.length && <Card>
         <Copy kind="heading">Consultas de voz · Revisar audio</Copy>
         <Copy kind="small">Los fragmentos que coinciden con estas intervenciones se omiten de la transcripción y del análisis. Escucha el original para revisar las voces superpuestas.</Copy>
         {c.assistantRanges.map((range,index)=><Pressable key={index} accessibilityRole="button" onPress={()=>setSeek({time:range.start,nonce:Date.now()})}>
           <Copy kind="label">{formatTime(range.start)} – {formatTime(range.end)} · {range.kind==="question"?"Pregunta":"Respuesta del asistente"}</Copy>
         </Pressable>)}
       </Card>}
-      {c.bookmarks.length > 0 && (
+      {c.audioAvailable!==false && c.bookmarks.length > 0 && (
         <>
           <Copy kind="heading">Tus momentos marcados</Copy>
           <View style={{ gap: 10 }}>

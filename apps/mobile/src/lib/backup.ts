@@ -50,6 +50,7 @@ export async function backup(
   data: Library,
   progress: (value: string) => void,
   check: () => void,
+  password?: string,
 ) {
   const remote = apiUrl ? await request<ArchivePlan>("/export/complete") : null;
   const inventory = remote ? await storageReport() : null;
@@ -166,7 +167,7 @@ export async function backup(
     });
     zip.end();
     verify(remote ? (await storageReport()).stamp : undefined);
-  });
+  }, password, check);
 }
 
 export function releasable(

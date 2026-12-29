@@ -577,7 +577,7 @@ test("el procesamiento respeta la extensión elegida por quien subió el audio",
     const family = await ensureFamily(db, "user");
     const id = await conversation(db, family);
     await db.all("INSERT INTO app_users VALUES(?,?,?,?,?)", ["abc","ana","ana","unused","2026"]);
-    await db.all("INSERT INTO account_preferences(user_id,summary_style) VALUES(?,?)", ["abc","detailed"]);
+    await db.all("INSERT INTO account_preferences(user_id,summary_style,ai_consent) VALUES(?,?,'v1')", ["abc","detailed"]);
     await db.all("INSERT INTO media_permissions(id,conversation_id,manager) VALUES(?,?,?)", ["audio:"+id,id,"abc"]);
     let selected: string | undefined;
     await processNext(db, {

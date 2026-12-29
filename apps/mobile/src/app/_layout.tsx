@@ -1,6 +1,11 @@
-import {DeviceProvider,useDevice} from "../state/DevicePreferences";
-import {DeviceNotices} from "../components/DeviceNotices";
+import { ConsentPrompt } from "../components/AiConsent";
+import { TreePerspectiveProvider } from "../state/TreePerspective";
+import {revocations} from "../lib/revocations";
+import { useEffect, useState } from "react";
 import { DeviceLock } from "../components/DeviceLock";
+import { recoverDevice } from "../lib/cleanup-device";
+import { DeviceProvider, useDevice } from "../state/DevicePreferences";
+import { DeviceNotices } from "../components/DeviceNotices";
 import { KeyboardFocus } from "../components/KeyboardFocus";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
@@ -9,16 +14,23 @@ import { Newsreader_400Regular_Italic } from "@expo-google-fonts/newsreader/400R
 import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans/400Regular";
 import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { AppState as Lifecycle, ActivityIndicator, Pressable, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LibraryProvider, useLibrary } from "../state/LibraryProvider";
-import { colors, Copy, Icon } from "../components/ui";
-import { apiUrl } from "../lib/api";
+import { Button, colors, Copy, Icon } from "../components/ui";
+import {
+  apiUrl,
+  logout,
+  type Account,
+  onAuthChange,
+  restoreAuth,
+} from "../lib/api";
 import { AccountAccess } from "../components/AccountAccess";
-import {completeGoogleRedirect} from "../lib/google";
+import { completeGoogleRedirect } from "../lib/google";
 completeGoogleRedirect();
 function Shell() {
-  const {palette,dark,reduced}=useDevice();
+  const { palette, dark, reduced } = useDevice();
+  const value = useLibrary();
   const {
     error: actionError,
     setError,
@@ -26,8 +38,26 @@ function Shell() {
     user,
     syncError,
     setSyncError,
-  } = useLibrary();
+  } = value;
   const error = actionError || syncError;
+  if (value.loadError)
+    return (
+      <View style={{ flex: 1, gap: 16, padding: 24, justifyContent: "center" }}>
+        <Copy>
+          No se pudo abrir la biblioteca protegida. Comprueba el espacio
+          disponible y desbloquea el dispositivo. No desinstales Origins si
+          tienes grabaciones pendientes.
+        </Copy>
+        <Button label="Reintentar" onPress={value.retryLoad} />
+        {apiUrl && (
+          <Button
+            secondary
+            label="Cerrar sesión"
+            onPress={() => void logout()}
+          />
+        )}
+      </View>
+    );
   if (!loaded)
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
@@ -42,16 +72,16 @@ function Shell() {
     );
   return (
     <View style={{ flex: 1 }}>
-      <StatusBar style={dark?"light":"dark"}/>
+      <StatusBar style={dark ? "light" : "dark"} />
       <KeyboardFocus />
       {apiUrl && !user ? (
         <AccountAccess />
       ) : (
-        <DeviceLock key={user} user={user}>
+        <TreePerspectiveProvider>
           <Stack
             screenOptions={{
               headerShown: false,
-              animation: reduced?"none":"default",
+              animation: reduced ? "none" : "default",
               contentStyle: { backgroundColor: palette.bg },
             }}
           >
@@ -65,8 +95,9 @@ function Shell() {
               options={{ gestureEnabled: false }}
             />
           </Stack>
-          {user&&<DeviceNotices/>}
-        </DeviceLock>
+          {user && <ConsentPrompt key={user} user={user} />}
+          {user && <DeviceNotices />}
+        </TreePerspectiveProvider>
       )}
       {Boolean(error) && (
         <Pressable
@@ -102,6 +133,53 @@ function Shell() {
     </View>
   );
 }
+function SessionGate() {
+  useEffect(()=>{
+    const retry=()=>{if(Lifecycle.currentState==="active")void revocations.flush()};
+    void revocations.flush();
+    const timer=setInterval(()=>{if(revocations.status())retry()},45000);
+    const sub=Lifecycle.addEventListener("change", retry);
+    return ()=>{clearInterval(timer);sub.remove()};
+  },[]);
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [initialError, setInitialError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthChange((next) => {
+      if (active) setAccount(next);
+    });
+    void recoverDevice()
+      .catch(() => false)
+      .then(async (ok) => {
+        if (!active) return;
+        if (!ok)
+          setInitialError(
+            "Quedan archivos pendientes de limpieza. Se reintentará al abrir Origins.",
+          );
+        const restored = await restoreAuth();
+        if (active) setAccount(restored);
+      })
+      .catch(() => {
+        if (!active) return;
+        setInitialError(
+          "No se pudo comprobar la sesión. Revisa la conexión e inténtalo de nuevo.",
+        );
+        setAccount(null);
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+  if (account === undefined) return <ActivityIndicator style={{ flex: 1 }} />;
+  return (
+    <DeviceLock key={account?.id ?? "local"} user={account?.id ?? null}>
+      <LibraryProvider account={account} initialError={initialError}>
+        <Shell />
+      </LibraryProvider>
+    </DeviceLock>
+  );
+}
 export default function RootLayout() {
   const [loaded, fontError] = useFonts({
     Newsreader: Newsreader_400Regular,
@@ -128,9 +206,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <DeviceProvider>
-      <LibraryProvider>
-        <Shell />
-      </LibraryProvider>
+        <SessionGate />
       </DeviceProvider>
     </SafeAreaProvider>
   );

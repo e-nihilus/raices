@@ -180,6 +180,7 @@ test(
       "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES(?,?,'2020')",
       [randomUUID(), id],
     );
+    await db.all("INSERT INTO account_preferences(user_id,ai_consent) VALUES(?,'v1')",[owner.id]);
     let identity;
     await processNext(db, {
       readAudio: async () => mix,

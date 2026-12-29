@@ -1,13 +1,11 @@
-import {writeMarks} from "@raices/shared";
+import {apiUrl,revocations,scheduleRevocation} from "./revocations";
+import {requiresAiConsent,writeMarks} from "@raices/shared";
 import { sessionStorage } from "./session-storage";
 import { Platform } from "react-native";
 import type { Conversation } from "@raices/shared";
 import type { DocumentPickerAsset } from "expo-document-picker";
-import { readChunks,downloadLegacy,resolveAudio } from "./audio-files";
-export const apiUrl = (process.env.EXPO_PUBLIC_API_URL || "").replace(
-  /\/$/,
-  "",
-);
+import { readChunks,downloadLegacy,resolveAudio,releaseAudio } from "./audio-files";
+export {apiUrl};
 export type Account = { id: string; username: string };
 export let restoredSession = false;
 const sessionKey = "raices-account-session-v1";
@@ -83,6 +81,12 @@ export async function googleLogin(input:{code:string;verifier:string}){
 export async function login(username: string, password: string) {
   await acceptSession(await authRequest("/auth/login", { username, password }));
 }
+// Called during cold-start recovery, before restoring any saved session.
+export async function forgetDeletedSession(user: string) {
+  const saved = await sessionStorage.getItem(sessionKey);
+  if (saved && JSON.parse(saved).user?.id === user)
+    await sessionStorage.removeItem(sessionKey);
+}
 export async function endLocalSession() {
   const previous = activeSession;
   activeSession = null;
@@ -95,14 +99,15 @@ export async function endLocalSession() {
 }
 export async function logout() {
   const token = activeSession?.token;
-  await endLocalSession();
-  if (token) {
-    try {
-      await fetch(`${apiUrl}/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {}
+  let queued=false;
+  try {
+    if(token){await scheduleRevocation(token); queued=true}
+  } catch {
+    // A failed local digest cannot be retried without retaining the bearer.
+    revocations.failed();
+  } finally {
+    if(activeSession?.token===token)await endLocalSession();
+    if(queued)void revocations.flush();
   }
 }
 export async function usernameAvailable(username: string) {
@@ -124,6 +129,11 @@ export class ApiError extends Error {
     super(message);
   }
 }
+let promptForAi: ((user: string) => void) | undefined;
+export function onConsentRequired(open: (user: string) => void) {
+  promptForAi = open;
+  return () => { if (promptForAi === open) promptForAi = undefined; };
+}
 export async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -133,6 +143,14 @@ export async function request<T>(
     throw new Error("Configura la dirección del backend para conectar la IA");
   const headers = new Headers(init.headers);
   const sentToken=await token();
+  if (requiresAiConsent(init.method ?? "GET", path)) {
+    const prefs = await request<{aiConsent?:string}>("/preferences", {}, 8000);
+    if (!sentToken || sentToken !== activeSession?.token) throw Error("La sesión ha cambiado.");
+    if (prefs.aiConsent !== "v1") {
+      promptForAi?.(activeSession.user.id);
+      throw new ApiError("No se ha enviado el contenido. Puedes autorizar la IA en Privacidad y permisos.",403,"AI_CONSENT");
+    }
+  }
   headers.set("Authorization", `Bearer ${sentToken}`);
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
@@ -154,6 +172,8 @@ export async function request<T>(
         const body = await response.json();
         message = body.error || message;
         code = body.code;
+        if(code==="AI_QUOTA" && Number.isFinite(Date.parse(body.retryAt)))
+          message="Límite de IA alcanzado. Vuelve a intentarlo a partir de "+new Date(body.retryAt).toLocaleString()+".";
       } catch {}
       throw new ApiError(message, response.status, code);
     }
@@ -162,8 +182,12 @@ export async function request<T>(
     clearTimeout(timer);
   }
 }
+export function requireAccount(user:string){
+  if(activeSession?.user.id!==user) throw Error("La sesión ha cambiado. Vuelve a abrir la entrevista.");
+}
 export async function uploadConversation(c: Conversation) {
   if (!c.audioUri) throw new Error("No se encuentra el audio original");
+  const owner=activeSession;
   const uri = await resolveAudio(c.audioUri);
   const data = new FormData();
   data.append("id", c.id);
@@ -185,13 +209,13 @@ export async function uploadConversation(c: Conversation) {
         name: c.mimeType?.includes("webm") ? "audio.webm" : "audio.m4a",
         type: c.mimeType || "audio/mp4",
       } as unknown as Blob);
+    if(owner!==activeSession) throw Error("La sesión ha cambiado. Vuelve a enviar la grabación.");
     return await request<{ id: string; status: Conversation["status"] }>(
       "/conversations",
       { method: "POST", body: data },
     );
   } finally {
-    if (Platform.OS === "web" && uri.startsWith("blob:"))
-      URL.revokeObjectURL(uri);
+    releaseAudio(uri);
   }
 }
 export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">,position?:number) {

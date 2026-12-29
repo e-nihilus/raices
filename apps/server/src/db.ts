@@ -1,3 +1,4 @@
+import {postgresOptions} from "./transport.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -56,18 +57,23 @@ function postgres(client: Pool | PoolClient): Sql {
 }
 export function createDatabase(file = resolve(dataDir, "raices.sqlite")): Sql {
   if (process.env.DATABASE_URL) {
-    const verifyCertificate = process.env.DATABASE_SSL === "true";
-    const ca = verifyCertificate ? databaseCa() : undefined;
-    return postgres(
-      new Pool({
-        connectionString: process.env.DATABASE_URL,
-        ssl: verifyCertificate ? { ca, rejectUnauthorized: true } : undefined,
-      }),
-    );
+    const options=postgresOptions(process.env.DATABASE_URL,process.env.NODE_ENV==="production",process.env.DATABASE_SSL==="true",databaseCa);
+    return postgres(new Pool(options));
   }
   const db = new DatabaseSync(file);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  for (const table of ["account_preferences", "conversations"]) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === "keep_audio"))
+      db.exec(`ALTER TABLE ${table} ADD COLUMN keep_audio INTEGER NOT NULL DEFAULT 1 CHECK (keep_audio IN (0,1))`);
+  }
+  if (!db.prepare("PRAGMA table_info(account_preferences)").all().some(row => row.name === "ai_consent")) {
+    db.exec(`BEGIN IMMEDIATE;
+      ALTER TABLE account_preferences ADD COLUMN ai_consent TEXT NOT NULL DEFAULT 'off';
+      ALTER TABLE account_preferences ADD COLUMN ai_consent_at TEXT;
+      UPDATE account_preferences SET auto_send=0;
+      COMMIT;`);
+  }
   // Serialize local transactions so requests cannot interleave a worker commit.
   let tail = Promise.resolve();
   const direct: Sql = {

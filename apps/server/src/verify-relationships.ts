@@ -8,7 +8,7 @@ import { filterEvidence } from "./ai-evidence.ts";
 export async function verifyRelationships(
   client: OpenAI,
   extraction: Extraction,
-  segments: Segment[],
+  segments: (Segment & {assigned?:string|null})[],
   recognizedSpeaker?: {label:string; name:string},
 ): Promise<Extraction> {
   if (!extraction.relationships.length) return extraction;
@@ -19,7 +19,7 @@ export async function verifyRelationships(
   const proposals = extraction.claims
     .map((claim) => ({
       key: claim.key,
-      speaker: recognizedSpeaker && segments.some(s => s.id === claim.segmentId && s.speaker === recognizedSpeaker.label) ? recognizedSpeaker.name : undefined,
+      speaker: segments.find(s=>s.id===claim.segmentId)?.assigned ?? (recognizedSpeaker && segments.some(s => s.id === claim.segmentId && s.speaker === recognizedSpeaker.label) ? recognizedSpeaker.name : undefined),
       quote: claim.quote,
       statement: claim.statement,
       links: extraction.relationships

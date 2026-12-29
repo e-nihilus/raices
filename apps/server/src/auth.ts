@@ -94,6 +94,17 @@ export function deviceName(agent = "") {
   return [browser, os].filter(Boolean).join(" · ");
 }
 
+// The client can derive this one-purpose credential offline.
+export const revocationProof = (token: string) => hashToken("origins-logout-v1:" + token);
+async function registerRevocation(db:Sql,token:string){
+  await db.all(`INSERT INTO session_revocations(token_hash,proof_hash)
+    SELECT token_hash,? FROM app_sessions WHERE token_hash=? ON CONFLICT(token_hash) DO NOTHING`,
+    [hashToken(revocationProof(token)),hashToken(token)]);
+}
+export async function revokeWithProof(db: Sql, proof: string) {
+  await db.all("DELETE FROM app_sessions WHERE token_hash=(SELECT token_hash FROM session_revocations WHERE proof_hash=?)",[hashToken(proof)]);
+}
+
 export async function createSession(
   db: Sql,
   userId: string,
@@ -125,6 +136,7 @@ export async function createSession(
       "INSERT INTO session_activity(token_hash,device,last_seen) VALUES(?,?,?)",
       [hashToken(token), deviceName(agent), now],
     );
+    await registerRevocation(tx,token);
     return token;
   });
 }
@@ -134,7 +146,7 @@ export async function sessionUser(db: Sql, token: string, agent?: string) {
   const digest = hashToken(token),
     now = new Date().toISOString();
   const [user] = await db.all(
-    "SELECT u.id,u.username,a.last_seen FROM app_sessions s JOIN app_users u ON u.id=s.user_id LEFT JOIN session_activity a ON a.token_hash=s.token_hash WHERE s.token_hash=? AND s.expires_at>?",
+    "SELECT u.id,u.username,a.last_seen,r.token_hash AS registered FROM app_sessions s LEFT JOIN session_revocations r ON r.token_hash=s.token_hash JOIN app_users u ON u.id=s.user_id LEFT JOIN session_activity a ON a.token_hash=s.token_hash WHERE s.token_hash=? AND s.expires_at>?",
     [digest, now],
   );
   if (
@@ -146,6 +158,7 @@ export async function sessionUser(db: Sql, token: string, agent?: string) {
       [deviceName(agent), now, digest],
     );
   }
+  if(user && !user.registered)await registerRevocation(db,token);
   return user ? publicUser(user) : null;
 }
 
