@@ -114,8 +114,7 @@ type PaperProps = {
 };
 
 export function TreePaper({ width, height, offsetX, offsetY }: PaperProps) {
-  const { dark, prefs, reduced } = useDevice();
-  if (prefs.contrast) return null;
+  const { dark, reduced } = useDevice();
   const size = Math.min(290, width * 0.36, height * 0.54);
   const drift = (offset: number) =>
     reduced ? 0 : size * 0.05 * Math.tanh(offset / 260);
