@@ -1,7 +1,14 @@
+import {
+  historicalDates,
+  moments,
+  organize,
+  selectMemories,
+} from "../../mobile/src/lib/memory-organization.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Library, Conversation, Person } from "@raices/shared";
 import {
+  memoryExcerpt,
   groupMemories,
   memoryResults,
   type MemoryFilter,
@@ -174,5 +181,125 @@ test("cambiar los participantes o eliminar el vínculo descarta las coincidencia
     find({ people, conversations: [{ ...c, participantIds: [] }] }, "Pepe").list
       .length,
     0,
+  );
+});
+
+test("el fragmento conserva acentos, une segmentos y explica los alias", () => {
+  const memory = record("a", "x".repeat(90) + " Viajé en tren", ["p"]);
+  const people = new Map([[guest.id, guest]]);
+  assert.match(
+    memoryExcerpt(memory, "viaje en tren con mi", people)!,
+    /^….*Viajé en tren con mi abuelo/,
+  );
+  assert.equal(
+    memoryExcerpt(memory, "tio pepe", people),
+    "José Pérez · Tío Pepe",
+  );
+  assert.equal(
+    memoryExcerpt(
+      {
+        ...memory,
+        get segments(): never {
+          throw Error("lectura");
+        },
+      },
+      " ",
+      people,
+    ),
+    undefined,
+  );
+});
+
+test("selecciones de organización se cruzan con cada estado sin modificar los recuentos", () => {
+  const good = record("a", "Jaén", ["p", "q"]),
+    bad = record("b", "Jaén", ["p"]),
+    busy = record("c", "Jaén");
+  bad.status = "failed";
+  busy.status = "extracting";
+  good.bookmarks = [4];
+  bad.highlights = [{ title: "Inicio", marked: false, start: 0 }];
+  const { groups } = groupMemories([good, bad, busy]);
+  const favorites = new Set(["a", "c"]);
+  const selection = { person: "p", favoritesOnly: true, highlightsOnly: true };
+  for (const filter of [
+    "all",
+    "ready",
+    "processing",
+    "failed",
+    "local",
+  ] as const) {
+    const { list } = memoryResults(groups, filter, "Jaen");
+    assert.deepEqual(
+      selectMemories(list, selection, favorites),
+      ["all", "ready"].includes(filter) ? [good] : [],
+    );
+  }
+  assert.deepEqual(groups.processing, [busy]);
+  assert.deepEqual(
+    selectMemories(
+      groups.failed,
+      { ...selection, favoritesOnly: false },
+      favorites,
+    ),
+    [bad],
+  );
+  assert.equal(moments(good)[0].start, 4);
+  assert.equal(moments(bad)[0].title, "Inicio");
+});
+
+test("las agrupaciones separan personas por id y mantienen una sola fila por participante", () => {
+  const a = record("a", "", ["q", "p", "q"]),
+    b = record("b", "");
+  const people = new Map([
+    ["p", guest],
+    ["q", { ...guest, id: "q", name: "Ana" }],
+  ]);
+  const rows = organize([a, b], "person", people, "");
+  assert.deepEqual(
+    rows.map((row) => row.heading),
+    ["Ana", "José Pérez", "Sin participante identificado"],
+  );
+  assert.equal(new Set(rows.map((row) => row.key)).size, 3);
+  assert.equal(organize([a], "person", people, "p").length, 1);
+});
+
+test("orden histórico por primera fecha con evidencia, sin sustituir fechas desconocidas por la grabación", () => {
+  const recent = record("a", "Nací hacia 1952"),
+    old = record("b", "Nací en 1921"),
+    unknown = record("c", "Sin fecha");
+  for (const [memory, year] of [
+    [recent, 1952],
+    [old, 1921],
+  ] as const) {
+    memory.claims = [
+      {
+        id: "claim",
+        conversationId: memory.id,
+        segmentId: "1",
+        personId: null,
+        quote: memory.segments[0].text,
+        statement: "Nacimiento",
+        certainty: "confirmed",
+      },
+    ];
+    memory.createdAt = year === 1952 ? "2025-03-05" : "2024-01-03";
+  }
+  const data = { conversations: [unknown, recent, old], people: [] };
+  const index = createLibraryReader()("u", data);
+  const dates = historicalDates(data, index);
+  const rows = organize(data.conversations, "period", index.people, "", dates);
+  assert.deepEqual(
+    rows.map((row) => row.date),
+    ["1921 · Por revisar", "Hacia 1952", "Sin fecha histórica"],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.heading),
+    ["Década de 1920", "Década de 1950", "Sin fecha histórica"],
+  );
+  assert.deepEqual(
+    organize(data.conversations, "period", index.people, "").map(
+      (row) => row.memory,
+    ),
+    [unknown, recent, old],
   );
 });

@@ -1,6 +1,6 @@
 # Origins · Plan de mejora por fases
 
-**Fase 2 completada** — 10 de 10 tareas verificadas. La fase 1 mantiene 13 de 14 tareas verificadas y **1.14 sigue abierta**. La publicación móvil continúa bloqueada. Este documento recoge la auditoría general de la versión 0.3.0 y sirve para registrar el avance.
+**Fase 3 en curso** — 7 de 25 tareas verificadas en local. La siguiente tarea es **3.8**. La fase 2 está completada con 10 de 10 tareas. La fase 1 mantiene 13 de 14 tareas verificadas y **1.14 sigue abierta**. La publicación móvil continúa bloqueada. Este documento recoge la auditoría general de la versión 0.3.0 y sirve para registrar el avance.
 
 ## Cómo trabajar con el plan
 
@@ -156,22 +156,24 @@ El [diagnóstico de 1.8](#interrupciones) reprodujo referencias inaccesibles, co
 <a id="fase-3"></a>
 ## Fase 3 · Interfaz y procesos de uso
 
+**Criterio de diseño.** Conservar la página Grabar tal como quedó tras recuperar el diseño de 3.1. En las demás pantallas se puede ajustar el diseño cuando ayude a completar la tarea.
+
 **Objetivo.** Que grabar, encontrar una historia y comprobar un dato requieran pocos pasos comprensibles. Validar las propuestas con usuarios antes de extenderlas a toda la aplicación.
 
 ### Inicio y grabación
 
-- [ ] **3.1 · M · Priorizar la acción principal.** En [Inicio](../apps/mobile/src/app/%28tabs%29/index.tsx) mantener el selector Escuchar/Entrevistar y mostrar «Grabar conversación» o «Empezar entrevista». Situar participantes y asistente en controles compactos, con explicación ampliable. Mantener visible antes de empezar el destino del audio y el aviso de permiso. Dejar importación, pregunta diaria y últimos recuerdos después de la acción principal.
-- [ ] **3.2 · S · Participantes.** Mostrar un resumen desplegable, permitir empezar sin identificarlos y añadirlos después. Verificar que la selección se conserva en el recuerdo correcto y no pasa a otra sesión por accidente.
-- [ ] **3.3 · M · Controles durante la grabación.** Ordenar estado, duración, señal del micrófono, pausa, terminar, destacar, consultar y opciones adicionales. Separar visualmente el descarte y conservar su confirmación. Mostrar cada marca, permitir deshacerla y validar la minimización y el retorno.
-- [ ] **3.4 · M · Calidad y recursos.** Comprobar qué plataformas exponen micrófono activo, nivel y almacenamiento disponible. Probar avisos discretos de silencio prolongado, volumen bajo y poco espacio. Evitar que interrumpan la conversación o se repitan constantemente. Comprobar auriculares Bluetooth y cambio de entrada.
-- [ ] **3.5 · M · Notas con marca de tiempo.** Permitir anotar una fecha o un nombre sin detener la grabación. Conservar la nota al pausar, recuperar y abrir el recuerdo. Distinguir la anotación del testimonio original.
-- [ ] **3.6 · M · Resumen tras guardar.** Tras 1.3 y 1.9, mostrar primero confirmación real, título, duración, participantes y reproducción. Indicar etapas de análisis y cuándo es seguro salir. Al terminar, sustituir explicaciones genéricas por resumen, personas, momentos, acontecimientos, dudas y preguntas. Ofrecer «Ver recuerdo» y «Grabar otra conversación».
+- [x] **3.1 · M · Priorizar la acción principal.** [Inicio](../apps/mobile/src/app/%28tabs%29/index.tsx) conserva las tarjetas Escuchar y Entrevistar, el botón circular «Grabar» y los controles originales de participantes y voz por preferencia de diseño. Se mantienen los nombres accesibles según el modo y los avisos actualizados debajo de «Importar audio». [Capturas y pruebas](#inicio-31).
+- [x] **3.2 · S · Participantes.** Se puede grabar sin elegir personas y añadirlas o quitarlas desde el [resumen de guardado](../apps/mobile/src/app/saved.tsx) y la ficha del recuerdo. El desplegable resume los nombres y cada selección queda vinculada a su conversación. [Captura y pruebas](#participantes-32).
+- [x] **3.3 · M · Controles durante la grabación.** En la [grabación en curso](../apps/mobile/src/app/recording.tsx) se han ordenado estado, duración, señal, pausa, minimización y guardado. Se mantienen las marcas por voz con hora y opción de deshacer. El descarte requiere confirmación. [Historial de 3.3](#grabacion-33) y [diseño vigente](interfaz/3.5-notas.png).
+- [x] **3.4 · M · Calidad y recursos.** Avisos discretos de silencio, volumen bajo, poco espacio y cambios de entrada. Verificado en local con dispositivos simulados. La prueba física de Bluetooth queda en 1.14. [Plataformas, umbrales y capturas](#calidad-34).
+- [x] **3.5 · M · Notas con marca de tiempo.** Se puede escribir durante la grabación o en pausa. Cada nota conserva el instante del audio y se muestra separada de la transcripción al guardar y abrir el recuerdo. [Capturas, recuperación y pruebas](#notas-35).
+- [x] **3.6 · M · Resumen tras guardar.** El [resumen](../apps/mobile/src/app/saved.tsx) confirma el guardado, explica cuándo salir y da acceso al título, duración, participantes y reproducción. Muestra las etapas del análisis y los resultados disponibles. Incluye «Ver recuerdo» y «Grabar otra conversación». [Capturas, estados y pruebas](#resumen-36).
 
 **Prueba de uso.** Pedir a una persona que nunca haya utilizado Origins que empiece a grabar, destaque una frase, pause, reanude y encuentre el audio guardado. Registrar tiempo, pulsaciones y puntos en los que necesitó ayuda. Repetir con letra grande.
 
 ### Recuerdos y reproducción
 
-- [ ] **3.7 · M · Organización.** Añadir orden por grabación o fecha histórica, agrupación por periodo o persona, favoritos, filtro por entrevistado y acceso a destacados. Distinguir fechas aproximadas o desconocidas. Mostrar el fragmento coincidente en las búsquedas. Incorporar estas opciones por separado y comprobar combinaciones con 1.1.
+- [x] **3.7 · M · Organización.** [Recuerdos](../apps/mobile/src/app/%28tabs%29/memories.tsx) permite ordenar por grabación o fecha histórica, agrupar por periodo o persona, filtrar por participante, favoritos y destacados, y leer el fragmento coincidente. Se distinguen las fechas aproximadas y desconocidas. [Criterios y pruebas con 1.1](#organizacion-37).
 - [ ] **3.8 · M · Acciones múltiples.** Empezar por seleccionar recuerdos para organizar o preparar una copia. Mostrar cantidad seleccionada y resultado por elemento. Probar cancelación y fallo parcial sin alterar los originales.
 - [ ] **3.9 · M · Detalle del recuerdo.** En [memory](../apps/mobile/src/app/memory/%5Bid%5D.tsx), agrupar resumen, texto, personas y datos. Mantener el reproductor accesible al cambiar de sección y conservar la posición. Dejar fuentes, correcciones, historial y permisos localizables.
 - [ ] **3.10 · M · Reproducción sincronizada.** Revisar primero [AudioPlayer](../apps/mobile/src/components/AudioPlayer.tsx) y los saltos a fuentes existentes. Completar resaltado de frase, salto al tocar el texto y reanudación desde el último punto por cuenta y recuerdo. Probar audio ausente, pausas, transcripción corregida y entrevista por turnos.
@@ -196,7 +198,7 @@ El [diagnóstico de 1.8](#interrupciones) reprodujo referencias inaccesibles, co
 - [ ] **3.20 · M · Importación documental.** Previsualizar, sugerir categoría y ofrecer abrir el documento existente si la comprobación de duplicados lo permite. Añadir fechas aproximadas y, en otra entrega, selección múltiple con progreso y reintento por archivo. Probar formatos admitidos, tamaño límite y documento repetido.
 - [ ] **3.21 · L · Fotografías y escaneo.** Separar captura con cámara, giro y recorte, perspectiva, escaneo multipágina y etiquetas manuales de personas. Solicitar permisos cuando se necesiten. Comprobar cancelación, conservación del original y corrección de etiquetas.
 - [ ] **3.22 · M · Paleta y tipografía.** Sustituir colores fijos por funciones de la paleta para aviso, éxito, información, acción destructiva, texto secundario y selección. Revisar fondos claros personalizados y fuentes explícitas con modo oscuro, alto contraste y fuente sencilla.
-- [ ] **3.23 · S · Navegación inferior.** Conservar cuatro pestañas. En [el diseño de pestañas](../apps/mobile/src/app/%28tabs%29/_layout.tsx), revisar la altura que conserva el máximo medido. Subir y bajar la escala sin reiniciar y comprobar que las etiquetas se ajustan en móvil y tableta. Probar «Explorar» y «Preguntar» antes de decidir si renombrar «Archivo IA».
+- [ ] **3.23 · S · Navegación inferior.** Conservar cuatro pestañas. En [el diseño de pestañas](../apps/mobile/src/app/%28tabs%29/_layout.tsx), revisar la altura que conserva el máximo medido. Subir y bajar la escala sin reiniciar y comprobar que las etiquetas se ajustan en móvil y tableta. Probar «Explorar» y «Preguntar» antes de decidir si renombrar «Archivo IA». En 3.1 se reprodujo un corte de «Recuerdos» que deja la «s» sola en otra línea a 320 × 640 con letra muy grande y modo sencillo.
 - [ ] **3.24 · M · Lectores de pantalla.** Incluir fecha, duración y estado en la etiqueta de cada recuerdo. Probar varios títulos idénticos con VoiceOver y TalkBack. Revisar orden del foco, botones solo con icono, anuncios de errores, reducción de movimiento, navegación web con teclado y alternativas sin voz.
 - [ ] **3.25 · S · Lenguaje.** Probar las alternativas de la tabla con usuarios poco familiarizados con genealogía. Conservar el vocabulario técnico cuando sea necesario para precisar una acción.
 
@@ -342,6 +344,13 @@ Una fila por entrega. Usar «pendiente», «en curso», «bloqueada», «verific
 | 2026-12-31 | 2.8 | Verificada | Reloj del grabador y actualización de controles | [Renderizados, memoria y audio guardado](#grabador-28) | 2.9 · Listas extensas |
 | 2026-12-31 | 2.9 | Verificada | Listas virtualizadas de Recuerdos y Archivo IA | [Recorrido completo y rendimiento](#listas-29) | 2.10 · Árbol grande |
 | 2026-12-31 | 2.10 | Verificada | Árbol de 1.000 personas con fichas visibles | [Mediciones, navegación y cierre de fase](#arbol-210) | 3.1 · Priorizar la acción principal |
+| 2026-12-31 | 3.1 | Verificada | Inicio y avisos previos a la grabación | [Pantallas y pruebas](#inicio-31) | 3.2 · Participantes |
+| 2026-12-31 | 3.2 | Verificada | Participantes opcionales en recuerdos locales y sincronizados | [Edición y separación de sesiones](#participantes-32) | 3.3 · Controles durante la grabación |
+| 2026-12-31 | 3.3 | Verificada | Grabación en curso, marcas, consultas y descarte | [Controles y pruebas](#grabacion-33) | 3.4 · Calidad y recursos |
+| 2026-12-31 | 3.4 | Verificada en simulación | Calidad de audio, espacio y simplificación de los controles | [Pruebas y límites](#calidad-34) | 3.5 · Notas con marca de tiempo |
+| 2026-12-31 | 3.5 | Verificada en local | Notas con hora, recuperación y reproducción desde la ficha | [Comprobaciones y límites](#notas-35) | 3.6 · Resumen tras guardar |
+| 2026-12-31 | 3.6 | Verificada en local | Confirmación, reproducción, progreso y resultados tras guardar | [Estados y pruebas](#resumen-36) | 3.7 · Organización |
+| 2026-12-31 | 3.7 | Verificada en local | Orden, agrupación, favoritos, participantes, destacados y fragmentos | [Criterios y pruebas](#organizacion-37) | 3.8 · Acciones múltiples |
 
 **Comprobaciones de 1.1.** Pasaron 54 pruebas seleccionadas, TypeScript de móvil y servidor, ESLint del cliente y Prettier de los tres archivos de código modificados o añadidos. Una simulación de la pantalla con dependencias sustituidas comprobó los cinco botones, la selección accesible, la búsqueda y el retorno a «Todos». No se realizó una revisión visual en dispositivo. Para repetir las tres pruebas específicas, ejecutar `node --import tsx --test apps/server/test/memory-filters.test.ts` desde la raíz.
 
@@ -985,6 +994,185 @@ BENCHMARK_HANDS_FREE=1 npm run benchmark -- --web "$salida/voz" --journey intera
 - **Sin cambios.** La respuesta completa de la biblioteca grande conserva sus 1.855.915 bytes. Siguen disponibles la lectura completa y la compatibilidad con el servidor anterior. En 2.10 no se modificaron el servidor ni la sincronización.
 - **Seguimiento.** Se mantienen los objetivos conservadores de 2.2. Vigilar la primera búsqueda, las variaciones de tiempos en bibliotecas pequeñas y la fluidez en equipos reales. El cambio de criterio de medición de búsqueda se detalla en [2.9](#listas-29). La fase se cierra con pruebas locales. La validación en preproducción y dispositivos físicos de 1.14 sigue abierta.
 
+<a id="inicio-31"></a>
+### Comprobaciones de 3.1 · Priorizar la acción principal
+
+**Diseño recuperado.** Se retiró el rediseño compacto y se recuperó la distribución anterior. El botón circular muestra «Grabar» y el lector de pantalla anuncia «Grabar conversación» o «Empezar entrevista». El permiso y el destino del audio vuelven al bloque con el escudo, debajo de «Importar audio». A 320 × 640 hay que desplazarse para leerlos. El texto distingue el envío manual del automático y explica qué se comparte durante la entrevista según la configuración. Las consultas por voz conservan su confirmación adicional.
+
+Capturas a 390 × 844 con datos sintéticos y el piloto de voz habilitado en [Escuchar](interfaz/3.1-escuchar.png) y [Entrevistar](interfaz/3.1-entrevistar.png).
+
+| Prueba | Resultado local |
+| --- | --- |
+| [Inicio y grabación](../scripts/check-mobile-web.mts) con y sin piloto de voz | Con letra normal, el botón de ambos modos queda entero por encima de las pestañas sin desplazarse a 320 × 640 y a 360, 375, 390, 393, 414, 430 y 768 px de ancho por 844 de alto. Se comprobó el orden de las acciones secundarias. |
+| Accesibilidad | Se revisaron letra muy grande, modo sencillo, contraste y tema oscuro. En la pantalla más pequeña puede hacer falta desplazarse. Se comprobó la apertura y el cierre del selector de participantes. El corte en la barra inferior queda registrado en 3.23. |
+| Privacidad y estado | Se comprobaron los avisos con envío manual, automático y entrevista sin conservar audio, la selección de participantes al cambiar de modo y la confirmación del asistente. La prueba diferencia la lectura de sincronización mediante `POST /library/sync` de las escrituras. |
+| Continuidad | Pasaron la grabación sin conexión, pausa, reanudación, reintento y sincronización. También pasaron los recorridos de navegador compartido, importación, cancelación y cambio de cuenta. |
+| [Entrevista y voz](../scripts/check-live-web.mts) antes de recuperar el diseño | Se simularon un fallo de conexión y su reintento, preguntas, silencio y guardado. Las consultas manuales y manos libres se probaron al minimizar, navegar, pausar, continuar y descartar. |
+| Calidad | Pasaron `npm run typecheck`, `npm run lint` y, antes de recuperar el diseño, las 312 pruebas de `npm run security:voice:mac`. |
+
+Para repetir los recorridos desde la raíz, usar la función y el entorno aislado de [2.1](#banco-21), con Playwright en `M0_TOOLS` y Chrome instalado.
+
+```bash
+salida=$(mktemp -d)
+exportar_banco_origins "$salida/web"
+EXPO_PUBLIC_LISTEN_PILOT=web=wake exportar_banco_origins "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/web"
+MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+node --import tsx scripts/check-live-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+**Alcance.** Verificación local sobre exportaciones web de Expo con datos sintéticos y servicios de voz simulados. Las pruebas en dispositivos físicos y preproducción siguen pendientes en 1.14. La asignación posterior y la separación de sesiones se verificaron en [3.2](#participantes-32).
+
+<a id="participantes-32"></a>
+### Comprobaciones de 3.2 · Participantes
+
+**Uso.** En [Resumen de conversación](interfaz/3.2-participantes.png) y en la pestaña Resumen del recuerdo, «Participantes» muestra el total, hasta tres nombres y cuántos quedan. Al abrirlo se puede buscar por nombre o apodo, añadir y quitar personas del árbol. La identificación de voces sigue siendo independiente. El selector aparece cuando hay fichas disponibles.
+
+**Guardado.** Los cambios de una grabación local se guardan en el dispositivo incluso sin conexión. El envío espera a las ediciones pendientes y usa la última selección guardada. Durante la subida se bloquea temporalmente la edición. Los recuerdos del servidor utilizan la revisión de la conversación correspondiente y requieren conexión. La entrevista conserva su propia selección al cambiar de modalidad y el borrador recuperado usa sus propios participantes.
+
+| Prueba | Resultado |
+| --- | --- |
+| [Grabación y edición](../scripts/check-mobile-web.mts) | Se grabó sin participantes y sin conexión, se simuló falta de espacio y se reintentó el guardado. Se añadió una persona sin subir el audio. Se comprobó la selección tras recargar y sincronizar, y se quitó desde la ficha. Solo aparece una tarjeta de envío al editar. |
+| Separación entre recuerdos | Se añadió y retiró una persona en un recuerdo del servidor, comprobando la asociación en SQLite. Una segunda grabación con participante conservó su selección, Inicio quedó a cero y el primer recuerdo siguió vacío. |
+| [Entrevista y voz](../scripts/check-live-web.mts) | Volver desde la preparación de la entrevista limpia la selección. En directo simulado, tras un fallo y reintento, la persona elegida aparece en el recuerdo y no en la siguiente sesión. También pasaron pausa, navegación y descarte con y sin consultas por voz. |
+| Diseño de Grabar | Las capturas de Escuchar y Entrevistar a 390 × 844 con el piloto de voz coinciden byte a byte con las de 3.1. Se probaron los ocho tamaños con el piloto activado y desactivado. |
+| Regresión | Pasaron `npm run typecheck`, `npm run lint`, `git diff --check` y las 312 pruebas de `npm run security:voice:mac`. |
+
+Para repetir, ejecutar los [recorridos de 3.1](#inicio-31) con exportaciones nuevas. Se usaron Chromium y Chrome, SQLite local, cuentas de prueba y audio simulado. La comprobación física y en preproducción sigue pendiente en 1.14.
+
+<a id="grabacion-33"></a>
+### Comprobaciones de 3.3 · Controles durante la grabación
+
+**Histórico.** Las capturas y las pruebas siguientes corresponden a la primera versión de 3.3. En [3.4](#calidad-34) se retiraron los botones «Consultar» y «Destacar» por preferencia del usuario. Los recorridos automatizados actuales verifican su ausencia.
+
+**[Grabación en curso](interfaz/3.3-grabacion.png).** El estado, la duración y la onda preceden a los controles. Si el grabador no proporciona nivel, se indica en pantalla. «Minimizar» permite navegar con la barra de grabación activa. «Consultar» abre la pestaña Archivo IA para escribir una pregunta y volver desde la barra. Las opciones de voz siguen disponibles cuando se activaron al iniciar la sesión. El descarte se separa de «Terminar y guardar recuerdo» y pide confirmación sin cambiar la pausa.
+
+**[Momentos destacados](interfaz/3.3-marcas.png).** «Destacar» toma la hora del audio, sin contar las pausas, y se desactiva al pausar. Se ven las tres marcas más recientes y se puede desplegar el resto. Cada botón permite deshacer la marca de esa hora. Se mantienen el límite de 100 marcas y la separación mínima de dos segundos. Una orden de voz retrasada no puede borrar una marca manual.
+
+| Prueba | Resultado local |
+| --- | --- |
+| [Grabación sin conexión](../scripts/check-mobile-web.mts) | Se rechazó una pulsación duplicada, se crearon cuatro marcas y se eliminó una intermedia. Tras simular falta de espacio, reintentar y recargar, las tres horas guardadas coincidieron con las de la pantalla. |
+| [Minimizar y volver](../scripts/check-live-web.mts) | Con y sin consultas por voz, se navegó por Familia, árbol a pantalla completa y Recuerdos, se pausó y reanudó desde la barra y se consultó el Archivo. La marca se conservó al volver. Se comprobó que cancelar el descarte conserva el estado y que confirmarlo no guarda audio ni crea un recuerdo. |
+| Diseño y accesibilidad | Los cinco controles principales caben con letra normal a 320 × 640, 390 × 844 y 768 × 844. Con letra muy grande a 320 px se apilan y requieren desplazamiento. Se probó el descarte en modo oscuro y alto contraste. Las capturas de Inicio a 390 × 844 con el piloto coinciden byte a byte con las de 3.1. |
+| Regresión | Pasaron TypeScript, lint, formato de los archivos comprobados y las 313 pruebas de `npm run security:voice:mac`, incluida la [eliminación selectiva con una orden de voz retrasada](../apps/server/test/recording-actions.test.ts). |
+
+Minimizar se refiere a navegar dentro de la aplicación. La ejecución en segundo plano y los dispositivos físicos quedan fuera de esta comprobación.
+
+<a id="calidad-34"></a>
+### Comprobaciones de 3.4 · Calidad y recursos
+
+**[Pantalla de 3.4](interfaz/3.4-grabacion.png).** Se retiraron «Consultar» y «Destacar» y la acción manual que añadía marcas. Se puede acceder al Archivo al minimizar. Las consultas y las marcas por voz siguen disponibles cuando se activa el asistente. Las capturas de Inicio en Escuchar y Entrevistar coinciden byte a byte con las de 3.1 a 390 × 844.
+
+**Avisos.** El [monitor](../apps/mobile/src/lib/recording-quality.ts) reutiliza el reloj de la grabación. Muestra un solo mensaje en la pantalla o en la barra minimizada, sin sonidos, diálogos ni pausas automáticas. La falta de espacio tiene prioridad. Estos umbrales iniciales son orientativos y requieren calibración con dispositivos físicos.
+
+| Aviso | Cuándo aparece y cómo se retira |
+| --- | --- |
+| [Silencio prolongado](interfaz/3.4-silencio.png) | Nivel inferior a −65 dB durante 15 segundos de audio. |
+| [Volumen bajo](interfaz/3.4-volumen.png) | Nivel inferior a −45 dB durante 20 segundos. Los dos avisos de nivel se limpian tras 2 segundos de recuperación. Se esperan al menos 60 segundos entre avisos. Pausas, huecos de más de 2 segundos y muestras ausentes interrumpen el recuento. |
+| [Espacio disponible](interfaz/3.4-espacio.png) | Se consulta al comenzar y cada 30 segundos de audio. Se avisa por debajo de 64 MiB y se retira al recuperar 96 MiB. Es una advertencia, no una garantía de guardado. |
+| [Cambio de entrada](interfaz/3.4-entrada.png) | Se comprueba cada 3 segundos de audio. El mensaje dura 8 segundos y se limita a uno cada 30 segundos. No se fuerza el cambio de dispositivo. |
+
+**Disponibilidad según la plataforma.** Se revisaron las implementaciones instaladas de Expo 57 y el [código de consulta de recursos](../apps/mobile/src/state/useRecordingQuality.ts). Los valores de nivel no son directamente equivalentes entre dispositivos.
+
+| Plataforma | Micrófono y nivel | Espacio |
+| --- | --- | --- |
+| Web | Estado del grabador y nivel RMS. Expo identifica la pista si el navegador publica el identificador y puede usar una entrada de reserva. No todos los cambios físicos alteran ese identificador. | Cuota estimada del sitio menos uso, si el navegador ofrece ambos datos. |
+| iOS | Estado, potencia media y entrada indicada por la sesión de audio. | Espacio disponible mediante `Paths.availableDiskSpace`. |
+| Android | Estado y amplitud máxima. Se avisa de cambios en la lista de entradas disponibles. La consulta de entrada activa de Expo puede fijar una preferencia al fallar, por lo que se evita durante la grabación. | Espacio disponible mediante `Paths.availableDiskSpace`. |
+| Asistente por voz | Se reutiliza la pista del [asistente](../apps/mobile/src/lib/listen-audio.ts). Si existe un analizador activo se usa su nivel. Los cambios de entrada se comunican mediante un contador sin transmitir el identificador. | La aplicación comprueba el espacio de la plataforma correspondiente. |
+
+**Verificación local.** Pasaron las [siete pruebas del monitor](../apps/server/test/recording-quality.test.ts), las 320 pruebas totales de `npm run security:voice:mac`, TypeScript, lint y las exportaciones de Expo para web, iOS y Android. En Chromium se simuló la transición de micrófono integrado a Bluetooth, se minimizó y volvió, se comprobó el silencio y su recuperación, se simuló volumen bajo en otra toma y se probó poco espacio con letra muy grande en modo oscuro. Chrome comprobó la navegación, pausa, descarte y guardado con micrófono simulado.
+
+Para repetir con el entorno aislado de [3.1](#inicio-31) y una exportación web nueva con piloto de voz, ejecutar desde la raíz.
+
+```bash
+node --import tsx --test apps/server/test/recording-quality.test.ts
+CHECK_QUALITY=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+**Límite físico.** El inventario de macOS indicó entrada y salida Bluetooth predeterminadas y una entrada integrada. Se respetó la indicación de no abrir el micrófono real ni modificar las preferencias del sistema. Para [1.14](#publicacion-114) queda la [validación en móvil](VALIDACION.md) con auriculares físicos, conexión y desconexión durante una toma, retorno al micrófono integrado y comprobación de continuidad y nivel en el resultado guardado.
+
+<a id="notas-35"></a>
+### Comprobaciones de 3.5 · Notas con marca de tiempo
+
+**[Durante la grabación](interfaz/3.5-notas.png).** En Escuchar se puede escribir una fecha, un nombre u otro texto sin detener el audio. El [editor](../apps/mobile/src/components/RecordingNotes.tsx) fija la hora al empezar a escribir con el reloj de la toma. El tiempo en pausa no cuenta. Se puede confirmar con «+» o Intro y quitar una nota concreta con «×», incluso si varias tienen la misma hora. Al terminar se guarda también el borrador con texto. Se admiten hasta 100 notas de 200 caracteres por grabación. Inicio conserva el diseño de 3.1.
+
+**[Al guardar](interfaz/3.5-guardado.png) y [al abrir el recuerdo](interfaz/3.5-recuerdo.png).** Las notas tienen un apartado propio. En Resumen, al pulsar la hora se escucha ese momento si el audio está disponible y no hay otra grabación en curso. El texto se conserva aunque solo quede la transcripción. Las notas no se insertan en el testimonio ni se pasan a la extracción de hechos o de momentos destacados.
+
+**Persistencia y compatibilidad.** Las notas se guardan en la ficha local. Cuando se envía la conversación, viajan en el campo opcional `recordingNotes` de los [metadatos de la grabación](../packages/shared/src/recording-marks.ts). Forman parte de la biblioteca y de la exportación. Las grabaciones sin notas mantienen el formato anterior. Actualizar el servidor antes que el cliente, ya que el validador anterior rechaza el campo adicional.
+
+**Límite de recuperación.** Mientras el micrófono está activo las notas están en memoria. Una vez que el guardado deja una copia de audio recuperable y sus metadatos, se comprueban las notas al recuperar la operación. Cerrar la aplicación o recargar la pestaña antes de ese punto puede perder tanto el audio como las anotaciones. Descartar la toma elimina las notas de esa sesión.
+
+| Prueba | Resultado local |
+| --- | --- |
+| [Grabación sin conexión](../scripts/check-mobile-web.mts) | Se escribió un nombre mientras avanzaba el audio, se quitó una nota y se dejó una fecha en borrador durante la pausa. Se minimizó y volvió, se simuló falta de espacio al guardar el índice y se recargó antes de recuperar. Las dos notas se conservaron. Se reprodujo el audio desde la primera y se comprobó su ausencia en Transcripción y en la toma siguiente. |
+| [Asistente de voz](../scripts/check-live-web.mts) | Se terminó desde la barra minimizada con una nota sin confirmar. Tras un fallo simulado de almacenamiento y un reintento, se guardó una sola vez con su hora y sin crear marcas de voz. |
+| [Validación](../apps/server/test/recording-notes.test.ts), [API](../apps/server/test/api.test.ts) y [procesamiento](../apps/server/test/recording-voice.test.ts) | Pasaron la validación de textos y tiempos, el envío repetido, la apertura, la exportación y la separación de las anotaciones respecto a los segmentos del testimonio. Se verificó la recuperación de la operación en la [bóveda de prueba](../apps/server/test/vault.test.ts). |
+| Regresión | Pasaron las 323 pruebas de `npm run security:voice:mac`, TypeScript, lint y las exportaciones de Expo para web, iOS y Android. Las capturas de Inicio a 390 × 844 con piloto de voz coinciden con las de 3.1. |
+
+Para repetir desde la raíz con el entorno aislado y la exportación de voz de [3.1](#inicio-31), usar los siguientes comandos. El recorrido móvil sin `CHECK_QUALITY` fuerza la recarga antes de recuperar el guardado. Se usaron datos sintéticos, Chromium y Chrome sin abrir el micrófono real. Las pruebas físicas siguen en 1.14.
+
+```bash
+node --import tsx --test apps/server/test/recording-notes.test.ts
+MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="resumen-36"></a>
+### Comprobaciones de 3.6 · Resumen tras guardar
+
+**[Guardado local](interfaz/3.6-local.png).** Al abrir la pantalla se comprueba que la copia local existe y tiene contenido. Si no puede verificarse, se evita confirmar el guardado y se ocultan la reproducción y el envío. El lápiz permite editar el título. Debajo aparecen la duración, los participantes y la opción de escuchar el audio. El [reproductor](../apps/mobile/src/components/AudioPlayer.tsx) se carga al solicitarlo y ofrece reintentar si no consigue abrir la fuente.
+
+| Estado | Qué ve la persona |
+| --- | --- |
+| Copia local verificada | Puede salir y volver desde Recuerdos. Se indica que la única copia está en el dispositivo y se conserva la opción de envío manual. |
+| Subida en curso | Se recomienda esperar antes de cerrar la aplicación. La indicación depende del identificador de esa grabación. |
+| Recibido por el servidor | Puede salir y consultar el progreso en Recuerdos. La pantalla reutiliza el seguimiento de 2.3 para mostrar cola, transcripción y organización. Informa de los bloqueos que comunica el servidor. |
+| [Análisis terminado](interfaz/3.6-resumen.png) | El panel de progreso da paso al resumen, los recuentos y las personas mencionadas. Si solo se conserva texto, la pantalla lo indica y omite los controles de audio. |
+| [Análisis fallido](interfaz/3.6-fallo.png) | El diagnóstico del análisis aparece separado de la confirmación de guardado. Se permite reintentar cuando el servidor lo admite. |
+
+**[Resultados y preguntas](interfaz/3.6-resultados.png).** Se muestran hasta seis personas mencionadas, tres momentos destacados, tres acontecimientos, tres dudas y dos preguntas. Se indica la certeza de cada acontecimiento. Las sugerencias se calculan con los datos del propio recuerdo sin una llamada adicional a la IA. Las notas escritas permanecen en su apartado. Desde un momento o una nota se puede reproducir el audio a partir de su hora si está disponible.
+
+**Acciones.** «Ver recuerdo» abre la ficha completa. «Grabar otra conversación» vuelve a Inicio para elegir el modo y los participantes antes de encender el micrófono. Se mantienen los permisos de las grabaciones vinculadas a una persona. Las capturas de Inicio a 390 × 844 con el piloto de voz coinciden con las de 3.1.
+
+**Pruebas locales.** En Chromium se recuperó una grabación pendiente, se editó el título y se verificó tras recargar. Se probaron reproducción local, notas, participantes y ambas acciones. Se simularon en SQLite las transiciones de estado y se comprobó su actualización sin recargar, la reproducción desde un momento, el caso de solo texto, el fallo con reintento disponible y la ficha inexistente. También se revisó el [modo oscuro a 320 × 640 con letra muy grande](interfaz/3.6-accesibilidad.png). En Chrome se probó el guardado de una entrevista simulada. Pasaron TypeScript, lint, las exportaciones web, iOS y Android de Expo y las 327 pruebas de `npm run security:voice:mac`. Las exportaciones móviles no sustituyen la comprobación física de 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31), usar una exportación web nueva y el micrófono simulado. El recorrido respeta el límite de solicitudes de la API local.
+
+```bash
+node --import tsx --test apps/server/test/saved-memory.test.ts apps/server/test/memory-status.test.ts
+CHECK_SAVED=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="organizacion-37"></a>
+### Comprobaciones de 3.7 · Organización de recuerdos
+
+En **Recuerdos → Ordenar y filtrar** se pueden combinar las opciones. «Ver resultados» cierra el panel y deja visibles los criterios activos. [Panel de opciones](interfaz/3.7-opciones.png) · [Resultado con destacado desplegado](interfaz/3.7-resultados.png).
+
+| Opción | Criterio aplicado |
+| --- | --- |
+| Grabación | Primero las grabaciones más recientes. La agrupación por periodo usa mes y año. |
+| Fecha histórica | Se toma la primera fecha con evidencia de la cronología de cada conversación. El orden va de más antigua a más reciente y la agrupación usa décadas. Se avisa si es aproximada, inferida, pendiente o contradictoria. Los recuerdos sin fecha histórica quedan al final, sin asignarles el año de grabación. |
+| Persona y entrevistado | Se usan los participantes registrados. El modelo no separa entrevistador de entrevistado. Las personas solo mencionadas quedan fuera. Una conversación con varias personas se muestra bajo cada una y cuenta una vez. Hay búsqueda por nombre o alias cuando se superan ocho participantes. |
+| Favoritos | La estrella guarda la selección por cuenta en este dispositivo. Se utiliza el almacenamiento privado de la aplicación y se limpia al borrar la copia de la cuenta. No se sincroniza entre dispositivos. |
+| Destacados | Se pueden filtrar los recuerdos con momentos y desplegar sus títulos y tiempos en la tarjeta. Si faltan los destacados automáticos se usan las marcas de la grabación. |
+| Búsqueda y 1.1 | Los recuentos de estado corresponden a la biblioteca completa. Los filtros se combinan sin perder la consulta. «Quitar filtro» recupera las coincidencias. El fragmento visible conserva los acentos, admite frases entre segmentos y muestra el alias coincidente. |
+
+**Verificación local.** Pasaron 332 pruebas de regresión, incluidos los cruces de estados, el aislamiento de favoritos, la limpieza por cuenta y las fechas con y sin evidencia. En Chromium se añadió un favorito, se recargó la página, se buscó «jaen» y se combinaron persona, década, favoritos, destacados y estados. Se comprobó el resultado vacío, la recuperación de la consulta y el ancho de 320 px. La captura de Grabar a 390 × 844 coincide con la de 3.6. TypeScript, lint, formato y exportaciones web, iOS y Android correctos. Las pruebas usaron datos sintéticos y micrófono simulado. Las exportaciones nativas no sustituyen las pruebas físicas de 1.14.
+
+**Listas grandes.** El recorrido verificó en orden 500 recuerdos, 1.000 personas y 100 documentos. Al volver del detalle se conservó la consulta y la posición varió 0 px. Dos intentos iniciales saltaron documentos en Archivo IA. Se ajustó el [recorrido automático](../scripts/benchmark/journeys.mts) para esperar a que la lista mostrara el siguiente lote y contar solo los botones que abren recuerdos, excluyendo las estrellas. Se mantuvieron las comprobaciones de cantidad y orden.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+node --import tsx --test apps/server/test/{memory-search,memory-filters,local-cleanup,vault}.test.ts
+CHECK_ORGANIZATION=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-37.json"
+```
+
 ### Plantilla para una entrega con varias comprobaciones
 
 ```md
@@ -1001,4 +1189,4 @@ BENCHMARK_HANDS_FREE=1 npm run benchmark -- --web "$salida/voz" --journey intera
 - Próxima tarea:
 ```
 
-**Siguiente sesión sugerida.** Continuar con 3.1 y retomar 1.14 al disponer de preproducción y dispositivos físicos.
+**Siguiente sesión sugerida.** Continuar con 3.8 para seleccionar varios recuerdos y comprobar la cancelación y los fallos parciales. Retomar 1.14 al disponer de preproducción y dispositivos físicos.

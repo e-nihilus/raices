@@ -56,13 +56,14 @@ test("La misma voz se conserva a ambos lados de la consulta sin unir las frases"
     ["Antes", "Entre", "Después"],
   );
 });
-test("Ni preguntas hipotéticas ni respuestas ni solapamientos llegan a los hechos o al archivo", async () => {
+test("Ni preguntas, respuestas, notas escritas ni solapamientos llegan a la extracción", async () => {
+  const recordingNotes = [{ at: 2, text: "Fecha por confirmar, 1940" }];
   const db = createDatabase(":memory:");
   try {
     const family = await ensureFamily(db, "demo");
     await db.all(
       "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type,bookmarks) VALUES('voice',?,'Prueba','2026','queued','original','audio/webm',?)",
-      [family, writeMarks(marks)],
+      [family, writeMarks({ ...marks, recordingNotes })],
     );
     await db.all(
       "INSERT INTO processing_jobs(id,conversation_id,available_at) VALUES('job','voice','2000')",
@@ -114,6 +115,7 @@ test("Ni preguntas hipotéticas ni respuestas ni solapamientos llegan a los hech
     );
     assert.deepEqual(saved.assistantRanges, assistantRanges);
     assert.deepEqual(saved.bookmarks, marks.bookmarks);
+    assert.deepEqual(saved.recordingNotes, recordingNotes);
   } finally {
     await db.close();
   }

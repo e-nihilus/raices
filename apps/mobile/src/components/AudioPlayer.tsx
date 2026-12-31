@@ -7,7 +7,7 @@ import { Platform, Pressable, View } from "react-native";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { formatTime, type Conversation } from "@raices/shared";
 import { audioUrl } from "../lib/api";
-import { Copy, Icon, colors, styles } from "./ui";
+import { Button, Copy, Icon, colors, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 export function AudioPlayer({
   conversation,
@@ -23,9 +23,12 @@ export function AudioPlayer({
     uri: string;
     key: string;
   } | null>(null);
+  const [failedKey, setFailedKey] = useState<string>();
+  const [attempt, retry] = useState(0);
   const visible = useIsFocused();
   const locked = useDeviceLocked();
   const sourceKey = JSON.stringify([
+    attempt,
     conversation.id,
     conversation.audioUri,
     position,
@@ -49,7 +52,9 @@ export function AudioPlayer({
         if (active) setSource({ uri: url, key: sourceKey });
         else releaseAudio(url);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active && !demo) setFailedKey(sourceKey);
+      });
     return () => {
       active = false;
       if (source) releaseAudio(source);
@@ -68,6 +73,17 @@ export function AudioPlayer({
       player.play();
     });
   }, [uri, seek, player, status, run]);
+  if (failedKey === sourceKey && !uri)
+    return (
+      <View style={{ gap: 8 }}>
+        <Copy kind="small">No se pudo abrir el audio.</Copy>
+        <Button
+          secondary
+          label="Reintentar reproducción"
+          onPress={() => retry((n) => n + 1)}
+        />
+      </View>
+    );
   return (
     <View
       style={{

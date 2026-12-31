@@ -113,3 +113,44 @@ export function memoryResults<T extends SearchableMemory>(
     );
   return { list, state: elsewhere ? "filtered" : "noMatch" } as const;
 }
+
+// Build excerpts only for visible results. Keep the original accents and case.
+export function memoryExcerpt(
+  memory: SearchableMemory,
+  query: string,
+  people: ReadonlyMap<string, Person>,
+) {
+  const term = searchText(query).trim();
+  if (!term) return;
+  function excerpt(source: string) {
+    const text = source.normalize("NFC");
+    const offset = searchText(text).indexOf(term);
+    if (offset < 0) return;
+    const from = Math.max(0, offset - 46),
+      to = offset + term.length + 62;
+    return (
+      (from ? "…" : "") +
+      text.slice(from, to).trim() +
+      (to < text.length ? "…" : "")
+    );
+  }
+  const header = excerpt(memory.title) ?? excerpt(memory.summary);
+  if (header) return header;
+  const transcript = memory.segments.map((s) => s.text).join(" ");
+  const quote = excerpt(transcript);
+  if (quote) return quote;
+  for (const id of memory.participantIds ?? []) {
+    const person = people.get(id);
+    if (!person) continue;
+    const match = [person.name, ...person.aliases].find((name) =>
+      searchText(name).includes(term),
+    );
+    if (match)
+      return match === person.name ? person.name : person.name + " · " + match;
+  }
+  // Legacy searches can span title, summary and transcript boundaries.
+  return excerpt([memory.title, memory.summary, transcript].join(" "))?.replace(
+    / {2,}/g,
+    " · ",
+  );
+}

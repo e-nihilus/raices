@@ -482,7 +482,7 @@ try {
     wav.writeUInt32LE(wav.length - 44, 40);
     await page.goto(origin + "/");
     const picker = page.waitForEvent("filechooser");
-    await button("O subir un archivo de audio").click();
+    await button("Importar audio").click();
     await (
       await picker
     ).setFiles({
@@ -503,7 +503,7 @@ try {
       for (let count = 2; count <= 3; count++) {
         await page.goto(origin + "/");
         const picker = page.waitForEvent("filechooser");
-        await button("O subir un archivo de audio").click();
+        await button("Importar audio").click();
         await (
           await picker
         ).setFiles({ name: "local.wav", mimeType: "audio/wav", buffer: wav });

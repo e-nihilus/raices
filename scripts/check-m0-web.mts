@@ -196,10 +196,10 @@ try {
         )),
     );
   await page.keyboard.press("Enter");
-  await button("Empezar a grabar en modo Entrevistar").waitFor();
+  await button("Empezar entrevista").waitFor();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Space");
-  await button("Empezar a grabar en modo Escuchar").waitFor();
+  await button("Grabar conversación").waitFor();
   console.log("keyboard, visible focus, mode OK");
   const scale = async (screen) => {
     await page.evaluate(() => {
@@ -262,7 +262,7 @@ try {
   await button("Recuperar preguntas omitidas").click();
   await button("Recuperar preguntas omitidas").waitFor({ state: "hidden" });
   await scale("home");
-  await button("Empezar a grabar en modo Escuchar").click();
+  await button("Grabar conversación").click();
   await button("Terminar y guardar recuerdo").waitFor();
   await page.waitForTimeout(1400);
   await scale("record");
@@ -613,7 +613,7 @@ try {
   await page.goto(web + "/settings");
   await button("Información personal").waitFor();
   await button("Privacidad y permisos").click();
-  await page.getByText("Fichas que comparto",{exact:true}).waitFor();
+  await page.getByText("Fichas que comparto", { exact: true }).waitFor();
   await button("Volver").click();
   await button("Familia y conexiones").waitFor();
   if (process.env.EXPO_PUBLIC_ENABLE_PILOTS === "true") {
@@ -664,8 +664,9 @@ try {
     await button("Empezar selección manual").waitFor();
     console.log("M6 · revisión, límites, selección manual y revocación OK");
   } else {
-    if(await button("Pruebas de archivo y voces").count())throw Error("Pruebas visibles en producción");
-    await page.goto(web+"/pilots");
+    if (await button("Pruebas de archivo y voces").count())
+      throw Error("Pruebas visibles en producción");
+    await page.goto(web + "/pilots");
     await button("Información personal").waitFor();
   }
   // Isolate this flow from the preceding scenarios' per-minute request quota.
@@ -762,7 +763,8 @@ try {
   process.env.AUTH_EMAIL_FROM = "test@example.org";
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
-    if (input !== "https://api.resend.com/emails") return originalFetch(input, init);
+    if (input !== "https://api.resend.com/emails")
+      return originalFetch(input, init);
     otp = JSON.parse(String(init?.body)).text.match(/\d{8}/)[0];
     return Response.json({ id: "mock" });
   };
@@ -773,7 +775,7 @@ try {
   globalThis.fetch = originalFetch;
   await page.getByPlaceholder("Código de 8 cifras").fill(otp);
   await page.getByPlaceholder("Nueva contraseña").fill(randomUUID());
-  await page.getByRole("button", {name: "Crear cuenta",exact: true}).click();
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
   await button("Escuchar").waitFor();
   console.log("Alta OK");
 } catch (e) {

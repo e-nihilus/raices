@@ -456,6 +456,7 @@ test("al reabrir, solo la cuenta propietaria lee la operación y la copia planif
     id,
     duration: 12,
     bookmarks: [2, 8],
+    recordingNotes: [{ at: 2, text: "anotación privada" }],
     participantIds: ["persona privada"],
   };
   const vault = boot();
@@ -474,6 +475,7 @@ test("al reabrir, solo la cuenta propietaria lee la operación y la copia planif
     );
   });
   assert(!values.get(key)!.includes("persona privada"));
+  assert(!values.get(key)!.includes("anotación privada"));
   const reopened = boot();
   await reopened.migratePrivate("a");
   assert.equal(await reopened.readPrivate(takeKey("b")), null);
@@ -504,4 +506,13 @@ test("una migración antigua espera a verificar reproducción antes de retirar e
   });
   assert.equal(attempts, 2);
   assert(!files.has(audio));
+});
+
+test("los favoritos pertenecen a la cuenta y no figuran en el índice público", async () => {
+  const { boot, values } = fixture();
+  const key = "origins-favorites-v1/a";
+  await boot().writePrivate("a", key, '["recuerdo-privado"]');
+  assert(!values.get(key)?.includes("recuerdo-privado"));
+  assert.equal(await boot().readPrivate(key), '["recuerdo-privado"]');
+  await assert.rejects(boot().writePrivate("b", key, "[]"), /cuenta/);
 });

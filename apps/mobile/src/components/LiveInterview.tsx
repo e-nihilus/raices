@@ -21,7 +21,7 @@ const labels = {
 };
 type Phase = keyof typeof labels;
 
-export function LiveInterview({ onClassic }: { onClassic: () => void }) {
+export function LiveInterview({ onClassic, participants }: { onClassic: () => void; participants: string[] }) {
   const lib = useLibrary();
   const [phase, setPhase] = useState<Phase>("idle");
   const [running, setRunning] = useState(false);
@@ -145,6 +145,7 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
             event.uri,
             event.seconds,
             mime.current,
+            participants,
             !stopping.current,
           );
           setPhase("idle");

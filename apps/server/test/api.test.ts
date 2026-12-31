@@ -1,3 +1,4 @@
+import { writeMarks } from "@raices/shared";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -28,13 +29,14 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       "INSERT INTO people(id,name,family_id) SELECT ?, 'Ivo', id FROM families",
       [participant],
     );
+    const recordingNotes = [{ at: 4.25, text: "Rosa, julio de 1968" }];
     const form = () => {
       const body = new FormData();
       body.append("id", id);
       body.append("participantIds", JSON.stringify([participant, participant]));
       body.append("title", "La infancia");
       body.append("duration", "12");
-      body.append("bookmarks", "[]");
+      body.append("bookmarks", writeMarks({ bookmarks: [], recordingNotes }));
       body.append("createdAt", "2026-12-12T16:18:00.000Z");
       body.append(
         "audio",
@@ -64,6 +66,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       200,
     );
     const library = await (await fetch(`${url}/library`, { headers })).json();
+    assert.deepEqual(library.conversations[0].recordingNotes, recordingNotes);
     assert.deepEqual(library.conversations[0].participantIds, [participant]);
     assert.deepEqual(library.conversations[0].speakers, []);
     assert.equal(library.conversations.length, 1);
@@ -194,6 +197,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       403,
     );
     const exported = await (await fetch(`${url}/export`, { headers })).json();
+    assert.deepEqual(exported.conversations[0].recordingNotes, recordingNotes);
     assert.equal(exported.conversations[0].title, "La infancia");
     assert.equal(
       (

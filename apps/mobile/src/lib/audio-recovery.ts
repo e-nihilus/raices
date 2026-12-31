@@ -1,4 +1,4 @@
-import type { Conversation } from "@raices/shared";
+import { recordingNotesSchema, type Conversation } from "@raices/shared";
 import { Platform } from "react-native";
 import { recoverySource } from "./audio-files";
 import { audioRef } from "./vault-format";
@@ -26,6 +26,11 @@ export function checkMetadata(item: Conversation, saved: Conversation) {
     item.bookmarks.some(
       (at) => !Number.isFinite(at) || at < 0 || at > item.duration + 1,
     ) ||
+    (item.recordingNotes !== undefined &&
+      (!recordingNotesSchema.safeParse(item.recordingNotes).success ||
+        item.recordingNotes.some((note) => note.at > item.duration + 1))) ||
+    JSON.stringify(saved.recordingNotes) !==
+      JSON.stringify(item.recordingNotes) ||
     !Array.isArray(item.participantIds) ||
     item.participantIds.some((id) => typeof id !== "string" || !id) ||
     saved.id !== item.id ||

@@ -2,6 +2,7 @@
 // Never infer deletion from a missing session or an unsuccessful HTTP request.
 export const takePrefix = "origins-take-v1/";
 export const takeKey = (user: string) => takePrefix + user;
+export const favoritesKey = (user: string) => "origins-favorites-v1/" + user;
 export const draftKey = (user: string) => "origins-interview-v1/" + user;
 export const libraryKey = (user: string) => "raices-library-" + user + "-v1";
 export const watchPrefix = "origins-deletion-watch-v1/";
@@ -58,6 +59,7 @@ export function localCleanup(
       libraryKey(user),
       draftKey(user),
       takeKey(user),
+      favoritesKey(user),
       "origins-skipped-v1/" + user,
       ...(await store.getAllKeys()).filter((k) =>
         k.startsWith("origins-history-pilot-v1/" + user + "/"),

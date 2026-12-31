@@ -12,7 +12,7 @@ export type ListenCommand =
   | { type: "play"; url: string };
 export type ListenEvent =
   | { type: "wake"; state: WakeState; reason?: string }
-  | { type: "clock"; ms: number; paused: boolean; level: number }
+  | { type: "clock"; ms: number; paused: boolean; level?: number; inputRevision?: number }
   | {
       type: "clip";
       audio: string;
@@ -126,6 +126,7 @@ function play(url){
   player.play().catch(fail);
   setTimeout(()=>{if(id===ticket&&player&&!active)fail()},15000);
 }
+let inputId, inputRevision=0, inputDue=0;
 function tick(){
   if(pausedAt!=null||closed)return;
   if(analyser){
@@ -136,7 +137,16 @@ function tick(){
   }
   if(turnState==='waiting'&&performance.now()>=deadline)cancel();
   if(auto&&now()-active.start*1000>28000)cancel('La captura de la pregunta se interrumpió.');
-  emit({type:'clock',ms:now(),paused:false,level});
+  const ms=now();
+  if(ms>=inputDue){
+    inputDue=ms+3000;
+    try{
+      const id=stream.getAudioTracks()[0]?.getSettings?.().deviceId;
+      if(id && inputId && inputId!==id)inputRevision++;
+      if(id)inputId=id;
+    }catch{}
+  }
+  emit({type:'clock',ms,paused:false,level:analyser && ctx.state==='running'?level:undefined,inputRevision});
 }
 function finish(reason){
   if(closed)return;

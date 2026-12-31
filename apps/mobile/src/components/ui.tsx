@@ -135,6 +135,7 @@ export function Button({
   label,
   onPress,
   icon,
+  expanded,
   secondary = false,
   destructive = false,
   disabled = false,
@@ -144,6 +145,7 @@ export function Button({
   label: string;
   onPress: () => void;
   icon?: React.ComponentProps<typeof Feather>["name"];
+  expanded?: boolean;
   secondary?: boolean;
   destructive?: boolean;
   disabled?: boolean;
@@ -160,7 +162,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      accessibilityState={{ disabled: disabled || loading, busy: loading, expanded }}
+      aria-expanded={expanded}
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed }) => [
@@ -280,6 +283,21 @@ export function Badge({
     </View>
   );
 }
+export function RecordingNoticeLine({ quality }: {
+  quality: NonNullable<ReturnType<typeof useLibrary>["recordingQuality"]>;
+}) {
+  const { palette } = useDevice();
+  const message = React.useSyncExternalStore(quality.subscribe, quality.snapshot, quality.snapshot);
+  return message ? (
+    <View style={[styles.row, {paddingHorizontal: 12, paddingVertical: 8, backgroundColor: palette.warm, borderRadius: 12}]}>
+      <Icon name="info" size={18} color={palette.warning} />
+      <Copy kind="small" accessibilityLiveRegion="polite" style={{flex: 1, color: palette.warning}}>
+        {message}
+      </Copy>
+    </View>
+  ) : null;
+}
+
 type RecordingBarProps = { beforeOpen?: (open: () => void) => void };
 
 export function RecordingBar(props: RecordingBarProps) {
@@ -387,6 +405,7 @@ function RecordingControls({ beforeOpen }: RecordingBarProps) {
           </>
         )}
       </View>
+      {ready && !confirm && lib.recordingQuality && <RecordingNoticeLine quality={lib.recordingQuality} />}
       {ready && confirm && (
         <View style={{ padding: 12, gap: 8 }}>
           <Button

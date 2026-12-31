@@ -1,7 +1,16 @@
-import type { Conversation } from "@raices/shared";
-import { useDevice } from "../../state/DevicePreferences";
+import { Choices, GuestOptions, Option } from "../../components/MemoryOptions";
+import { useMemoryFavorites } from "../../state/useMemoryFavorites";
+import {
+  historicalDates,
+  interviewees,
+  organize,
+  selectMemories,
+  unrestricted,
+  type Order,
+  type Group,
+} from "../../lib/memory-organization";
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import {
   Field as TextInput,
   Badge,
@@ -14,17 +23,25 @@ import {
 } from "../../components/ui";
 import { MemoryCard } from "../../components/MemoryCard";
 import {
+  memoryExcerpt,
   groupMemories,
   memoryResults,
   type MemoryFilter,
 } from "../../lib/memory-filters";
 import { router } from "expo-router";
 import { useLibrary } from "../../state/LibraryProvider";
-function renderMemory({ item }: { item: Conversation }) {
-  return <MemoryCard memory={item} />;
-}
 export default function Memories() {
-  const { palette } = useDevice();
+  const { demo, user } = useLibrary();
+  const owner = demo ? "demo" : (user ?? "local");
+  return <Collection key={owner} owner={owner} />;
+}
+
+function Collection({ owner }: { owner: string }) {
+  const favorites = useMemoryFavorites(owner);
+  const [order, setOrder] = useState<Order>("recorded");
+  const [group, setGroup] = useState<Group>("none");
+  const [options, setOptions] = useState(false);
+  const [selection, setSelection] = useState(unrestricted);
   const lib = useLibrary();
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState<MemoryFilter>("all");
@@ -41,16 +58,66 @@ export default function Memories() {
         if (claim.certainty !== "confirmed") count++;
     return count;
   }, [groups]);
-  const { list, state } = useMemo(
+  const { list: matches, state } = useMemo(
     () => memoryResults(groups, filter, query, lib.index.matchesMemory),
     [groups, filter, query, lib.index],
   );
+  const people = lib.index.people;
+  const guests = useMemo(
+    () => interviewees(groups.all, people),
+    [groups, people],
+  );
+  if (selection.person && !guests.some((p) => p.id === selection.person))
+    setSelection({ ...selection, person: "" });
+  const dates = useMemo(
+    () =>
+      order === "historical" ? historicalDates(lib.data, lib.index) : undefined,
+    [order, lib.data, lib.index],
+  );
+  const list = useMemo(
+    () => selectMemories(matches, selection, favorites.ids),
+    [matches, selection, favorites.ids],
+  );
+  const rows = useMemo(
+    () => organize(list, group, people, selection.person, dates),
+    [list, group, people, selection.person, dates],
+  );
+  const guest = people.get(selection.person);
+  const restricted =
+    !!guest || selection.favoritesOnly || selection.highlightsOnly;
+  const summary = [
+    dates ? "Fecha histórica" : "",
+    group === "period"
+      ? "Por periodo"
+      : group === "person"
+        ? "Por persona"
+        : "",
+    guest?.name,
+    selection.favoritesOnly ? "Favoritos" : "",
+    selection.highlightsOnly ? "Con destacados" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <Screen
       list={{
-        data: list,
-        keyExtractor: (memory) => memory.id,
-        renderItem: renderMemory,
+        data: rows,
+        keyExtractor: (row) => row.key,
+        renderItem: ({ item }) => (
+          <View style={{ gap: 10 }}>
+            {!!item.heading && <Copy kind="heading">{item.heading}</Copy>}
+            <MemoryCard
+              memory={item.memory}
+              organization={{
+                date: item.date,
+                excerpt: memoryExcerpt(item.memory, query, people),
+                favorite: favorites.ids.has(item.memory.id),
+                ready: favorites.ready,
+                toggle: () => void favorites.toggle(item.memory.id),
+              }}
+            />
+          </View>
+        ),
         ListFooterComponent: lib.demo ? null : (
           <Button
             secondary
@@ -89,41 +156,110 @@ export default function Memories() {
         />
         <View style={[styles.row, { gap: 8, flexWrap: "wrap" }]}>
           {filters.map(([key, label]) => (
-            <Pressable
+            <Option
               key={key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: filter === key }}
+              selected={filter === key}
               onPress={() => setFilter(key)}
-              style={{
-                paddingVertical: 12,
-                paddingHorizontal: 10,
-                minHeight: 48,
-                borderRadius: 12,
-                backgroundColor: filter === key ? colors.primary : palette.soft,
-              }}
-            >
-              <Copy
-                kind="small"
-                style={{
-                  fontSize: 14,
-                  fontFamily: "JakartaSemi",
-                  color: filter === key ? "white" : colors.primary,
-                }}
-              >
-                {label} ({groups[key].length})
-              </Copy>
-            </Pressable>
+              label={label + " (" + groups[key].length + ")"}
+            />
           ))}
         </View>
+        {!!groups.all.length && (
+          <>
+            <Button
+              secondary
+              icon="sliders"
+              expanded={options}
+              label={options ? "Cerrar opciones" : "Ordenar y filtrar"}
+              onPress={() => setOptions(!options)}
+            />
+            {options && (
+              <>
+                <Choices<Order>
+                  label="Ordenar por"
+                  choices={[
+                    ["recorded", "Grabación"],
+                    ["historical", "Fecha histórica"],
+                  ]}
+                  value={order}
+                  change={setOrder}
+                />
+                <Copy kind="small">
+                  {dates
+                    ? "Se usa la primera fecha documentada en la cronología. Los recuerdos sin fecha aparecen al final."
+                    : "Primero las grabaciones más recientes."}
+                </Copy>
+                <Choices<Group>
+                  label="Agrupar por"
+                  choices={[
+                    ["none", "Sin agrupar"],
+                    ["period", dates ? "Década" : "Mes"],
+                    ["person", "Persona"],
+                  ]}
+                  value={group}
+                  change={setGroup}
+                />
+                {group === "person" && (
+                  <Copy kind="small">
+                    Cada recuerdo aparece bajo cada participante y se cuenta una
+                    sola vez.
+                  </Copy>
+                )}
+                {!!guests.length && (
+                  <GuestOptions
+                    guests={guests}
+                    value={selection.person}
+                    change={(person) => setSelection({ ...selection, person })}
+                  />
+                )}
+                <View style={[styles.row, { flexWrap: "wrap" }]}>
+                  <Option
+                    label="Favoritos"
+                    selected={selection.favoritesOnly}
+                    onPress={() =>
+                      setSelection({
+                        ...selection,
+                        favoritesOnly: !selection.favoritesOnly,
+                      })
+                    }
+                  />
+                  <Option
+                    label="Con destacados"
+                    selected={selection.highlightsOnly}
+                    onPress={() =>
+                      setSelection({
+                        ...selection,
+                        highlightsOnly: !selection.highlightsOnly,
+                      })
+                    }
+                  />
+                </View>
+                <Copy kind="small">
+                  Los favoritos se guardan en este dispositivo para esta cuenta.
+                </Copy>
+                <Button
+                  label="Ver resultados"
+                  icon="check"
+                  onPress={() => setOptions(false)}
+                />
+              </>
+            )}
+            {!options && !!summary && <Copy kind="small">{summary}</Copy>}
+            {!!favorites.error && (
+              <Copy accessibilityRole="alert">{favorites.error}</Copy>
+            )}
+          </>
+        )}
       </View>
-      {state === "noFailures" && (
+      {state === "noFailures" && !restricted && (
         <Copy kind="small">No hay recuerdos con errores de análisis.</Copy>
       )}
-      {!!query.trim() && list.length > 0 && (
-        <Copy kind="small" accessibilityLiveRegion="polite">
-          {list.length === 1 ? "1 resultado" : list.length + " resultados"}
-        </Copy>
-      )}
+      {(!!query.trim() || restricted || group !== "none") &&
+        list.length > 0 && (
+          <Copy kind="small" accessibilityLiveRegion="polite">
+            {list.length === 1 ? "1 resultado" : list.length + " resultados"}
+          </Copy>
+        )}
       {state === "noMatch" && (
         <Empty
           title="No encontramos ese recuerdo"
@@ -137,15 +273,18 @@ export default function Memories() {
           }
         />
       )}
-      {state === "filtered" && (
+      {(state === "filtered" || (matches.length > 0 && !list.length)) && (
         <Empty
           title="No hay coincidencias con este filtro"
-          text="Hay recuerdos que coinciden con tu búsqueda en otros grupos."
+          text="Prueba a quitar los filtros. Se conservará la búsqueda."
           action={
             <Button
               label="Quitar filtro"
               icon="x"
-              onPress={() => setFilter("all")}
+              onPress={() => {
+                setFilter("all");
+                setSelection(unrestricted);
+              }}
             />
           }
         />

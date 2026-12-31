@@ -162,6 +162,7 @@ export function useListenVoice(
         durationMillis: e.ms,
         isRecording: !e.paused,
         metering: e.level,
+        inputRevision: e.inputRevision,
       });
     } else if (e.type === "ranges") ranges.current = e.ranges;
     else if (e.type === "turn") {

@@ -1107,7 +1107,7 @@ export function createApp(db: Sql) {
       const createdAt = req.body.createdAt
         ? z.iso.datetime({ offset: true }).parse(req.body.createdAt)
         : new Date().toISOString();
-      const marks = readMarks(req.body.bookmarks || "[]");
+      const marks = readMarks(req.body.bookmarks || "[]", duration);
       const mime = req.file.mimetype;
       if (
         ![

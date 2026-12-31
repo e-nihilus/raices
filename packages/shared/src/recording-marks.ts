@@ -1,6 +1,20 @@
 import { z } from "zod";
 import type { Segment } from "./index.ts";
 
+export const noteTextLimit = 200;
+export const noteCountLimit = 100;
+export const recordingNotesSchema = z
+  .array(
+    z
+      .object({
+        at: z.number().nonnegative(),
+        text: z.string().trim().min(1).max(noteTextLimit),
+      })
+      .strict(),
+  )
+  .max(noteCountLimit);
+export type RecordingNote = z.infer<typeof recordingNotesSchema>[number];
+
 const times = z.array(z.number().nonnegative()).max(100);
 const range = z
   .object({
@@ -21,25 +35,37 @@ const schema = z.union([
       version: z.literal(1),
       bookmarks: times,
       assistantRanges: z.array(range).max(500),
+      recordingNotes: recordingNotesSchema.optional(),
     })
     .strict(),
 ]);
-export function readMarks(raw: string) {
+export function readMarks(raw: string, duration?: number) {
   const value = schema.parse(JSON.parse(raw));
   if (Array.isArray(value))
     return { bookmarks: value, assistantRanges: undefined };
-  return { bookmarks: value.bookmarks, assistantRanges: value.assistantRanges };
+  if (duration !== undefined && value.recordingNotes?.length)
+    z.array(z.number().max(duration + 1)).parse(
+      value.recordingNotes.map((note) => note.at),
+    );
+  const { bookmarks, assistantRanges, recordingNotes } = value;
+  return {
+    bookmarks,
+    assistantRanges,
+    ...(recordingNotes?.length && { recordingNotes }),
+  };
 }
 export function writeMarks(c: {
   bookmarks: number[];
   assistantRanges?: AssistantRange[];
+  recordingNotes?: RecordingNote[];
 }) {
   return JSON.stringify(
-    c.assistantRanges?.length
+    c.assistantRanges?.length || c.recordingNotes?.length
       ? {
           version: 1,
           bookmarks: c.bookmarks,
-          assistantRanges: c.assistantRanges,
+          assistantRanges: c.assistantRanges ?? [],
+          ...(c.recordingNotes?.length && { recordingNotes: c.recordingNotes }),
         }
       : c.bookmarks,
   );

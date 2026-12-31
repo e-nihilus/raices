@@ -27,7 +27,8 @@ import { AudioPlayer } from "../../components/AudioPlayer";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
 import { shareAudio } from "../../lib/audio-files";
-import { MemoryReview, VoiceEditor } from "../../components/ConversationReview";
+import { SavedNotes } from "../../components/RecordingNotes";
+import { MemoryParticipants, MemoryReview, VoiceEditor } from "../../components/ConversationReview";
 import { speakerContext, voiceMap } from "../../lib/speaker-review";
 import {IdentityReview} from "../../components/IdentityReview";
 function ClaimAction({
@@ -153,6 +154,10 @@ export default function Memory() {
           <Copy style={{ color: colors.muted }}>
             {c.summary || "Todavía no hay un resumen disponible."}
           </Copy>
+          <SavedNotes
+            notes={c.recordingNotes}
+            seek={playable && !c.demo ? time => setSeek({ time, nonce: Date.now() }) : undefined}
+          />
           {highlights.length > 0 && (
             <View style={{gap:10}}>
               <Copy kind="heading">Momentos destacados</Copy>
@@ -167,6 +172,7 @@ export default function Memory() {
               })}
             </View>
           )}
+          <MemoryParticipants key={"participants-" + c.id} c={c} />
           <SourceContrast conversation={c}/>
           {!c.demo&&c.status!=="local"&&<MemoryReview c={c} seek={time=>setSeek({time,nonce:Date.now()})}/>}
           {!!c.pendingPeople?.length && <Card>

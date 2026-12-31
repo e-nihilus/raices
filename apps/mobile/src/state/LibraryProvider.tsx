@@ -1,3 +1,5 @@
+import { createRecordingNotes } from "../lib/recording-notes";
+import { useRecordingQuality } from "./useRecordingQuality";
 import { createRecordingClock } from "../lib/recording-clock";
 import { createLibraryReader } from "../lib/library-index";
 import { applySync, markChanged, offlineRequest, retiredCopies, type CachedLibrary } from "../lib/library-sync";
@@ -63,6 +65,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     [user, setUser] = useState<string | null>(null),
     username = account?.username ?? null,
     [aiConfigured, setAiConfigured] = useState<boolean>();
+  const [recordingNotes] = useState(createRecordingNotes);
   const [participantIds,setParticipantIds]=useState<string[]>([]);
   const current = useRef(data);
   const [indexesFor] = useState(createLibraryReader);
@@ -290,7 +293,12 @@ function useLibraryState(account: Account|null, initialError:string) {
           const prefs = preferencesSchema.parse(await request("/preferences", {}, 8000));
           if (generation !== scope.current || prefs.aiConsent !== "v1" || !prefs.autoSend) return;
         }
-        const result = await uploadConversation(c);
+        // Include participant edits queued just before the upload lock.
+        await commitQueue.current;
+        if (generation !== scope.current) return;
+        const pending = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(c.id);
+        if (pending?.status !== "local") return;
+        const result = await uploadConversation(pending);
         if (generation !== scope.current) return;
         const latest = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(c.id);
         if (latest && latest.title !== c.title)
@@ -319,6 +327,7 @@ function useLibraryState(account: Account|null, initialError:string) {
   const audioSave = useAudioSave({
     owner: user ?? "local", scope, commit, warn: setError,
     saved: (item, allowSend) => {
+      recordingNotes.reset();
       setDemo(false);
       setParticipantIds([]);
       if (allowSend && apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
@@ -350,6 +359,7 @@ function useLibraryState(account: Account|null, initialError:string) {
         if(identity)draft=!!(await readPrivate(draftKey(owner)));
       }
       if (generation !== scope.current) return;
+      setParticipantIds([]);
       cacheKey.current = key;
       current.current = saved ? JSON.parse(saved) : empty;
       if (pending) restore(pending, current.current);
@@ -372,6 +382,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     mimeType: string,
     options: {
       interview?: boolean;
+      participants?: string[];
       assistantRanges?: Conversation["assistantRanges"];
       subject?: string;
       defer?: boolean;
@@ -380,18 +391,20 @@ function useLibraryState(account: Account|null, initialError:string) {
     title: options.interview ? "Una entrevista familiar" : "Una conversación familiar",
     duration, status: "local", summary: "", error: null, mimeType,
     segments: [], claims: [], events: [],
+    recordingNotes: options.interview ? undefined : recordingNotes.forSave(),
     bookmarks: options.interview ? [] : marks.current.map(mark => mark.at),
-    assistantRanges: options.assistantRanges, participantIds,
+    assistantRanges: options.assistantRanges, participantIds: options.participants ?? participantIds,
   }, options.subject, options.defer);
   const pilot = recordingPilot(process.env.EXPO_PUBLIC_LISTEN_PILOT, Platform.OS, demo ? null : user, __DEV__);
   const marks = useRef<Mark[]>([]);
   const [markMessage,setMarkMessage] = useState("");
   function resetMarks() {
+    recordingNotes.reset();
     marks.current = [];
     setBookmarks([]);
     setMarkMessage("");
   }
-  function bookmark(action: MarkAction, at: number, byVoice = true) {
+  function bookmark(action: MarkAction | "remove", at: number, byVoice = true) {
     const result = updateMarks(marks.current, action, at, byVoice);
     marks.current = result.marks;
     setBookmarks(result.marks.map(mark => mark.at));
@@ -415,20 +428,22 @@ function useLibraryState(account: Account|null, initialError:string) {
   const voice=useListenVoice(data,user,async clip=>{
     setRecording(false);
     await save(clip.uri, clip.seconds, clip.mime, { assistantRanges: clip.ranges });
-  },setError,()=>setRecording(false),bookmark);
+  },setError,()=>{resetMarks();setParticipantIds([]);setRecording(false);},bookmark);
   const recordingClock = voice.active ? voice.clock : clock;
+  const recordingQuality = useRecordingQuality(recording, recordingClock, recorder, voice.active);
   useEffect(() => {
     if (!recording || voice.active) return;
     const timer = setInterval(() => clock.publish(recorder.getStatus()), 250);
     return () => clearInterval(timer);
   }, [clock, recorder, recording, voice.active]);
-  const start = async (mode: "listen" | "interview" = "listen", {handsFree=false,subject,session=false}:{handsFree?:boolean;subject?:string;session?:boolean}={}) => {
+  const start = async (mode: "listen" | "interview" = "listen", {handsFree=false,subject,session=false, separate=false}:{handsFree?:boolean;subject?:string;session?:boolean;separate?:boolean}={}) => {
     if (audioSave.showPending() || actionLock.current) return;
     if (mode === "interview") {
       if (recording) throw new Error("Termina primero la grabación en curso");
       const health = await request<{ interviewConfigured: boolean; liveInterviewConfigured?: boolean }>("/health");
       if (!health.liveInterviewConfigured && !health.interviewConfigured) throw new Error("Configura OpenAI y ElevenLabs en el servidor para usar la entrevista");
       // Expo refreshes generated route types when the development server starts.
+      if (separate) setParticipantIds([]);
       router.push("/interview" as Href);
       return;
     }
@@ -463,6 +478,7 @@ function useLibraryState(account: Account|null, initialError:string) {
       resetMarks();
       await recorder.prepareToRecordAsync();
       recordingSubject.current=subject;
+      if (subject || separate || demo) setParticipantIds([]);
       recorder.record();
       clock.publish(recorder.getStatus());
       setRecording(true);
@@ -512,10 +528,39 @@ function useLibraryState(account: Account|null, initialError:string) {
       if ((file.size || 0) > 100 * 1024 * 1024)
         throw new Error("El archivo debe ocupar menos de 100 MB");
       if (!recording) resetMarks();
-      await save(file.uri, 0, file.mimeType || "audio/mp4", { subject });
+      await save(file.uri, 0, file.mimeType || "audio/mp4", { subject, participants: subject || demo ? [] : participantIds });
     } finally {
       actionLock.current = false;
     }
+  };
+  const changeParticipant = async (id: string, personId: string, selected: boolean) => {
+    if (uploading.current.has(id)) throw Error("Espera a que termine la subida.");
+    const generation = scope.current;
+    const c = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(id);
+    if (!c || c.demo) throw Error("Recuerdo no disponible.");
+    if (c.status !== "local") {
+      await request(`/conversations/${id}/review`, {
+        method: "PUT",
+        body: JSON.stringify({ kind: "participant", personId, selected }),
+      });
+      if (generation === scope.current) await refresh();
+      return;
+    }
+    await commit(previous => {
+      const index = indexesFor(loadedIdentity.current ?? null, previous);
+      const item = index.conversations.get(id);
+      if (item?.status !== "local" || (selected && !index.people.has(personId)))
+        throw Error("El recuerdo o los participantes han cambiado. Revisa la selección.");
+      const ids = new Set(item.participantIds);
+      if (selected) ids.add(personId);
+      else ids.delete(personId);
+      if (ids.size > 200) throw Error("Puedes elegir hasta 200 participantes.");
+      return {
+        ...previous,
+        conversations: previous.conversations.map(row =>
+          row.id === id ? { ...row, participantIds: [...ids] } : row),
+      };
+    });
   };
   const rename = async (id: string, title: string) => {
     const c = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(id);
@@ -677,6 +722,8 @@ function useLibraryState(account: Account|null, initialError:string) {
     uploadingIds,
     recording,
     recordingClock,
+    recordingQuality,
+    recordingNotes,
     voice,
     user,
     username,
@@ -686,13 +733,14 @@ function useLibraryState(account: Account|null, initialError:string) {
     refresh,
     refreshAfterSave,
     audioSave,
-    saveLiveInterview: (uri: string, duration: number, mime: string, defer = false) =>
-      save(uri, duration, mime, { interview: true, defer }),
+    saveLiveInterview: (uri: string, duration: number, mime: string, participants: string[], defer = false) =>
+      save(uri, duration, mime, { interview: true, participants, defer }),
     saveCouple,
     start,
     finish: () => stopRecording(false),
     discardRecording: () => stopRecording(true),
     importAudio,
+    changeParticipant,
     rename,
     remove,
     exportData,
@@ -703,7 +751,9 @@ function useLibraryState(account: Account|null, initialError:string) {
     resume: voice.active?voice.resume:() => recorder.record(),
     pilot,
     markMessage,
-    undoBookmark: () => bookmark("undo", recordingClock.sample().durationMillis / 1000, false),
+    removeBookmark: (at: number) => {
+      if (recording && !actionLock.current) bookmark("remove", at, false);
+    },
   };
 }
 type Context = ReturnType<typeof useLibraryState>;

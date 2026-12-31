@@ -1,7 +1,15 @@
 import { Platform } from "react-native";
 import { Copy } from "./ui";
 
-export function RecordingNotice() {
+export function RecordingNotice({ compact = false }: { compact?: boolean }) {
+  if (compact)
+    return (
+      <Copy kind="small" style={{ fontSize: 14, lineHeight: 20 }}>
+        {Platform.OS === "web"
+          ? "Si cierras o recargas la pestaña antes de guardar, puedes perder el audio."
+          : "Si cierras Origins antes de guardar, puedes perder el audio."}
+      </Copy>
+    );
   return (
     <Copy kind="small">
       {Platform.OS === "web"

@@ -12,7 +12,9 @@ export function markCommand(text: string): MarkAction | undefined {
     .replace(/^por favor /, "")
     .replace(/ por favor$/, "");
   if (
-    /^(?:recuerda este momento|marca este momento|marca un hito|guarda este momento)$/.test(command)
+    /^(?:recuerda este momento|marca este momento|marca un hito|guarda este momento)$/.test(
+      command,
+    )
   )
     return "mark";
   if (
@@ -27,12 +29,20 @@ export function markCommand(text: string): MarkAction | undefined {
 // remove a mark added by hand while the transcription was in flight.
 export function updateMarks(
   marks: Mark[],
-  action: MarkAction,
+  action: MarkAction | "remove",
   at: number,
   voice: boolean,
 ) {
   if (!Number.isFinite(at) || at < 0)
     return { marks, message: "No se pudo localizar el momento." };
+  if (action === "remove") {
+    if (voice || !marks.some((mark) => mark.at === at))
+      return { marks, message: "No se pudo localizar la marca." };
+    return {
+      marks: marks.filter((mark) => mark.at !== at),
+      message: "Marca de " + formatTime(at) + " eliminada.",
+    };
+  }
   if (action === "undo") {
     const last = marks.at(-1);
     if (!last || (voice && (!last.voice || last.at > at)))

@@ -43,6 +43,27 @@ test("Las marcas evitan duplicados, conservan el instante y protegen la marca ma
   }));
   assert.equal(updateMarks(full, "mark", 4000, true).marks, full);
 });
+test("Quitar una marca concreta conserva las demás aunque llegue una marca de voz atrasada", () => {
+  const manual = updateMarks([], "mark", 12.25, false).marks;
+  const next = updateMarks(manual, "mark", 18, false).marks;
+  const mixed = updateMarks(next, "mark", 8.5, true).marks;
+  assert.equal(updateMarks(mixed, "remove", 12.25, true).marks, mixed);
+  const removed = updateMarks(mixed, "remove", 12.25, false);
+  assert.deepEqual(removed.marks, [
+    { at: 8.5, voice: true },
+    { at: 18, voice: false },
+  ]);
+  assert.match(removed.message, /00:12/);
+  assert.equal(
+    updateMarks(removed.marks, "remove", 12.25, false).marks,
+    removed.marks,
+  );
+  assert.equal(
+    updateMarks(removed.marks, "undo", 20, true).marks,
+    removed.marks,
+  );
+});
+
 test("El piloto limita capacidades por plataforma, cuenta y grupo estable", () => {
   const config = "web=wake:50,ios=button,android=text";
   assert.equal(recordingPilot(config, "web", "d", false).wake, true);

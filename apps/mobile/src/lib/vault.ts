@@ -9,6 +9,7 @@ import {
 } from "./vault-format";
 import {
   draftKey,
+  favoritesKey,
   libraryKey,
   isManagedAudio,
   takeKey,
@@ -214,6 +215,7 @@ export function createVault<Secret, D extends Folder>(
     return (
       key === libraryKey(user) ||
       key === draftKey(user) ||
+      key === favoritesKey(user) ||
       key === takeKey(user) ||
       key === "origins-skipped-v1/" + user ||
       key.startsWith("origins-history-pilot-v1/" + user + "/")

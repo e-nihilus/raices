@@ -39,7 +39,6 @@ type Phase =
   "loading" | "speaking" | "ready" | "recording" | "processing" | "saving";
 
 export default function Interview() {
-  const [classic, setClassic] = useState(false);
   const lib = useLibrary();
   if (lib.audioSave.postponed)
     return (
@@ -62,11 +61,20 @@ export default function Interview() {
         <Copy>Inicia sesión para hacer una entrevista.</Copy>
       </Screen>
     );
-  if (!classic)
-    return <LiveInterview key={lib.user} onClassic={() => setClassic(true)} />;
-  return <Session key={lib.user} account={lib.user} />;
+  return <InterviewSession key={lib.user} account={lib.user} />;
 }
-function Session({ account }: { account: string }) {
+
+function InterviewSession({ account }: { account: string }) {
+  const { participantIds, setParticipantIds } = useLibrary();
+  const [selected] = useState(participantIds);
+  const [classic, setClassic] = useState(false);
+  // Both interview modes share this selection, even after leaving Home.
+  useEffect(() => { setParticipantIds([]); }, [setParticipantIds]);
+  if (!classic)
+    return <LiveInterview participants={selected} onClassic={() => setClassic(true)} />;
+  return <Session account={account} selected={selected} />;
+}
+function Session({ account, selected }: { account: string; selected: string[] }) {
   const lib = useLibrary();
   const storage = draftKey(account);
   const [natural, enable] = useState(false);
@@ -79,7 +87,7 @@ function Session({ account }: { account: string }) {
   const [draftError, setDraftError] = useState(false);
   const [recovered, setRecovered] = useState(false);
   const [notice, setNotice] = useState("");
-  const participants = useRef(lib.participantIds);
+  const participants = useRef(selected);
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
     numberOfChannels: 1,
@@ -580,7 +588,6 @@ function Session({ account }: { account: string }) {
       );
       if (direct?.original && Platform.OS === "web")
         URL.revokeObjectURL(direct.original);
-      lib.setParticipantIds([]);
       await cleanup
         .finish(account, conversationId.current, [
           ...clips.current,

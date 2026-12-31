@@ -136,7 +136,7 @@ export async function interactions(page: any, origin: string) {
   await page.getByText("Grabar", { exact: true }).last().click();
   const handsFree = process.env.BENCHMARK_HANDS_FREE === "1";
   if (handsFree) await page.getByLabel(/^Consultas con «/).click();
-  await button("Empezar a grabar en modo Escuchar").click();
+  await button("Grabar conversación").click();
   if (handsFree) await button("Usar solo el archivo").click();
   await button("Minimizar").click();
   const timer = page
@@ -207,7 +207,7 @@ export async function interactions(page: any, origin: string) {
   await page.getByLabel("Onda de sonido en pausa").waitFor();
   const [minutes, seconds] = (await counter.innerText()).split(":").map(Number);
   await button("Terminar y guardar recuerdo").click();
-  await button("Guardar título").waitFor();
+  await button("Editar título").waitFor();
   const { duration, decodedSeconds } = await page.evaluate(async () => {
     const { user } = JSON.parse(
       localStorage.getItem("raices-account-session-v1")!,
@@ -305,7 +305,10 @@ export async function lists(page: any, origin: string) {
     const { ids, peak } = await page.evaluate(
       async ({ kind, count }: { kind: string; count: number }) => {
         const seen = new Set<number>();
-        const pattern = new RegExp(kind + " ([0-9]+)");
+        // Favorite buttons also include the title. Count only the card opener.
+        const pattern = new RegExp(
+          (kind === "Recuerdo" ? "^Abrir " : "") + kind + " ([0-9]+)",
+        );
         let peak = 0;
         let viewport: HTMLElement | null = null;
         const deadline = performance.now() + 45000;
@@ -343,8 +346,16 @@ export async function lists(page: any, origin: string) {
               viewport = viewport.parentElement;
             if (!viewport) throw Error("Falta desplazamiento vertical");
             viewport.scrollTop = 0;
-          } else if (viewport) {
-            viewport.scrollTop += viewport.clientHeight * 0.55;
+          } else if (viewport && last && bounds) {
+            // A virtual list may still be mounting the next batch. Never move
+            // past the last measured row into a spacer between batches.
+            const available =
+              last.getBoundingClientRect().bottom - bounds.bottom;
+            if (available > 0)
+              viewport.scrollTop += Math.min(
+                available,
+                viewport.clientHeight * 0.55,
+              );
           }
           await new Promise(requestAnimationFrame);
         }

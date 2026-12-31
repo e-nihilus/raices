@@ -28,6 +28,29 @@ function useReview(c: Conversation) {
   return { save, people: lib.data.people };
 }
 
+export function MemoryParticipants({ c }: { c: Conversation }) {
+  const lib = useLibrary();
+  const [saving, setSaving] = useState(false);
+  const uploading = lib.uploadingIds.has(c.id);
+  if (c.demo || !lib.actualData.people.length) return null;
+  return (
+    <>
+      <Participants
+        summary
+        people={lib.actualData.people}
+        selected={c.participantIds ?? []}
+        disabled={saving || uploading}
+        toggle={(personId, selected) => {
+          setSaving(true);
+          void lib.run(() => lib.changeParticipant(c.id, personId, selected))
+            .finally(() => setSaving(false));
+        }}
+      />
+      {uploading && <Copy kind="small">Podrás editar los participantes cuando termine la subida.</Copy>}
+    </>
+  );
+}
+
 export function MemoryReview({
   c,
   seek,
@@ -35,7 +58,7 @@ export function MemoryReview({
   c: Conversation;
   seek: (time: number) => void;
 }) {
-  const { save, people } = useReview(c);
+  const { save } = useReview(c);
   const { recording } = useLibrary();
   const [show, setShow] = useState(false);
   const p = c.summaryProposal;
@@ -43,13 +66,6 @@ export function MemoryReview({
   const history = c.summaryHistory ?? [];
   return (
     <>
-      <Participants
-        people={people}
-        selected={c.participantIds ?? []}
-        toggle={(personId, selected) =>
-          void save({ kind: "participant", personId, selected })
-        }
-      />
       {p && segment && (
         <Card>
           <Copy kind="heading">Revisar la rama familiar</Copy>

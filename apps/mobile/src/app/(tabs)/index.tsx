@@ -27,6 +27,9 @@ export default function Home() {
   const [handsFree, setHandsFree] = useState(false);
   const [confirmVoice, setConfirmVoice] = useState(false);
   const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
+  const listening = mode === "listen";
+  const voiceAvailable = listening && lib.pilot.wake;
+  const voiceEnabled = voiceAvailable && handsFree;
   if (lib.recording)
     return (
       <Screen>
@@ -179,7 +182,7 @@ export default function Home() {
             }
           />
         )}
-        {lib.pilot.wake && mode === "listen" && (
+        {voiceAvailable && (
           <>
             <View style={styles.row}>
               <Pressable
@@ -226,7 +229,6 @@ export default function Home() {
             )}
           </>
         )}
-        <RecordingNotice />
         <View
           style={{
             alignSelf: "center",
@@ -240,13 +242,11 @@ export default function Home() {
             disabled={lib.busy || !lib.loaded}
             accessibilityRole="button"
             accessibilityLabel={
-              mode === "listen"
-                ? "Empezar a grabar en modo Escuchar"
-                : "Empezar a grabar en modo Entrevistar"
+              mode === "listen" ? "Grabar conversación" : "Empezar entrevista"
             }
             accessibilityState={{ disabled: lib.busy || !lib.loaded }}
             onPress={() =>
-              mode === "listen" && handsFree && lib.pilot.wake
+              voiceEnabled
                 ? setConfirmVoice(true)
                 : void lib.run(() => lib.start(mode))
             }
@@ -275,7 +275,7 @@ export default function Home() {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="O subir un archivo de audio"
+          accessibilityLabel="Importar audio"
           onPress={() => void lib.run(lib.importAudio)}
           style={[
             styles.row,
@@ -287,17 +287,6 @@ export default function Home() {
             Importar audio
           </Copy>
         </Pressable>
-        {!lib.demo && mode === "listen" && !lib.preferences.autoSend && (
-          <Copy kind="small">
-            La grabación completa se queda aquí hasta que la envíes. Las consultas de voz usan conexión mientras estén activas.
-          </Copy>
-        )}
-        {!lib.demo && mode === "interview" && (
-          <Copy kind="small">
-            En directo, OpenAI escucha tu voz y te hace preguntas. Tú decides
-            cuándo empezar.
-          </Copy>
-        )}
         <View
           style={[
             styles.row,
@@ -310,10 +299,31 @@ export default function Home() {
           ]}
         >
           <Icon name="shield" size={19} />
-          <Copy kind="small">
-            Antes de grabar, pide permiso a todos para guardar la conversación
-            familiar.
-          </Copy>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Copy kind="label" style={{ fontSize: 15, lineHeight: 21 }}>
+              Pide permiso a todos para grabar.
+            </Copy>
+            <Copy
+              kind="small"
+              accessibilityLiveRegion="polite"
+              style={{ fontSize: 15, lineHeight: 21 }}
+            >
+              {listening
+                ? lib.user && lib.preferenceStatus === "loading"
+                  ? "El audio se guarda aquí y se enviará si tienes activado el envío automático."
+                  : lib.preferences.autoSend
+                    ? "Al guardar, Origins intentará enviar el audio automáticamente para analizarlo."
+                    : "El audio completo se queda en este dispositivo hasta que lo envíes."
+                : "En directo, OpenAI recibe tu voz. Por turnos, ElevenLabs transcribe tus respuestas y OpenAI recibe el texto."}
+              {!listening &&
+                lib.preferences.autoSend &&
+                " La copia del directo se envía automáticamente."}
+              {voiceEnabled && " Las consultas de voz se envían a ElevenLabs."}
+              {!lib.preferences.keepAudio &&
+                " Tras el análisis solo se conserva el texto."}
+            </Copy>
+            <RecordingNotice compact />
+          </View>
         </View>
       </View>
       <DailyPrompt key={lib.demo ? "demo" : (lib.user ?? "local")} />

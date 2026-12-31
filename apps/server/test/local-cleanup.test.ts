@@ -29,6 +29,7 @@ function fixture() {
       draftKey(user),
       JSON.stringify({ id: user, clips, history: ["prueba"] }),
     );
+    values.set("origins-favorites-v1/" + user, '["recuerdo"]');
     values.set("origins-skipped-v1/" + user, "[]");
     values.set("origins-history-pilot-v1/" + user + "/1", "{}");
     values.set(watchPrefix + user, "receipt-" + user);
@@ -76,7 +77,9 @@ test("baja interrumpida y reanudada sin sesión, sin borrar otra cuenta", async 
     ["B/answer1", "B/answer2", "B/answer3", "B/ready", "B/local"],
   );
   assert.deepEqual([...locks], ["B"]);
-  assert.equal(values.size, 6);
+  assert.equal(values.size, 7);
+  assert(values.has("origins-favorites-v1/B"));
+  assert(!values.has("origins-favorites-v1/A"));
   assert(values.has(draftKey("B")) && values.has("origins-device-v1"));
 });
 
@@ -321,6 +324,7 @@ test("borrar la copia web de A cierra la sesión sin dar de baja la cuenta ni to
     draftKey("A"),
     takeKey("A"),
     watchPrefix + "A",
+    "origins-favorites-v1/A",
     "origins-skipped-v1/A",
     "origins-history-pilot-v1/A/1",
   ])

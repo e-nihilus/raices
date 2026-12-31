@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { moments } from "../lib/memory-organization";
 import { useDevice } from "../state/DevicePreferences";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
@@ -8,10 +10,20 @@ import { useLibrary } from "../state/LibraryProvider";
 export function MemoryCard({
   memory,
   compact = false,
+  organization,
 }: {
   memory: Conversation;
   compact?: boolean;
+  organization?: {
+    date?: string;
+    excerpt?: string;
+    favorite: boolean;
+    ready: boolean;
+    toggle: () => void;
+  };
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const highlights = organization ? moments(memory) : [];
   const { palette } = useDevice();
   const { uploadingIds } = useLibrary();
   const { label, audio, action } = memoryStatus(memory, uploadingIds);
@@ -22,17 +34,22 @@ export function MemoryCard({
         : "Abre el recuerdo para consultar el error y cómo recuperar la grabación."
       : undefined;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[`Abrir ${memory.title}`, label, audio]
-        .filter(Boolean)
-        .join(". ")}
-      accessibilityHint={hint}
-      onPress={() =>
-        router.push({ pathname: "/memory/[id]", params: { id: memory.id } })
-      }
-    >
-      <Card style={{ padding: compact ? 12 : 16, gap: 12 }}>
+    <Card style={{ padding: compact ? 12 : 16, gap: 12 }}>
+      <Pressable
+        style={{ gap: 12 }}
+        accessibilityRole="button"
+        accessibilityLabel={[`Abrir ${memory.title}`, label, audio]
+          .filter(Boolean)
+          .join(". ")}
+        accessibilityHint={
+          [hint, organization?.date, organization?.excerpt]
+            .filter(Boolean)
+            .join(". ") || undefined
+        }
+        onPress={() =>
+          router.push({ pathname: "/memory/[id]", params: { id: memory.id } })
+        }
+      >
         <View style={styles.row}>
           <View
             style={{
@@ -72,10 +89,18 @@ export function MemoryCard({
           </View>
           <Icon name="chevron-right" size={20} />
         </View>
-        {!compact && !!memory.summary && (
-          <Copy numberOfLines={2} style={{ color: colors.muted }}>
-            {memory.summary}
-          </Copy>
+        {organization?.date && (
+          <Copy kind="small">Historia · {organization.date}</Copy>
+        )}
+        {organization?.excerpt ? (
+          <Copy>«{organization.excerpt}»</Copy>
+        ) : (
+          !compact &&
+          !!memory.summary && (
+            <Copy numberOfLines={2} style={{ color: colors.muted }}>
+              {memory.summary}
+            </Copy>
+          )
         )}
         <View
           style={[
@@ -106,7 +131,69 @@ export function MemoryCard({
           )}
         </View>
         {hint && <Copy kind="small">{hint}</Copy>}
-      </Card>
-    </Pressable>
+      </Pressable>
+      {organization && (
+        <View
+          style={[
+            styles.row,
+            { flexWrap: "wrap", justifyContent: "space-between" },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              (organization.favorite
+                ? "Quitar de favoritos"
+                : "Añadir a favoritos") +
+              " · " +
+              memory.title
+            }
+            accessibilityState={{
+              selected: organization.favorite,
+              disabled: !organization.ready,
+            }}
+            disabled={!organization.ready}
+            onPress={organization.toggle}
+            style={[
+              styles.row,
+              {
+                minHeight: 48,
+                paddingHorizontal: 8,
+                borderRadius: 12,
+                backgroundColor: organization.favorite
+                  ? palette.mint
+                  : palette.soft,
+              },
+            ]}
+          >
+            <Icon name="star" size={18} />
+            <Copy kind="small">
+              {organization.favorite ? "En favoritos" : "Añadir a favoritos"}
+            </Copy>
+          </Pressable>
+          {!!highlights.length && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              onPress={() => setExpanded(!expanded)}
+              style={[styles.row, { minHeight: 48 }]}
+            >
+              <Copy kind="small">
+                {highlights.length === 1
+                  ? "1 destacado"
+                  : highlights.length + " destacados"}
+              </Copy>
+              <Icon name={expanded ? "chevron-up" : "chevron-down"} size={18} />
+            </Pressable>
+          )}
+        </View>
+      )}
+      {expanded &&
+        highlights.map(({ start, title }, i) => (
+          <Copy key={i} kind="small">
+            {formatTime(start)} · {title}
+          </Copy>
+        ))}
+    </Card>
   );
 }

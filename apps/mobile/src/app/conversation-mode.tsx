@@ -56,7 +56,7 @@ export default function ConversationMode() {
         label="Empezar conversación"
         icon="play"
         loading={lib.busy}
-        onPress={() => void lib.run(() => lib.start(mode))}
+        onPress={() => void lib.run(() => lib.start(mode, { separate: true }))}
       />
       <Copy kind="small" style={{ textAlign: "center" }}>
         La entrevista necesita conexión. En directo, OpenAI recibe el audio del micrófono. También puedes elegir la entrevista por turnos.
