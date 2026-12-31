@@ -1,3 +1,4 @@
+import {selectHighlights} from "./highlights.ts";
 import {readMarks} from "@raices/shared";
 import {compareTurns} from "./interview-originals.ts";
 import {captureDetections} from "./detections.ts";
@@ -341,6 +342,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     const speakers = await db.all("SELECT speaker, person_id, revision FROM conversation_speakers WHERE conversation_id=?", [c.id]);
     const participants = participantRows.filter(row => row.conversation_id === c.id);
     const history = summaryRows.filter(row => row.conversation_id === c.id);
+    const marks = readMarks(c.bookmarks);
     result.conversations.push({
       ...(c.comparison && {interviewComparison:parse(c.comparison)}),
       ...(!c.keep_audio && {audioAvailable:false}),
@@ -363,7 +365,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
         error:"No se pudo guardar la transcripción. Se ha solicitado el borrado del audio temporal. Si conservas el original, vuelve a importarlo.",
       }),
       mimeType: c.mime_type,
-      ...readMarks(c.bookmarks),
+      ...marks,
+      ...(c.status==="ready" && c.extraction && {highlights:selectHighlights(segments,marks.bookmarks,parse(c.extraction)?.highlights)}),
       segments,
       claims,
       events,

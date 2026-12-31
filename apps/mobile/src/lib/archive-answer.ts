@@ -40,6 +40,7 @@ const fallback =
   "No hay evidencia literal suficiente para responder con seguridad.";
 
 type Answer = {
+  supported?: true;
   text: string;
   sources: Source[];
   choices?: Person[];
@@ -325,7 +326,7 @@ export function answerArchive(
   if (caution || !results.size)
     return { text: fallback, sources: matchingHits };
   const [[text, evidence]] = [...results];
-  return { text, sources: evidence };
+  return { text, sources: evidence, supported: true };
 }
 
 // Answer each part independently so a citation cannot support the wrong person.

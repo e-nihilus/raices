@@ -1,4 +1,4 @@
-import { handsFreeDocument, listenDocument } from "../lib/listen-audio";
+import { listenDocument } from "../lib/listen-audio";
 import { useLayoutEffect, useRef } from "react";
 import { liveDocument, type VoiceProps } from "../lib/live-audio";
 
@@ -6,7 +6,6 @@ export function VoiceBridge({
   controlRef,
   onEvent,
   listening,
-  handsFree,
   onListen,
 }: VoiceProps) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -47,13 +46,7 @@ export function VoiceBridge({
       ref={frame}
       title="Audio de la conversación"
       allow="microphone; autoplay"
-      srcDoc={
-        handsFree
-          ? handsFreeDocument
-          : listening
-            ? listenDocument
-            : liveDocument
-      }
+      srcDoc={listening ? listenDocument : liveDocument}
       style={{ position: "absolute", width: 1, height: 1, border: 0 }}
     />
   );

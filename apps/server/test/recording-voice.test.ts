@@ -1,3 +1,4 @@
+import { selectHighlights } from "../src/highlights.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeMarks, readMarks, type AssistantRange } from "@raices/shared";
@@ -79,9 +80,19 @@ test("Ni preguntas hipotéticas ni respuestas ni solapamientos llegan a los hech
             speaker: "A",
           }),
         ),
-      extract: async (segments) => {
+      extract: async (
+        segments,
+        _people,
+        _links,
+        _style,
+        _speaker,
+        _tree,
+        bookmarks,
+      ) => {
+        assert.deepEqual(bookmarks, marks.bookmarks);
         seen.push(...segments.map((s) => s.text));
         return {
+          highlights: [{ segmentId: "1", title: "Pregunta" }],
           summary: "Recuerdo",
           people: [],
           claims: [],
@@ -97,9 +108,52 @@ test("Ni preguntas hipotéticas ni respuestas ni solapamientos llegan a los hech
       saved.segments.map((s) => s.text),
       seen,
     );
+    assert.deepEqual(
+      saved.highlights?.map((h) => h.title),
+      ["Familia", "Cierre"],
+    );
     assert.deepEqual(saved.assistantRanges, assistantRanges);
     assert.deepEqual(saved.bookmarks, marks.bookmarks);
   } finally {
     await db.close();
   }
+});
+
+test("Destaca historias sin marcas y protege las elegidas por voz aunque queden fuera de las seis primeras", () => {
+  const segments = Array.from({ length: 8 }, (_, i) => ({
+    id: String(i),
+    start: i * 20,
+    end: i * 20 + 5,
+    speaker: null,
+    text: "La historia del viaje " + i,
+  }));
+  const picks = segments.map((s) => ({ segmentId: s.id, title: s.text }));
+  assert.deepEqual(
+    selectHighlights(segments, [], picks).map((h) => h.start),
+    [0, 20, 40, 60, 80, 100],
+  );
+  const result = selectHighlights(segments, [147], picks);
+  assert.deepEqual(
+    result.map((h) => h.start),
+    [0, 20, 40, 60, 80, 140],
+  );
+  assert.deepEqual(result.at(-1), {
+    start: 140,
+    title: segments[7].text,
+    marked: true,
+  });
+  assert.deepEqual(
+    selectHighlights(
+      segments,
+      [],
+      [
+        { segmentId: "0", title: "Historia inventada" },
+        { segmentId: "x", title: "Sin fuente" },
+      ],
+    ),
+    [],
+  );
+  assert.deepEqual(selectHighlights(segments, [200]), [
+    { start: 200, title: "Momento marcado", marked: true },
+  ]);
 });

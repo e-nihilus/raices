@@ -1,17 +1,14 @@
 import Svg, { G, Path } from "react-native-svg";
+
+const branch = "M37 33C20 34 12 24 12 10C29 10 38 18 37 33ZM26 46C13 50 4 44 2 32C15 29 24 35 26 46ZM3 58C17 58 29 64 33 78Q11 82 3 58Z";
+
 export function OriginsMark({ color }: { color: string }) {
   return (
-    <Svg width={36} height={36} viewBox="0 0 48 48" aria-hidden>
+    <Svg width={36} height={36} viewBox="0 0 100 100" aria-hidden>
       <G fill={color}>
-        <Path d="M24 18Q14 10 24 1Q34 10 24 18ZM23 24Q22 21 17 18Q22 19 24 21Q26 19 31 18Q26 21 25 24L26 30Q30 26 37 26Q25 30 26 36Q27 40 36 43Q29 43 24 40Q19 43 12 43Q21 40 22 36Q23 30 11 26Q18 26 22 30Z" />
-        {[false, true].map((f) => (
-          <G
-            key={String(f)}
-            transform={f ? "translate(48) scale(-1 1)" : undefined}
-          >
-            <Path d="M17 17Q6 17 6 7Q16 6 17 17ZM16 23Q5 27 1 17Q11 14 16 23ZM16 31Q10 40 3 33Q7 26 16 31Z" />
-          </G>
-        ))}
+        <Path d="M50 0C37 11 38 24 50 31C62 24 63 11 50 0ZM43 43a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM16 52Q38 51 50 65Q62 51 84 52C51 63 45 84 77 89Q50 102 23 89C55 84 49 63 16 52Z" />
+        <Path d={branch} />
+        <Path transform="translate(100 0) scale(-1 1)" d={branch} />
       </G>
     </Svg>
   );

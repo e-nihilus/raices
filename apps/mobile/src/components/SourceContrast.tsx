@@ -12,13 +12,13 @@ export function SourceContrast({
 }: {
   conversation: Conversation;
 }) {
-  const { data } = useLibrary();
+  const { data, recording } = useLibrary();
   const dates = useMemo(() => conflictingDates(data, c.id), [data, c.id]);
   const [position, setPosition] = useState<number>();
   const report = c.interviewComparison;
   return (
     <>
-      {c.originalCount ? (
+      {!recording && c.originalCount ? (
         <Card>
           <Copy kind="heading">Respuestas originales</Copy>
           <Copy>

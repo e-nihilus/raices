@@ -8,6 +8,7 @@ type Mode = "listen" | "interview";
 export default function ConversationMode() {
   const lib = useLibrary();
   const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
+  if(lib.recording)return <Screen back title="Grabación en curso"><Copy>Termina la grabación antes de empezar otra.</Copy></Screen>;
   const select = (next: Mode) => setMode(next);
   return (
     <Screen back title="Modo grabación">

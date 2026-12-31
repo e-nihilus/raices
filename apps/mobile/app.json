@@ -2,7 +2,7 @@
   "expo": {
     "name": "Origins",
     "description": "Origins reúne tus conversaciones, documentos e historias familiares.",
-    "icon": "./assets/origins.png",
+    "icon": "./assets/origins-voice.png",
     "slug": "raices-memoria-familiar",
     "scheme": "raices",
     "version": "0.3.0",
@@ -20,7 +20,7 @@
       "lang": "es",
       "themeColor": "#155C48",
       "description": "Guarda recuerdos, explora tu árbol familiar y consulta las fuentes de cada historia en Origins.",
-      "favicon": "./assets/origins.png",
+      "favicon": "./assets/origins-voice.png",
       "bundler": "metro",
       "output": "single",
       "name": "Origins"
@@ -39,7 +39,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/origins.png",
+          "image": "./assets/origins-voice.png",
           "imageWidth": 144,
           "backgroundColor": "#F8F8F3"
         }

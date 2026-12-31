@@ -22,9 +22,71 @@ import { DailyPrompt } from "../../components/DailyPrompt";
 export default function Home() {
   const { palette, prefs, reduced } = useDevice();
   const lib = useLibrary();
-  const [withVoice, setWithVoice] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
+  const [confirmVoice, setConfirmVoice] = useState(false);
   const [mode, setMode] = useRecordingMode(lib.preferences.recordingMode);
+  if (lib.recording)
+    return (
+      <Screen>
+        <Copy kind="heading">Grabación en curso</Copy>
+        <Copy>
+          Puedes consultar tu familia y tus recuerdos mientras grabas.
+        </Copy>
+        <Button
+          label="Volver a la grabación"
+          icon="mic"
+          onPress={() => router.push("/recording")}
+        />
+        <Button
+          secondary
+          label="Ver familia"
+          icon="users"
+          onPress={() => router.navigate("/family")}
+        />
+        <DailyPrompt key={lib.demo ? "demo" : (lib.user ?? "local")} />
+      </Screen>
+    );
+  if (confirmVoice && mode === "listen" && lib.pilot.wake) {
+    const begin = (session: boolean) => {
+      setConfirmVoice(false);
+      void lib.run(() => lib.start("listen", { handsFree: true, session }));
+    };
+    return (
+      <Screen title="Consultas por voz">
+        <Copy kind="heading">¿Usar también esta conversación?</Copy>
+        <Copy>
+          Si todos están de acuerdo, Origins puede recordar lo que vayáis
+          contando. Para hacerlo, enviará partes de la charla a ElevenLabs para
+          pasarlas a texto, aunque nadie pregunte. Esto consume parte de tu
+          cuota de IA.
+        </Copy>
+        <Copy kind="small">
+          Al terminar, Origins borra ese texto. La grabación se guarda según tus
+          ajustes.
+        </Copy>
+        <Copy kind="small">
+          Elijas lo que elijas, ElevenLabs recibe el audio de las preguntas y el
+          texto de las respuestas. Un sonido parecido a «{wakePhrase}» también
+          podría activar una pregunta.
+        </Copy>
+        <Button
+          label="Usar conversación y archivo"
+          onPress={() => begin(true)}
+        />
+        <Button
+          secondary
+          label="Usar solo el archivo"
+          onPress={() => begin(false)}
+        />
+        <Button
+          secondary
+          label="Volver"
+          onPress={() => setConfirmVoice(false)}
+        />
+      </Screen>
+    );
+  }
   return (
     <Screen>
       <View style={{ gap: 14 }}>
@@ -102,7 +164,7 @@ export default function Home() {
             );
           })}
         </View>
-        {!lib.demo && !lib.recording && (
+        {!lib.demo && (
           <Participants
             people={lib.data.people}
             selected={lib.participantIds}
@@ -115,50 +177,50 @@ export default function Home() {
             }
           />
         )}
-        {lib.pilot.voice && mode === "listen" && (
+        {lib.pilot.wake && mode === "listen" && (
           <>
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: withVoice }}
-              onPress={() => {
-                setHandsFree(false);
-                setWithVoice((value) => !value);
-              }}
-              style={[styles.row, { padding: 12 }]}
-            >
-              <Icon name={withVoice ? "check-circle" : "circle"} />
-              <Copy kind="label">
-                Consultas por voz · {withVoice ? "Activadas" : "Desactivadas"}
-              </Copy>
-            </Pressable>
-            {withVoice && lib.pilot.wake && (
+            <View style={styles.row}>
               <Pressable
                 accessibilityRole="switch"
+                accessibilityLabel={`Consultas con «${wakePhrase}»`}
                 accessibilityState={{ checked: handsFree }}
+                aria-checked={handsFree}
                 onPress={() => setHandsFree((value) => !value)}
-                style={[styles.row, { padding: 12 }]}
+                style={[styles.row, { padding: 12, flexShrink: 1 }]}
               >
                 <Icon name={handsFree ? "check-circle" : "circle"} />
-                <Copy kind="label">Activar con «{wakePhrase}» · Prueba</Copy>
+                <Copy kind="label" style={{ flexShrink: 1 }}>
+                  Consultas con «{wakePhrase}»
+                </Copy>
               </Pressable>
-            )}
-            {handsFree && lib.pilot.wake && (
-              <Copy kind="small">
-                Antes de grabar, repite la frase dos veces. El ajuste es local y
-                dura esta sesión. Un sonido parecido podría activar una
-                consulta. Todos podrán oír las respuestas. Durante{" "}
-                {followSeconds} segundos tras cada respuesta, la siguiente
-                intervención se enviará a ElevenLabs como repregunta. Di
-                «Gracias, {assistantName}» para cerrar.
-              </Copy>
-            )}
-            {withVoice && (
-              <Copy kind="small">
-                Mantén la app abierta. Di «Marca este momento» o «Deshaz la
-                última marca». Al preguntar, ElevenLabs recibe el audio de la
-                consulta y el texto de la respuesta. La grabación se procesa
-                según tus ajustes.
-              </Copy>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cómo funcionan las consultas por voz"
+                accessibilityState={{ expanded: showHelp }}
+                aria-expanded={showHelp}
+                onPress={() => setShowHelp((value) => !value)}
+                style={{ padding: 12 }}
+              >
+                <Icon name="help-circle" size={20} />
+              </Pressable>
+            </View>
+            {showHelp && (
+              <Card>
+                <Copy kind="small">
+                  Mientras grabas, di «{wakePhrase}, ¿dónde nació Carmen?».
+                  Origins responde en voz alta. Si no lo sabe, te lo dirá.
+                </Copy>
+                <Copy kind="small">
+                  Con la app abierta, puedes preguntar por tu familia o por lo
+                  que lleváis hablado. Di «{wakePhrase}, recuerda este momento»
+                  para destacar una historia.
+                </Copy>
+                <Copy kind="small">
+                  Tras cada respuesta, Origins escucha {followSeconds} segundos
+                  más por si alguien quiere preguntar algo. Di «Gracias,{" "}
+                  {assistantName}» para cerrar la consulta.
+                </Copy>
+              </Card>
             )}
           </>
         )}
@@ -181,7 +243,9 @@ export default function Home() {
             }
             accessibilityState={{ disabled: lib.busy || !lib.loaded }}
             onPress={() =>
-              void lib.run(() => lib.start(mode, withVoice, handsFree))
+              mode === "listen" && handsFree && lib.pilot.wake
+                ? setConfirmVoice(true)
+                : void lib.run(() => lib.start(mode))
             }
             style={({ pressed }) => ({
               minWidth: 136 * prefs.scale,

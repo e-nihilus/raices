@@ -7,16 +7,18 @@ Origins permite grabar historias familiares, conservar documentos y construir un
 > **Estado de publicación**
 > La [última revisión de seguridad](docs/SEGURIDAD-FASE-4.md) mantiene bloqueada la publicación de la versión móvil 0.3.0. Quedan pruebas en dispositivos físicos, preproducción y piloto. Usa datos ficticios en las pruebas internas.
 
+## Iniciar la aplicación en local
+
+Necesitas **Node.js 22.13 o superior** y **npm**. La primera vez, ejecuta `npm ci` desde la raíz del repositorio y [configura la API local](#conectar-la-aplicación-a-una-api-local).
+
+Para usar tu cuenta con la API local, **abre dos terminales en la raíz del repositorio** y deja ambos procesos en ejecución mientras uses la aplicación.
+
+1. **Terminal 1** — Ejecuta `npm run server` y comprueba que [la API responde](http://localhost:3001/health).
+2. **Terminal 2** — Ejecuta `npm run web` y abre manualmente [localhost:8081](http://localhost:8081) o la dirección que indique Expo.
+
 ## Explorar la demo web
 
-Necesitas **Node.js 22.13 o superior** y **npm**. Ejecuta los comandos desde la raíz del repositorio.
-
-```sh
-npm ci
-npm run web
-```
-
-Abre [localhost:8081](http://localhost:8081) o la dirección que indique Expo. Sin `EXPO_PUBLIC_API_URL`, la web abre una familia ficticia sin pedir cuenta ni claves. En **Familia**, busca una persona y cambia la perspectiva del árbol. En **Recuerdos**, abre una conversación y consulta la transcripción.
+Para probar la demo sin servidor, deja `EXPO_PUBLIC_API_URL` sin configurar y ejecuta `npm run web` tras instalar las dependencias con `npm ci`. Abre la dirección que indique Expo. Verás una familia ficticia sin necesidad de cuenta ni claves. En **Familia**, busca una persona y cambia la perspectiva del árbol. En **Recuerdos**, abre una conversación y consulta la transcripción.
 
 Si ya configuraste el servidor, pon `EXPO_PUBLIC_DEMO_MODE=true` en `apps/mobile/.env` y reinicia Expo para volver a la demo.
 

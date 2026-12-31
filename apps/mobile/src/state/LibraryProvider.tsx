@@ -33,7 +33,7 @@ import {
   uploadConversation,
 } from "../lib/api";
 import {backup,releasable,storageReport} from "../lib/backup";
-import { persistAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
+import { persistAudio, releaseAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
 function useLibraryState(account: Account|null, initialError:string) {
@@ -344,11 +344,25 @@ function useLibraryState(account: Account|null, initialError:string) {
     setMarkMessage(result.message);
     return result.message;
   }
+  const discardTake = async (uri?: string | null) => {
+    try {
+      if (uri) {
+        if (Platform.OS === "web") releaseAudio(uri);
+        else await removeAudio(uri);
+      }
+    } finally {
+      resetMarks();
+      recordingSubject.current = undefined;
+      setParticipantIds([]);
+      setRecording(false);
+      router.replace("/");
+    }
+  };
   const voice=useListenVoice(data,user,async clip=>{
     await save(clip.uri,clip.seconds,clip.mime,marks.current.map(mark => mark.at),"Una conversación familiar",clip.ranges);
     setRecording(false);
   },setError,()=>setRecording(false),bookmark);
-  const start = async (mode: "listen" | "interview" = "listen", withVoice=false, handsFree=false,subject?:string) => {
+  const start = async (mode: "listen" | "interview" = "listen", {handsFree=false,subject,session=false}:{handsFree?:boolean;subject?:string;session?:boolean}={}) => {
     if (mode === "interview") {
       if (recording) throw new Error("Termina primero la grabación en curso");
       const health = await request<{ interviewConfigured: boolean; liveInterviewConfigured?: boolean }>("/health");
@@ -365,18 +379,17 @@ function useLibraryState(account: Account|null, initialError:string) {
     actionLock.current = true;
     setBusy(true);
     try {
-      withVoice = withVoice && pilot.voice;
       handsFree = handsFree && pilot.wake;
       // The web bridge obtains permission when it opens its single microphone.
-      const bridgeRequestsPermission = withVoice && user && !demo && Platform.OS==="web";
+      const bridgeRequestsPermission = handsFree && user && !demo && Platform.OS==="web";
       if (!bridgeRequestsPermission && !(await AudioModule.requestRecordingPermissionsAsync()).granted)
         throw new Error(
           "Activa el permiso del micrófono en los ajustes del dispositivo",
         );
-      if(withVoice&&user&&!demo){
+      if(handsFree&&user&&!demo){
         resetMarks();
         setRecording(true);
-        voice.start(handsFree);
+        voice.start(session);
         router.push({pathname:"/recording",params:{mode}});
         return;
       }
@@ -397,8 +410,12 @@ function useLibraryState(account: Account|null, initialError:string) {
       setBusy(false);
     }
   };
-  const finish = async () => {
-    if(voice.active)return voice.finish();
+  const stopRecording = async (discard: boolean) => {
+    if (!recording) return;
+    if (voice.active) {
+      if (discard) return voice.discard((uri) => void run(() => discardTake(uri)));
+      return voice.finish();
+    }
     if (actionLock.current) return;
     actionLock.current = true;
     setBusy(true);
@@ -406,10 +423,15 @@ function useLibraryState(account: Account|null, initialError:string) {
       const duration = recorderState.durationMillis / 1000;
       await recorder.stop();
       setRecording(false);
-      await setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
-      });
+      try {
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+      } finally {
+        if (discard) await discardTake(recorder.uri);
+      }
+      if (discard) return;
       if (!recorder.uri) throw new Error("No se encuentra el audio grabado");
       await save(
         recorder.uri,
@@ -422,6 +444,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     }
   };
   const importAudio = async (subject?:string) => {
+    if (recording) throw new Error("Termina la grabación antes de importar audio.");
     const picked = await DocumentPicker.getDocumentAsync({
       type: "audio/*",
       copyToCacheDirectory: true,
@@ -588,7 +611,8 @@ function useLibraryState(account: Account|null, initialError:string) {
     saveLiveInterview: (uri: string, duration: number, mime: string) => save(uri, duration, mime, [], "Una entrevista familiar"),
     saveCouple,
     start,
-    finish,
+    finish: () => stopRecording(false),
+    discardRecording: () => stopRecording(true),
     importAudio,
     rename,
     remove,
@@ -600,7 +624,6 @@ function useLibraryState(account: Account|null, initialError:string) {
     resume: voice.active?voice.resume:() => recorder.record(),
     pilot,
     markMessage,
-    bookmark: () => bookmark("mark", (voice.active?voice.status:recorderState).durationMillis / 1000, false),
     undoBookmark: () => bookmark("undo", (voice.active?voice.status:recorderState).durationMillis / 1000, false),
   };
 }

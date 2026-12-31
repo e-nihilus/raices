@@ -207,7 +207,16 @@ export function createApp(db: Sql) {
     ]);
     if (!c?.keep_audio) return res.sendStatus(404);
     res.setHeader("Cache-Control", "private, no-store");
-    res.type(c.mime_type).send(await readAudio(c.audio_path));
+    const audio = await readAudio(c.audio_path);
+    res.type(c.mime_type).set("Accept-Ranges", "bytes");
+    const range = req.range(audio.length);
+    if (range === -1) return res.status(416).set("Content-Range", "bytes */" + audio.length).end();
+    if (Array.isArray(range) && range.type === "bytes" && range.length === 1) {
+      const { start, end } = range[0];
+      return res.status(206).set("Content-Range", `bytes ${start}-${end}/${audio.length}`)
+        .send(audio.subarray(start, end + 1));
+    }
+    res.send(audio);
   });
   app.get("/document-file/:id", async (req, res) => {
     const { expires, sig } = req.query;
@@ -789,11 +798,13 @@ export function createApp(db: Sql) {
   };
   const voiceLimits = rateLimit({ windowMs: 60_000, limit: 30 });
   app.post("/archive/voice/question", voiceLimits,
-    multer({limits:{fields:2,files:0,fieldSize:2*1024*1024}}).none(),resumeQuota,async(req,res)=>{
-      const {audio,mime}=z.object({audio:z.string().min(8).base64(),mime:z.enum(["audio/webm","audio/mp4","audio/wav"])}).parse(req.body);
+    multer({limits:{fields:3,files:0,fieldSize:2*1024*1024}}).none(),resumeQuota,async(req,res)=>{
+      const {audio,mime,context}=z.object({audio:z.string().min(8).base64(),mime:z.enum(["audio/webm","audio/mp4","audio/wav"]),context:z.literal("session").optional()}).parse(req.body);
       if(!process.env.ELEVENLABS_API_KEY)return res.status(503).json({error:"La transcripción de voz no está configurada."});
       const segments=await transcribe(Buffer.from(audio,"base64"),mime,"turn");
-      res.set("Cache-Control","no-store").json({text:segments.map(s=>s.text).join(" ").trim().slice(0,300)});
+      res.set("Cache-Control","no-store").json(context
+        ? {segments:segments.map(({text,start,end})=>({text,start,end}))}
+        : {text:segments.map(s=>s.text).join(" ").trim().slice(0,300)});
     });
   app.post("/archive/voice/read",voiceLimits,async(req,res)=>{
     const {text}=z.object({text:z.string().trim().min(1).max(500)}).strict().parse(req.body);

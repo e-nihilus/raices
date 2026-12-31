@@ -36,6 +36,7 @@ export function MemoryReview({
   seek: (time: number) => void;
 }) {
   const { save, people } = useReview(c);
+  const { recording } = useLibrary();
   const [show, setShow] = useState(false);
   const p = c.summaryProposal;
   const segment = c.segments.find((s) => s.id === p?.segmentId);
@@ -57,7 +58,7 @@ export function MemoryReview({
           <Copy kind="label">Propuesta</Copy>
           <Copy>{p.after}</Copy>
           <Copy>«{p.quote}»</Copy>
-          {c.audioAvailable!==false && <Button
+          {!recording && c.audioAvailable!==false && <Button
             secondary
             label={`Escuchar desde ${formatTime(segment.start)}`}
             onPress={() => seek(segment.start)}

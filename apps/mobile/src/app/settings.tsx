@@ -132,6 +132,7 @@ export default function Settings() {
       {lib.demo && (
         <Button
           label="Volver a mis recuerdos"
+          disabled={lib.recording}
           icon="arrow-left"
           onPress={() => lib.setDemo(false)}
         />

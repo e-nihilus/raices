@@ -63,7 +63,7 @@ export async function processNext(
         "SELECT * FROM audio_progress WHERE conversation_id=?",
         [conversation.id],
       );
-      const {assistantRanges}=readMarks(conversation.bookmarks);
+      const {assistantRanges,bookmarks}=readMarks(conversation.bookmarks);
       let segments: Segment[];
       let audio: Buffer | undefined;
       if (progress) segments = JSON.parse(progress.transcript);
@@ -114,7 +114,7 @@ export async function processNext(
         ]);
         extraction = await runStage("extraction", () =>
           providers.extract(segments, people, relationships, conversation.summary_style ?? "standard",
-            match && { label: match.label, name: match.name }),
+            match && { label: match.label, name: match.name }, false, bookmarks),
         );
         await db.all(
           "UPDATE audio_progress SET facts=? WHERE conversation_id=?",

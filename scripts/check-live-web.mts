@@ -34,8 +34,6 @@ const input = join(process.env.DATA_DIR, "wake.wav");
 if (wakeTest) {
   const clips: Buffer[] = [];
   for (const [i, phrase] of [
-    "Oye, Origins",
-    "Oye, Origins",
     "Oye, Felipe. Estamos hablando en familia.",
     "Oye, Origins",
     "Oye, Origins ¿Quién es la madre de Alba?",
@@ -44,22 +42,22 @@ if (wakeTest) {
     "Gracias, Origins.",
     "En la casa del pueblo vivía Vera.",
     "Oye, Origins ¿Qué acaba de decir la abuela?",
-    "Marca este momento.",
+    "Recuerda este momento.",
     "Deshaz la última marca.",
-    "Marca este momento.",
+    "Recuerda este momento.",
   ].entries()) {
     const file = join(process.env.DATA_DIR, i + ".aiff");
     execFileSync("say", [
       "-v",
       "Paulina",
       "-r",
-      String([155, 185, 170, 165, 180][i] ?? 165),
+      String([170, 165, 180][i] ?? 165),
       "-o",
       file,
       phrase,
     ]);
     clips.push(
-      Buffer.alloc(96000 * [1, 1, 1, 1, 7, 5, 5, 5, 4, 2, 5, 5, 5][i]),
+      Buffer.alloc(96000 * [1, 1, 7, 5, 5, 5, 4, 2, 5, 5, 5][i]),
       execFileSync("ffmpeg", [
         "-loglevel",
         "error",
@@ -178,7 +176,7 @@ try {
   page.on("pageerror", (error) => console.error(error.message));
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  if (!wakeTest) {
+  if (!wakeTest && !process.env.CHECK_VOICE_UI) {
     await page.goto(web + "/interview");
 
     await click("Empezar en directo");
@@ -259,8 +257,20 @@ try {
     "mp3",
     "pipe:1",
   ]);
-  let questions = 0;
+  let questions = 0,
+    fragments = 0;
   await page.route("**/archive/voice/question", async (route) => {
+    if (route.request().postDataBuffer()!.includes('name="context"')) {
+      assert.ok(wakeTest);
+      fragments++;
+      const text =
+        questions < 4
+          ? "Estamos hablando en familia."
+          : "En la casa del pueblo vivía Vera.";
+      return route.fulfill({
+        json: { segments: [{ text, start: 0, end: 1 }] },
+      });
+    }
     questions++;
     assert.ok(route.request().postDataBuffer()!.length > 1000);
     if (wakeTest) {
@@ -279,10 +289,9 @@ try {
         "¿Y cuándo?",
         "Gracias, Origins.",
         "¿Qué acaba de decir la abuela?",
-        "En la casa del pueblo vivía Vera.",
-        "Marca este momento.",
+        "Recuerda este momento.",
         "Deshaz la última marca.",
-        "Marca este momento.",
+        "Recuerda este momento.",
       ][questions - 1];
       assert.ok(text);
       return route.fulfill({ json: { text } });
@@ -297,11 +306,11 @@ try {
   await page.route("**/archive/voice/read", async (route) => {
     assert.match(
       route.request().postDataJSON().text,
-      wakeTest && questions >= 7
-        ? questions === 8
+      wakeTest && questions >= 6
+        ? questions === 7
           ? /Última marca eliminada/
           : /Momento marcado en/
-        : wakeTest && questions === 6
+        : wakeTest && questions === 5
           ? /En esta conversación.*vivía Vera/
           : wakeTest && questions > 1
             ? /Vera nació en Jaén en 1940/
@@ -313,11 +322,128 @@ try {
     route.fulfill({ contentType: "audio/mpeg", body: sound }),
   );
   await page.goto(web + "/");
-  await page.getByRole("switch", { name: /Consultas por voz/ }).click();
+  const toggle = page.getByRole("switch", {
+    name: "Consultas con «Oye, Origins»",
+  });
+  await toggle.waitFor();
+  if (process.env.CHECK_VOICE_UI && !wakeTest) {
+    await page.getByText("La casa del río").waitFor();
+    const savedIds = () =>
+      page.evaluate(
+        (id) =>
+          JSON.parse(
+            localStorage.getItem("raices-library-" + id + "-v1") ?? "{}",
+          ).conversations?.map((c) => c.id) ?? [],
+        session.user.id,
+      );
+    for (const enabled of [false, true]) {
+      if ((await toggle.isChecked()) !== enabled) await toggle.click();
+      const before = await savedIds();
+      await click("Empezar a grabar en modo Escuchar");
+      if (enabled) await click("Usar solo el archivo");
+      await page.getByRole("button", { name: "Pausar", exact: true }).waitFor();
+      const wave = page.getByLabel("Nivel de sonido del micrófono");
+      await wave.waitFor();
+      await page.waitForFunction(() => {
+        const bars = document.querySelectorAll(
+          '[aria-label="Nivel de sonido del micrófono"] > div',
+        );
+        return (
+          bars.length === 48 &&
+          Array.from(bars).some((bar) => bar.getBoundingClientRect().height > 3)
+        );
+      });
+      assert.equal(
+        await page
+          .getByRole("button", { name: /Marcar momento|Hito clave/ })
+          .count(),
+        0,
+      );
+      await click("Minimizar");
+      await page
+        .getByRole("button", { name: /Abrir grabación · Grabando/ })
+        .waitFor();
+      assert.equal(
+        await page.getByLabel("Empezar a grabar en modo Escuchar").count(),
+        0,
+      );
+      await click("Ver familia");
+      await page
+        .getByRole("heading", { name: "Árbol familiar", exact: true })
+        .waitFor();
+      assert.ok(
+        await page.getByRole("button", { name: "Editar con voz" }).isDisabled(),
+      );
+      await page
+        .getByRole("button", { name: /Abrir grabación · Grabando · 00:0[1-9]/ })
+        .waitFor();
+      await click("Pausar grabación");
+      await page
+        .getByRole("button", { name: /Abrir grabación · En pausa/ })
+        .waitFor();
+      await click("Continuar grabación");
+      await click("Abrir árbol en pantalla completa");
+      const tree = page.getByRole("dialog");
+      await tree.getByRole("button", { name: "Pausar grabación" }).click();
+      await tree
+        .getByRole("button", { name: /Abrir grabación · En pausa/ })
+        .waitFor();
+      await click("Cerrar pantalla completa");
+      await tree.waitFor({ state: "hidden" });
+      await click("Continuar grabación");
+      await page.getByText("Recuerdos", { exact: true }).last().click();
+      await click("Abrir La casa del río");
+      await page
+        .getByText(/Podrás escuchar el audio/)
+        .filter({ visible: true })
+        .first()
+        .waitFor();
+      assert.equal(await page.getByLabel("Escuchar audio").count(), 0);
+      await click("Terminar grabación");
+      await click("Volver sin terminar");
+      await page
+        .getByRole("button", { name: /Abrir grabación · Grabando/ })
+        .click();
+      if (!enabled) await click("Pausar");
+      await click("Cancelar grabación");
+      await click("Volver a la grabación");
+      await page
+        .getByRole("button", {
+          name: enabled ? "Pausar" : "Continuar",
+          exact: true,
+        })
+        .waitFor();
+      await click("Cancelar grabación");
+      await click("Descartar grabación");
+      await toggle.waitFor();
+      assert.deepEqual(await savedIds(), before);
+      assert.equal(
+        await page.evaluate(async () =>
+          (await indexedDB.databases()).some(
+            (db) => db.name === "raices-audio",
+          ),
+        ),
+        false,
+      );
+    }
+    if (await toggle.isChecked()) await toggle.click();
+    console.log(
+      "Navegar por Familia y Recuerdos, pausar, continuar y descartar con y sin voz OK",
+    );
+  }
+  const help = page.getByText(/Mientras grabas, di/);
+  assert.equal(await help.count(), 0);
+  await click("Cómo funcionan las consultas por voz");
+  await help.waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  await click("Cómo funcionan las consultas por voz");
+  await toggle.click();
+  await page.getByRole("switch", { checked: true }).waitFor();
+  assert.equal(await help.count(), 0);
   if (wakeTest) {
-    await page.getByRole("switch", { name: /Activar con/ }).click();
     await click("Empezar a grabar en modo Escuchar");
-    await page.getByText(/Repite «Oye, Origins»/).waitFor();
+    await click("Usar conversación y archivo");
+    assert.equal(await page.getByText(/Repite «Oye, Origins»/).count(), 0);
     await page.getByText(/Di «Oye, Origins» y haz/).waitFor();
     await page.waitForTimeout(3300);
     assert.equal(questions, 0);
@@ -332,7 +458,7 @@ try {
     }
     await page.getByText(/Di «Oye, Origins» y haz/).waitFor();
     assert.equal(questions, 4);
-    await click("Permitir contexto reciente");
+    assert.ok(fragments > 0);
     await page.getByText("Escuchando pregunta…").waitFor({ timeout: 15000 });
     await page.getByText(/En esta conversación se oyó/).waitFor();
     await page.getByText("1 momento marcado").waitFor();
@@ -343,7 +469,7 @@ try {
     await click("Desactivar «Oye, Origins»");
     await click("Terminar y guardar recuerdo");
     await page.waitForURL(/saved/);
-    assert.equal(questions, 9);
+    assert.equal(questions, 8);
     const saved = await page.evaluate(
       (id) =>
         JSON.parse(
@@ -355,56 +481,25 @@ try {
       saved.assistantRanges.filter((r) => r.kind === "question").at(-1).start,
     ]);
     console.log(
-      "Ajuste, distractor, activación, repreguntas, cierre por voz, contexto reciente, marca, deshacer, silencio y guardado OK",
+      "Inicio directo, distractor, activación, repreguntas, cierre por voz, contexto reciente, marca, deshacer, silencio y guardado OK",
     );
   } else {
     await click("Empezar a grabar en modo Escuchar");
-    await click("Preguntar ahora");
-    const field = page.getByLabel("Pregunta al archivo");
-    await field.fill("¿Quién es la madre de Alba?");
-    await click("Consultar");
-    await page.getByText(/Según la fuente, Vera es madre de Alba/).waitFor();
-    await click("Ver fuentes (1)");
-    await page.getByText(/La casa del río.*00:42/).waitFor();
-    await click("Hito clave");
-    await click("Deshacer última marca");
-    await click("Hito clave");
+    await click("Usar solo el archivo");
+    await page.getByText(/Di «Oye, Origins» y haz/).waitFor();
+    await click("Desactivar «Oye, Origins»");
+    assert.equal(
+      await page
+        .getByRole("button", { name: /Preguntar ahora|Preguntar por voz/ })
+        .count(),
+      0,
+    );
     await page.waitForTimeout(1200);
     await click("Pausar");
     await click("Continuar");
-    await click("Preguntar ahora");
-    assert.equal(await field.inputValue(), "");
-    await field.fill("¿Quién es mi abuelo?");
-    await field.press("Enter");
-    await page.getByText(/Escribe el nombre de la persona/).waitFor();
-    await click("Cerrar");
-    await click("Preguntar ahora");
-    assert.equal(await field.inputValue(), "");
-    await click("Preguntar por voz");
-    await page.waitForTimeout(800);
-    await click("Enviar pregunta");
-    await page.getByText("Respondiendo en voz alta…").waitFor();
-    await page.waitForTimeout(400);
-    await click("Detener voz");
-    await click("Preguntar por voz");
-    await page.waitForTimeout(700);
-    await click("Enviar pregunta");
-    await page.getByText("Fallo simulado de voz").waitFor();
-    await click("Preguntar por voz");
-    await page.waitForTimeout(400);
-    await click("Cancelar consulta");
-    await click("Cerrar");
-    // Seven more turns including a complete playback and a save mid-answer.
-    for (let turn = 0; turn < 7; turn++) {
-      await click("Preguntar por voz");
-      await page.waitForTimeout(500);
-      await click("Enviar pregunta");
-      await page.getByText("Respondiendo en voz alta…").waitFor();
-      await page.waitForTimeout(250);
-      if (turn === 0)
-        await page.getByRole("button", { name: "Preguntar por voz" }).waitFor();
-      else if (turn < 6) await click("Detener voz");
-    }
+    await click("Minimizar");
+    await click("Ver familia");
+    await click("Terminar grabación");
     // Fail only the next audio write in this isolated browser.
     await page.evaluate(() => {
       const put = IDBObjectStore.prototype.put;
@@ -417,6 +512,12 @@ try {
       };
     });
     await click("Terminar y guardar recuerdo");
+    await page
+      .getByRole("button", { name: /No se pudo guardar.*Cerrar aviso/ })
+      .click();
+    await page
+      .getByRole("button", { name: /Abrir grabación · Reintentar guardado/ })
+      .click();
     await click("Reintentar guardado");
     await page.waitForURL(/saved/);
     const recording = await page.evaluate(
@@ -428,46 +529,58 @@ try {
         ),
       session.user.id,
     );
-    assert.equal(questions, 9);
-    assert.deepEqual(
-      recording.assistantRanges.map((r) => r.kind),
-      [
-        "question",
-        "answer",
-        "question",
-        "question",
-        ...Array(7).fill(["question", "answer"]).flat(),
-      ],
-    );
-    assert.ok(
-      recording.assistantRanges.every(
-        (r) => r.start < r.end && r.end <= recording.duration,
-      ),
-    );
-    assert.equal(recording.bookmarks.length, 1);
+    assert.equal(fragments, 0);
+    assert.equal(questions, 0);
+    assert.deepEqual(recording.assistantRanges ?? [], []);
+    assert.equal(recording.bookmarks.length, 0);
     assert.ok(recording.duration >= 1);
     assert.ok(recording.audioUri.startsWith("idb:"));
-    for (let attempt = 0; attempt < 50; attempt++) {
-      if (
-        (
-          await db.all("SELECT id FROM conversations WHERE id=?", [
-            recording.id,
-          ])
-        ).length
-      )
-        break;
-      await page.waitForTimeout(100);
-    }
-    const [stored] = await db.all(
-      "SELECT bookmarks FROM conversations WHERE id=?",
-      [recording.id],
+    await page.getByText("Guardada en este dispositivo").waitFor();
+    assert.equal(
+      (await db.all("SELECT id FROM conversations WHERE id=?", [recording.id]))
+        .length,
+      0,
     );
-    assert.deepEqual(
-      JSON.parse(stored.bookmarks).assistantRanges,
-      recording.assistantRanges,
+    const memoryAudio = execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=r=16000:cl=mono",
+      "-t",
+      "90",
+      "-b:a",
+      "32k",
+      "-f",
+      "mp3",
+      "pipe:1",
+    ]);
+    const { saveAudio } = await import("../apps/server/src/audio.ts");
+    const { ensureFamily } = await import("../apps/server/src/store.ts");
+    const family = await ensureFamily(db, session.user.id, "app");
+    await saveAudio("test/highlight.mp3", memoryAudio, "audio/mpeg");
+    await db.all(
+      "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type,bookmarks,duration,extraction) VALUES('highlight',?,'Recuerdo destacado',?,'ready','test/highlight.mp3','audio/mpeg','[]',90,?)",
+      [
+        family,
+        new Date().toISOString(),
+        JSON.stringify({
+          highlights: [{ segmentId: "hs", title: "Vera nació en Jaén" }],
+        }),
+      ],
     );
+    await db.all(
+      "INSERT INTO segments(id,conversation_id,start_time,end_time,text,speaker) VALUES('hs','highlight',49,50,'Vera nació en Jaén en 1940.','A')",
+    );
+    await page.goto(web + "/memory/highlight");
+    await page.getByText("Momentos destacados").waitFor();
+    await click("00:49 · Vera nació en Jaén");
+    await page.getByRole("button", { name: "Pausar audio" }).waitFor();
+    await page.getByText(/00:(49|50) *\//).waitFor();
+    console.log("Reproducción desde un momento destacado OK");
     console.log(
-      "Escuchar, consulta con fuente, hito, pausa, cierre y reintento tras fallo de espacio OK",
+      "Ayuda, grabación sin consultas, pausa y reintento de guardado OK",
     );
   }
 } catch (error) {

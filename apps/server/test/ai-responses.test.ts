@@ -128,6 +128,7 @@ test("el verificador de audio aísla el árbol y descarta hechos, eventos y pers
   };
   const responses = [
     {
+      highlights:[{segmentId:"s",title:"Ana vive en Cádiz"}],
       people: [
         { key: "a", name: "Ana", aliases: [] },
         { key: "l", name: "Luis", aliases: [] },
@@ -187,8 +188,11 @@ test("el verificador de audio aísla el árbol y descarta hechos, eventos y pers
     const result = await extract(
       [{ id: "s", text, speaker: null, start: 0, end: 5 }],
       [{ id: "p", name: "Externa", aliases: [], candidateIds: [] }],
-      [],
+      [], "standard", undefined, false, [6],
     );
+    assert.deepEqual(JSON.parse(requests[0].input).prioritySegmentIds,["s"]);
+    assert.equal(JSON.parse(requests[2].input)[0].priority,true);
+    assert.deepEqual(result.highlights,[{segmentId:"s",title:"Ana vive en Cádiz"}]);
     assert.deepEqual(
       requests.map((r) => r.reasoning.effort),
       ["medium", "high", "low"],
@@ -227,6 +231,7 @@ test("si falla el resumen conserva los hechos y no solicita verificar vínculos 
   const result = JSON.stringify({
     people: [],
     claims: [claim],
+    highlights: [],
     events: [],
     relationships: [],
   });

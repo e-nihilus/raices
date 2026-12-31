@@ -36,6 +36,7 @@ type Phase =
 export default function Interview() {
   const [classic, setClassic] = useState(false);
   const lib = useLibrary();
+  if(lib.recording)return <Screen back title="Entrevista"><Copy>Termina la grabación antes de empezar una entrevista.</Copy></Screen>;
   if (!lib.user || lib.demo)
     return (
       <Screen back>

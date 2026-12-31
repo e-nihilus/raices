@@ -89,7 +89,7 @@ function ClaimReview({ current, count, skip }: {
       {!proposal && <>
         <TextInput accessibilityLabel="Tu respuesta" value={answer} onChangeText={setAnswer} placeholder="Sí, o cuéntame qué hay que corregir…" multiline style={styles.input} />
         <Copy kind="small">Puedes escribir o grabar. La grabación se envía a ElevenLabs para transcribirla; la respuesta y la cita se envían a OpenAI para interpretarlas. Revisa el texto antes de enviarlo.</Copy>
-        <Button secondary label={recording ? "Terminar grabación" : "Grabar respuesta"} icon="mic" disabled={busy} onPress={() => void record()} />
+        <Button secondary label={recording ? "Terminar grabación" : "Grabar respuesta"} icon="mic" disabled={busy || lib.recording} onPress={() => void record()} />
         <Button label="Enviar respuesta" icon="send" disabled={busy || recording || !answer.trim()} onPress={() => void (async () => {
           setBusy(true); setError("");
           try {

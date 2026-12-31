@@ -1,4 +1,4 @@
-import { handsFreeDocument, listenDocument } from "../lib/listen-audio";
+import { listenDocument } from "../lib/listen-audio";
 import { useRef, useEffect } from "react";
 import { WebView } from "react-native-webview";
 import { File, Paths } from "expo-file-system";
@@ -7,14 +7,12 @@ import { toByteArray } from "base64-js";
 import { liveDocument, type VoiceProps } from "../lib/live-audio";
 import { apiUrl } from "../lib/api";
 
-const wakeSource = { html: handsFreeDocument, baseUrl: apiUrl + "/" };
 const listenSource = { html: listenDocument, baseUrl: apiUrl + "/" };
 const source = { html: liveDocument, baseUrl: apiUrl + "/" };
 export function VoiceBridge({
   controlRef,
   onEvent,
   listening,
-  handsFree,
   onListen,
 }: VoiceProps) {
   const view = useRef<WebView>(null);
@@ -71,7 +69,7 @@ export function VoiceBridge({
   return (
     <WebView
       ref={view}
-      source={handsFree ? wakeSource : listening ? listenSource : source}
+      source={listening ? listenSource : source}
       originWhitelist={["*"]}
       allowsInlineMediaPlayback
       mediaPlaybackRequiresUserAction={false}

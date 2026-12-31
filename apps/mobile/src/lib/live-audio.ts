@@ -126,7 +126,6 @@ export type VoiceCommand =
   | { type: "mute"; muted: boolean };
 export type VoiceProps = {
   listening?: boolean;
-  handsFree?: boolean;
   onListen?: (event: ListenEvent) => void;
   onEvent: (event: VoiceEvent) => void;
   controlRef: React.RefObject<((command: VoiceCommand) => void) | null>;

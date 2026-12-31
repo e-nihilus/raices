@@ -122,6 +122,7 @@ export type Conversation = {
   claims: Claim[];
   events: FamilyEvent[];
   bookmarks: number[];
+  highlights?: {start:number; title:string; marked:boolean}[];
   assistantRanges?: import("./recording-marks.ts").AssistantRange[];
   demo?: boolean;
   pendingPeople?: Person[];

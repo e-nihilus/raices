@@ -100,6 +100,7 @@ test("un resumen que pierde la rama explícita se sustituye por citas verificada
   const inputs: string[] = [];
   const outputs = [
     {
+      highlights: [],
       people: [],
       relationships: [],
       events: [],

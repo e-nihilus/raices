@@ -14,7 +14,7 @@ function openPerson(id: string) {
 
 export default function Family() {
   const compact = useWindowDimensions().width < 560;
-  const { data, preferences, demo,user, syncState, refresh } = useLibrary();
+  const { data, preferences, demo,user, recording, syncState, refresh } = useLibrary();
   const [retrying, setRetrying] = useState(false);
 
   const { center, setCenter, perspectiveId } = useTreePerspective();
@@ -48,6 +48,7 @@ export default function Family() {
           <Button
             label={compact ? "Editar con voz" : "Editar árbol con voz"}
             icon="mic"
+            disabled={recording}
             style={{
               minHeight: 48,
               paddingVertical: 9,

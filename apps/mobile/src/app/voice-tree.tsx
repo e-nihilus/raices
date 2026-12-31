@@ -105,6 +105,11 @@ function PersonChoice({
 }
 
 export default function VoiceTree() {
+  const {recording}=useLibrary();
+  if(recording)return <Screen back title="Editar con voz"><Copy>Termina la grabación antes de editar el árbol con voz.</Copy></Screen>;
+  return <VoiceTreeEditor/>;
+}
+function VoiceTreeEditor() {
   const {palette}=useDevice();
   const lib = useLibrary();
   const { people, referencePersonId } = lib.data;

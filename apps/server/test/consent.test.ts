@@ -36,6 +36,12 @@ async function setup(t: TestContext) {
       });
     return {
       id: user.id,
+      sessionAudio: (body: FormData) =>
+        fetch("http://127.0.0.1:" + port + "/archive/voice/question", {
+          method: "POST",
+          headers: { authorization: "Bearer " + token },
+          body,
+        }),
       post: (path: string) => call(path, "POST"),
       prefs: (value?: object) =>
         call("/preferences", value ? "PATCH" : "GET", value),
@@ -158,4 +164,43 @@ test("preproducción exige el mismo proyecto en API y PostgreSQL con TLS", () =>
     { SUPABASE_URL: "https://other.supabase.co" },
   ])
     assert.throws(() => checkStagingTarget({ ...config, ...override }));
+});
+
+test("La transcripción temporal requiere permiso y conserva las citas y sus tiempos", async (t) => {
+  const { a } = await setup(t);
+  const original = globalThis.fetch;
+  const env = process.env;
+  process.env = { ...env, ELEVENLABS_API_KEY: "mock" };
+  t.after(() => {
+    process.env = env;
+  });
+  let sent = 0;
+  const text = "La familia se reunió en casa. ".repeat(12).trim();
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      if (String(url).startsWith("https://api.elevenlabs.io/")) {
+        sent++;
+        return Response.json({
+          words: [{ type: "word", text, start: 1, end: 18, speaker_id: "0" }],
+        });
+      }
+      return original(url, options);
+    },
+  );
+  const body = new FormData();
+  body.append("audio", Buffer.alloc(500).toString("base64"));
+  body.append("mime", "audio/wav");
+  body.append("context", "session");
+  assert.equal((await a.sessionAudio(body)).status, 403);
+  assert.equal(sent, 0);
+  assert.equal((await a.prefs({ aiConsent: "v1" })).status, 200);
+  const response = await a.sessionAudio(body);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), {
+    segments: [{ text, start: 1, end: 18 }],
+  });
+  assert.equal(sent, 1);
 });

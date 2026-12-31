@@ -31,7 +31,7 @@ import {
 } from "./family-layout";
 import { kinshipLabels } from "./family-kinship";
 import { inferFamilySurnames } from "./family-surnames";
-import { Badge, Copy, Icon, colors, styles } from "./ui";
+import { Badge, Copy, Icon, colors, styles, RecordingBar } from "./ui";
 
 const MAP_WIDTH = 2240;
 const MAP_HEIGHT = 1140;
@@ -223,6 +223,7 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
           style={{ flex: 1, opacity: fade, backgroundColor: palette.bg }}
         >
           <SafeAreaView style={{ flex: 1 }}>
+            <RecordingBar beforeOpen={close}/>
             <View
               style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 12 }}
             >

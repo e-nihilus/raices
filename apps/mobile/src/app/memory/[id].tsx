@@ -92,6 +92,8 @@ export default function Memory() {
         <Copy>No se encuentra el recuerdo.</Copy>
       </Screen>
     );
+  const playable = !lib.recording && c.audioAvailable!==false;
+  const highlights = c.highlights ?? c.bookmarks.map(start=>({start,title:"Momento marcado",marked:true}));
   return (
     <Screen back title="Un recuerdo">
       <View style={{ gap: 8 }}>
@@ -110,11 +112,11 @@ export default function Memory() {
         <Copy kind="small">{speakerContext(source, assignments, lib.data.people)}</Copy>
         <Copy>{source.originalText ?? source.text}</Copy>
         {source.originalText != null && <Copy kind="small">Versión corregida · {source.text}</Copy>}
-        {c.audioAvailable!==false && <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />}
+        {playable && <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />}
       </Card>}
-      {c.audioAvailable===false ? <Copy kind="small">Solo transcripción · Audio no disponible</Copy> : <AudioPlayer conversation={c} seek={seek} />}
+      {c.audioAvailable===false ? <Copy kind="small">Solo transcripción · Audio no disponible</Copy> : lib.recording ? <Copy kind="small">Podrás escuchar el audio cuando termine la grabación.</Copy> : <AudioPlayer conversation={c} seek={seek} />}
       <MediaAccess key={c.id+"-"+c.media?.revision} item={c}/>
-      {source&&c.audioAvailable!==false&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
+      {source&&playable&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
       <View style={styles.row}>
         {[
           ["summary", "Resumen"],
@@ -175,6 +177,20 @@ export default function Memory() {
           <Copy style={{ color: colors.muted }}>
             {c.summary || "Todavía no hay un resumen disponible."}
           </Copy>
+          {highlights.length > 0 && (
+            <View style={{gap:10}}>
+              <Copy kind="heading">Momentos destacados</Copy>
+              {highlights.map(({start,title,marked},i)=>{
+                const label = formatTime(start) + " · " + title;
+                return !playable || c.demo ? (
+                  <Copy key={i}>{label}</Copy>
+                ) : (
+                  <Button key={i} secondary icon={marked?"bookmark":"play-circle"}
+                    label={label} onPress={()=>setSeek({time:start,nonce:Date.now()})}/>
+                );
+              })}
+            </View>
+          )}
           <SourceContrast conversation={c}/>
           {!c.demo&&c.status!=="local"&&<MemoryReview c={c} seek={time=>setSeek({time,nonce:Date.now()})}/>}
           {!!c.pendingPeople?.length && <Card>
@@ -227,7 +243,7 @@ export default function Memory() {
                       {segment ? speakerContext(segment, assignments, lib.data.people) : "Hablante sin identificar"} ·{" "}
                       {formatTime(segment?.start || 0)}
                     </Copy>
-                    {segment && c.audioAvailable!==false && (
+                    {segment && playable && (
                       <Button
                         secondary
                         label={`Escuchar en ${formatTime(segment.start)}`}
@@ -372,7 +388,7 @@ export default function Memory() {
               <View key={s.id} style={{gap:8}}>
               <Pressable
                 key={s.id}
-                disabled={c.audioAvailable===false}
+                disabled={!playable}
                 accessibilityRole="button"
                 onPress={() =>
                   !c.demo && setSeek({ time: s.start, nonce: Date.now() })
@@ -387,7 +403,7 @@ export default function Memory() {
                   {s.originalText != null && <Copy kind="small">{s.origin === "baseline" ? "Texto conservado al migrar" : "Transcripción inicial"} · {s.originalText}</Copy>}
                 </Card>
               </Pressable>
-              {c.audioAvailable!==false&&c.media?.policy==="include"&&s.id!==source?.id&&<Clip key={s.id+"-"+c.media.revision} id={c.id} segment={s}/>}
+              {playable&&c.media?.policy==="include"&&s.id!==source?.id&&<Clip key={s.id+"-"+c.media.revision} id={c.id} segment={s}/>}
               {!c.demo&&<Button secondary label={editVoice===s.id?"Cerrar edición de voz":"Corregir voz de este fragmento"} onPress={()=>setEditVoice(editVoice===s.id?undefined:s.id)}/>}
               {editVoice===s.id&&<VoiceEditor c={c} label={formatTime(s.start)} segment={s}/>}
               </View>
@@ -399,29 +415,13 @@ export default function Memory() {
           )}
         </>
       )}
-      {c.audioAvailable!==false && !!c.assistantRanges?.length && <Card>
+      {playable && !!c.assistantRanges?.length && <Card>
         <Copy kind="heading">Consultas de voz · Revisar audio</Copy>
         <Copy kind="small">Los fragmentos que coinciden con estas intervenciones se omiten de la transcripción y del análisis. Escucha el original para revisar las voces superpuestas.</Copy>
         {c.assistantRanges.map((range,index)=><Pressable key={index} accessibilityRole="button" onPress={()=>setSeek({time:range.start,nonce:Date.now()})}>
           <Copy kind="label">{formatTime(range.start)} – {formatTime(range.end)} · {range.kind==="question"?"Pregunta":"Respuesta del asistente"}</Copy>
         </Pressable>)}
       </Card>}
-      {c.audioAvailable!==false && c.bookmarks.length > 0 && (
-        <>
-          <Copy kind="heading">Tus momentos marcados</Copy>
-          <View style={{ gap: 10 }}>
-            {c.bookmarks.map((time, i) => (
-              <Button
-                key={`${time}-${i}`}
-                secondary
-                icon="bookmark"
-                label={`Momento ${formatTime(time)}`}
-                onPress={() => setSeek({ time, nonce: Date.now() })}
-              />
-            ))}
-          </View>
-        </>
-      )}
       {!c.demo && (
         <>
           {c.status === "ready" && (

@@ -139,7 +139,7 @@ export function Multimedia({ person }: { person: string }) {
           lib.data.people.find((p) => p.id === person)?.name
         }
         onPress={() =>
-          void lib.run(() => lib.start("listen", false, false, person))
+          void lib.run(() => lib.start("listen", { subject: person }))
         }
       />
       <Button

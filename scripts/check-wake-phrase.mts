@@ -8,16 +8,22 @@ import {
   wakeDetector,
   wakePhrase,
 } from "../apps/mobile/src/lib/wake-phrase.ts";
-const { spectrum, listenForPhrase, compareSamples } = new Function(
-  wakeDetector + ";return {spectrum,listenForPhrase,compareSamples}",
+const { spectrum, listenForPhrase } = new Function(
+  wakeDetector + ";return {spectrum,listenForPhrase}",
 )();
-const voices = [
-  "Paulina",
-  "Mónica",
-  "Eddy (Español (España))",
-  "Flo (Español (México))",
-  "Reed (Español (España))",
-];
+const voices = process.env.WAKE_UNSEEN
+  ? [
+      "Sandy (Español (España))",
+      "Grandpa (Español (México))",
+      "Rocko (Español (España))",
+    ]
+  : [
+      "Paulina",
+      "Mónica",
+      "Eddy (Español (España))",
+      "Flo (Español (México))",
+      "Reed (Español (España))",
+    ];
 const cache = process.env.WAKE_FIXTURES;
 const dir = cache || mkdtempSync(join(tmpdir(), "wake-test-"));
 const dialogue =
@@ -60,17 +66,6 @@ try {
     falseMatches = 0,
     framesTested = 0;
   for (const voice of voices) {
-    const samples = [155, 185].map((rate) => {
-      const sample = frames(voice, "-" + rate + ".sample", rate, wakePhrase);
-      while (sample.length && !sample.at(-1)) sample.pop();
-      while (sample.length && !sample[0]) sample.shift();
-      return sample;
-    });
-    assert.ok(samples.every((s) => s.length >= 28 && s.length <= 130));
-    assert.ok(
-      compareSamples(samples[0], samples[1]) < 0.17 &&
-        compareSamples(samples[1], samples[0]) < 0.17,
-    );
     let detected = 0;
     for (const rate of [150, 165, 175, 190, 205]) {
       const scene = frames(
@@ -81,7 +76,7 @@ try {
           ". ¿Quién es la madre de Alba? El verano pasado visitamos la casa de nuestros abuelos. Oye, Felipe. Hola, cómo estás. Oye, Carmen. ¿Qué nos cuentas hoy? " +
           wakePhrase,
       );
-      const match = listenForPhrase(samples);
+      const match = listenForPhrase();
       let last = -100;
       for (let i = 0; i < scene.length; i++) {
         if (!match(scene[i]) || i - last < 45) continue;
@@ -90,7 +85,7 @@ try {
         else falseMatches++;
       }
     }
-    const scan = listenForPhrase(samples);
+    const scan = listenForPhrase();
     let last = -100,
       n = 0;
     for (let cycle = 0; n < (minutes * 60 * 50) / voices.length; cycle++) {
@@ -107,7 +102,7 @@ try {
     console.log({ voice, detected, falseMatches });
   }
   console.log({ total, falseMatches, minutesReplayed: framesTested / 3000 });
-  assert.ok(total >= 45);
+  assert.ok(total >= voices.length * 9);
   assert.equal(falseMatches, 0);
 } finally {
   if (!cache) rmSync(dir, { recursive: true, force: true });

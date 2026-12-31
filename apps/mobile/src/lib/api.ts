@@ -155,7 +155,10 @@ export async function request<T>(
   if (init.body && !(init.body instanceof FormData))
     headers.set("Content-Type", "application/json");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abort = () => controller.abort();
+  if (init.signal?.aborted) abort();
+  init.signal?.addEventListener("abort", abort);
+  const timer = setTimeout(abort, timeoutMs);
   try {
     const response = await fetch(`${apiUrl}${path}`, {
       ...init,
@@ -179,6 +182,7 @@ export async function request<T>(
     }
     return (await response.json()) as T;
   } finally {
+    init.signal?.removeEventListener("abort", abort);
     clearTimeout(timer);
   }
 }

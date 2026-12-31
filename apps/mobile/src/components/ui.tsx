@@ -1,5 +1,6 @@
 import { useDevice } from "../state/DevicePreferences";
 import React from "react";
+import { formatTime } from "@raices/shared";
 import {
   ActivityIndicator,
   useWindowDimensions,
@@ -15,7 +16,7 @@ import {
   type ColorValue,
 } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLibrary } from "../state/LibraryProvider";
 import { colors, space, radius } from "./theme";
@@ -277,6 +278,134 @@ export function Badge({
     </View>
   );
 }
+type RecordingBarProps = { beforeOpen?: (open: () => void) => void };
+
+export function RecordingBar(props: RecordingBarProps) {
+  const focused = useIsFocused();
+  const { recording } = useLibrary();
+  return focused && recording ? <RecordingControls {...props} /> : null;
+}
+
+function RecordingControls({ beforeOpen }: RecordingBarProps) {
+  const lib = useLibrary();
+  const { palette } = useDevice();
+  const [confirm, setConfirm] = React.useState(false);
+  const { isRecording, durationMillis } = lib.recorderState;
+  const state = lib.voice.state;
+  const ready = !lib.busy && (state === "off" || state === "recording");
+  const status =
+    state === "retry"
+      ? "Reintentar guardado"
+      : state === "starting"
+        ? "Preparando…"
+        : state === "discarding"
+          ? "Cancelando…"
+          : !ready
+            ? "Guardando…"
+            : isRecording
+              ? "Grabando"
+              : "En pausa";
+  const time = formatTime(durationMillis / 1000);
+  const open = () => router.push("/recording");
+  const perform = (action: () => void) =>
+    beforeOpen ? beforeOpen(action) : action();
+  const tint = isRecording ? palette.recording : palette.pending;
+  return (
+    <View
+      style={{
+        backgroundColor: palette.card,
+        borderBottomWidth: 1,
+        borderColor: palette.line,
+      }}
+    >
+      <View
+        style={[
+          styles.row,
+          {
+            paddingHorizontal: 12,
+            minHeight: 52,
+            width: "100%",
+            maxWidth: 720,
+            alignSelf: "center",
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={"Abrir grabación · " + status + " · " + time}
+          onPress={() => {
+            setConfirm(false);
+            perform(open);
+          }}
+          style={[styles.row, { flex: 1, minHeight: 48 }]}
+        >
+          <View
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 5,
+              backgroundColor: tint,
+            }}
+          />
+          <Copy
+            kind="label"
+            style={{
+              flexShrink: 1,
+              fontSize: 15,
+              lineHeight: 20,
+              color: tint,
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {status} · {time}
+          </Copy>
+          <Icon name="chevron-up" size={18} />
+        </Pressable>
+        {ready && (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isRecording ? "Pausar grabación" : "Continuar grabación"
+              }
+              style={[styles.iconButton, { backgroundColor: palette.mint }]}
+              onPress={() => (isRecording ? lib.pause() : lib.resume())}
+            >
+              <Icon name={isRecording ? "pause" : "play"} size={20} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Terminar grabación"
+              accessibilityState={{ expanded: confirm }}
+              style={styles.iconButton}
+              onPress={() => setConfirm(!confirm)}
+            >
+              <Icon name="square" color={palette.recording} size={21} />
+            </Pressable>
+          </>
+        )}
+      </View>
+      {ready && confirm && (
+        <View style={{ padding: 12, gap: 8 }}>
+          <Button
+            label="Terminar y guardar recuerdo"
+            icon="check-circle"
+            onPress={() => {
+              setConfirm(false);
+              perform(() => void lib.run(lib.finish));
+            }}
+          />
+          <Button
+            secondary
+            label="Volver sin terminar"
+            onPress={() => setConfirm(false)}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function Screen({
   children,
   back = false,
@@ -284,6 +413,7 @@ export function Screen({
   scroll = true,
   wide = false,
   hideSettings = false,
+  recordingScreen = false,
 }: {
   children: React.ReactNode;
   back?: boolean;
@@ -291,6 +421,7 @@ export function Screen({
   scroll?: boolean;
   wide?: boolean;
   hideSettings?: boolean;
+  recordingScreen?: boolean;
 }) {
   const { palette } = useDevice();
   const insets = useSafeAreaInsets();
@@ -304,6 +435,7 @@ export function Screen({
     <View
       style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}
     >
+      {library.recording && !recordingScreen && <RecordingBar />}
       <View
         style={[
           styles.header,
@@ -360,6 +492,7 @@ export function Screen({
       </View>
       {library.demo && (
         <Pressable
+          disabled={library.recording}
           onPress={() => library.setDemo(false)}
           accessibilityRole="button"
           style={[styles.demo, { backgroundColor: palette.warm }]}
@@ -368,7 +501,9 @@ export function Screen({
             kind="small"
             style={{ textAlign: "center", color: colors.terra }}
           >
-            Vista de ejemplo · Toca para volver a tus recuerdos
+            {library.recording
+              ? "Vista de ejemplo"
+              : "Vista de ejemplo · Toca para volver a tus recuerdos"}
           </Copy>
         </Pressable>
       )}

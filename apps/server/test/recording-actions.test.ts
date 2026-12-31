@@ -12,6 +12,7 @@ test("Solo las órdenes de marca completas producen acciones", () => {
     markCommand(wakePhrase + ", marca este momento, por favor."),
     "mark",
   );
+  assert.equal(markCommand("Oye, Origins, recuerda este momento."), "mark");
   assert.equal(markCommand("¡Deshaz la última marca!"), "undo");
   for (const phrase of [
     "No marques este momento",

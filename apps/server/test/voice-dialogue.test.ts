@@ -83,3 +83,132 @@ test("La conversación reciente necesita consentimiento y no se confunde con el 
   assert.doesNotMatch(when.spoken, /1940/);
   assert.match(respond(library, "¿Cuándo nació Vera?", result).spoken, /1940/);
 });
+
+const passages = [
+  { text: "Vera nació en Córdoba en 1938.", start: 5, end: 9 },
+  { text: "Luis vivió en Cádiz en 1965.", start: 300, end: 305 },
+];
+test("Se puede volver al inicio y buscar por tema o por minuto sin atribuir voces", () => {
+  for (const q of [
+    "¿Qué nos contó el abuelo al principio de la conversación?",
+    "¿Qué hemos dicho sobre Vera?",
+    "¿De qué estábamos hablando hace cinco minutos?",
+  ]) {
+    const answer = respond(library, q, undefined, passages, false, 305);
+    assert.match(answer.spoken, /Córdoba/);
+    assert.doesNotMatch(answer.spoken, /Cádiz/);
+    assert.match(answer.source!, /00:05/);
+  }
+  assert.match(
+    respond(library, "¿Dónde vivió Luis?", undefined, passages).spoken,
+    /Cádiz/,
+  );
+});
+test("Compara sin elegir entre versiones y mantiene ambas procedencias", () => {
+  for (const q of ["¿Cuándo nació Vera?", "¿Coincide esto con el archivo?"]) {
+    const result = respond(library, q, undefined, passages.slice(0, 1));
+    assert.equal(result.origin, "both");
+    assert.match(result.spoken, /1938.*1940.*No puedo confirmar/);
+    assert.match(result.source!, /Esta conversación.*La casa/);
+  }
+  const same = respond(library, "¿Cuándo nació Vera?", undefined, [
+    { ...passages[0], text: "Vera nació en Jaén en 1940." },
+  ]);
+  assert.match(same.spoken, /coinciden/);
+});
+test("No sustituye datos ausentes por el último fragmento o por una conjetura", () => {
+  for (const q of [
+    "¿Qué hemos dicho sobre Pedro?",
+    "¿Cuándo murió Luis?",
+    "¿Qué se ha mencionado sobre Toledo?",
+    "¿En qué año nació Pedro?",
+  ]) {
+    const result = respond(library, q, undefined, passages);
+    assert.equal(result.origin, "guide");
+    assert.doesNotMatch(result.spoken, /Cádiz|1938|1940/);
+  }
+  assert.equal(
+    respond(library, "¿Qué acaba de decir?", undefined, passages, true).origin,
+    "guide",
+  );
+  assert.equal(
+    respond(
+      library,
+      "¿Qué sabemos de esa persona?",
+      undefined,
+      "Luis y Vera hablaron.",
+    ).origin,
+    "guide",
+  );
+  assert.equal(
+    respond(
+      library,
+      "¿Dónde vivió Luis?",
+      undefined,
+      "Creo que Luis vivió en Toledo.",
+    ).origin,
+    "guide",
+  );
+});
+
+test("El contexto de persona solo se usa con una referencia inequívoca", () => {
+  const result = respond(
+    library,
+    "¿Qué sabemos de la persona de la que estamos hablando?",
+    undefined,
+    "Hemos visto a Vera.",
+  );
+  assert.match(result.spoken, /1940/);
+  assert.match(result.source!, /La casa/);
+  const unknown = respond(
+    library,
+    "¿Qué sabemos de esa persona?",
+    undefined,
+    "Hemos estado en la playa.",
+  );
+  assert.equal(unknown.origin, "guide");
+  assert.doesNotMatch(unknown.spoken, /1940/);
+});
+
+test("Al borrar la sesión se cancelan los envíos y se descartan respuestas tardías", async () => {
+  const { SessionTranscript } =
+    await import("../../mobile/src/lib/session-transcript.ts");
+  const session = new SessionTranscript();
+  await session.append(300, async () => [
+    { text: "Segundo.", start: 1, end: 3 },
+  ]);
+  await session.append(0, async () => [{ text: "Primero.", start: 1, end: 3 }]);
+  assert.deepEqual(
+    (await session.read()).map((p) => p.start),
+    [1, 301],
+  );
+  await session.append(400, async () => {
+    throw Error("sin red");
+  });
+  assert.equal(session.incomplete, true);
+  let aborted = false;
+  const late = session.append(500, async (signal) => {
+    signal.addEventListener("abort", () => {
+      aborted = true;
+    });
+    return passages;
+  });
+  session.clear();
+  await late;
+  assert.ok(aborted);
+  assert.deepEqual(await session.read(), []);
+});
+
+test("Al contrastar una voz concreta exige asignación y fecha del recuerdo", () => {
+  const saved = structuredClone(library);
+  const piece = saved.conversations[0];
+  const q = "¿Coincide esta historia con lo que nos contó Luis el año pasado?";
+  const ask = () => respond(saved, q, undefined, passages.slice(0, 1));
+  piece.createdAt = new Date(new Date().getFullYear() - 1, 5, 1).toISOString();
+  assert.equal(ask().origin, "guide");
+  piece.speakers = [{ label: "A", personId: "Luis", revision: 1 }];
+  assert.equal(ask().origin, "both");
+  assert.match(ask().source!, /Voz asignada a Luis/);
+  piece.createdAt = new Date().toISOString();
+  assert.equal(ask().origin, "guide");
+});

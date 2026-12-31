@@ -12,7 +12,7 @@ export function markCommand(text: string): MarkAction | undefined {
     .replace(/^por favor /, "")
     .replace(/ por favor$/, "");
   if (
-    /^(?:marca este momento|marca un hito|guarda este momento)$/.test(command)
+    /^(?:recuerda este momento|marca este momento|marca un hito|guarda este momento)$/.test(command)
   )
     return "mark";
   if (

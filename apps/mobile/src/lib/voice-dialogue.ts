@@ -1,21 +1,21 @@
 import type { Library } from "@raices/shared";
 import { parseQuestion, roles, words } from "./archive-intent";
 import { questionMeaning } from "./archive-meaning";
-import { recordingAnswers } from "./recording-archive";
+import { evidenceAnswer, sessionQuestion } from "./voice-evidence";
+import type { Passage } from "./session-transcript";
 import { wakePhrase } from "./wake-phrase";
 
 export const assistantName = wakePhrase.split(",").at(-1)!.trim();
 export const followSeconds = 6;
-export const recentSeconds = 15;
+
 export type Dialogue = {
   query: string;
   spoken: string;
-  origin: "archive" | "recent" | "guide";
+  origin: "both" | "archive" | "recent" | "guide";
   subject?: string;
   action?: string;
   person?: string;
   source?: string;
-  recent?: string;
   excerpt?: string;
 };
 const relationship = new RegExp(
@@ -51,7 +51,7 @@ export function voiceIntent(text: string, follow: boolean) {
   return {
     kind: "ask",
     restart,
-    recent: priorAudio.test(q),
+    recent: priorAudio.test(q) || sessionQuestion(q),
     query: restart ? q : text.trim(),
   } as const;
 }
@@ -66,7 +66,9 @@ export function respond(
   library: Library,
   query: string,
   previous?: Dialogue,
-  heard?: string,
+  heard?: string | Passage[],
+  incomplete = false,
+  at?: number,
 ): Dialogue {
   const q = words(query).replace(/^y /, "");
   const guide = (spoken: string): Dialogue => ({
@@ -85,57 +87,12 @@ export function respond(
   }
   if (/^(?:repite|repitelo|puedes repetirlo|que has dicho)$/.test(q))
     return previous ?? guide("¿Qué te gustaría consultar?");
-  if (priorAudio.test(q)) {
-    if (heard === undefined)
-      return guide(
-        "El contexto reciente está desactivado. Puedes activarlo en la pantalla de grabación con permiso de todos.",
-      );
-    if (!heard)
-      return guide("Todavía no hay conversación reciente disponible.");
-    const sentences =
-      heard
-        .match(/[^.!?]+[.!?]*/g)
-        ?.map((s) => s.trim())
-        .filter(Boolean) ?? [];
-    const terms = q
-      .split(" ")
-      .filter(
-        (t) =>
-          t.length >= 4 &&
-          !/^(?:acaba|decir|contar|dijo|dicho|esta|sobre|antes|ahora|hace|abuela|abuelo|madre|padre)$/.test(
-            t,
-          ),
-      );
-    const excerpt =
-      sentences
-        .filter((s) => terms.some((t) => words(s).split(" ").includes(t)))
-        .at(-1) ??
-      sentences.at(-1) ??
-      heard;
-    const people = library.people.filter((p) =>
-      [p.name, ...p.aliases].some(
-        (a) =>
-          words(a) &&
-          (" " + words(excerpt) + " ").includes(" " + words(a) + " "),
-      ),
-    );
-    const action = words(excerpt).match(
-      /\b(nacio|murio|fallecio|se caso|se mudo|vivio|trabajo|estudio|emigro)\b/,
-    )?.[1];
-    return {
-      query,
-      origin: "recent",
-      spoken:
-        "En esta conversación se oyó: «" +
-        excerpt +
-        "». No puedo confirmar quién habló.",
-      recent: heard,
-      excerpt,
-      source: "Es de esta conversación, no del archivo familiar.",
-      subject: people.length === 1 ? people[0].name : undefined,
-      action,
-    };
-  }
+  const parts =
+    typeof heard === "string"
+      ? heard
+        ? [{ text: heard, start: 0, end: 0 }]
+        : []
+      : heard;
   let resolved = query;
   const follow = event.exec(q);
   const kin = relationship.exec(q);
@@ -213,35 +170,12 @@ export function respond(
         : last.role + " de " + other;
     else resolved = query.replace(/^\s*¿?y\s+/i, "");
   }
-  const input = parseQuestion(questionMeaning(resolved));
-  const answers = recordingAnswers(library, resolved);
-  const first = answers.length === 1 ? answers[0] : undefined;
-  const usable =
-    first && !first.choices && !first.versions && first.sources.length > 0;
-  const source = usable ? first.sources[0] : undefined;
-  const subject =
-    input && !input.context && !first?.choices && answers.length === 1
-      ? input.subject
-      : undefined;
-  const relation = usable
-    ? first.text.match(/^Según la fuente, (.+?) es /)?.[1]
-    : undefined;
-  const spoken = answers.map((a) => a.text).join(" ");
-  return {
-    query: resolved,
-    spoken:
-      spoken.length > 500
-        ? "Consulta las respuestas y sus fuentes en pantalla."
-        : spoken,
-    origin: "archive",
-    subject,
-    action: input?.action,
-    person: relation ? uniqueName(library, words(relation)) : undefined,
-    source: source
-      ? "La fuente es " +
-        source.title.slice(0, 120) +
-        ". " +
-        source.quote.slice(0, 240)
-      : undefined,
-  };
+  return evidenceAnswer(
+    library,
+    resolved,
+    parts,
+    priorAudio.test(words(resolved)),
+    incomplete,
+    at,
+  );
 }
