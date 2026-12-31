@@ -1,3 +1,4 @@
+import { encryptExport } from "./encrypted-export";
 const database = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("raices-audio", 1);
@@ -5,7 +6,17 @@ const database = () =>
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-export async function persistAudio(uri: string, id: string, _mime: string) {
+export function recoverySource(_uri: string): string {
+  return "";
+}
+export async function persistAudio(
+  uri: string,
+  id: string,
+  _mime: string,
+  _user?: string,
+  plan?: (ref: string) => Promise<void>,
+) {
+  await plan?.("idb:" + id);
   const blob = await (await fetch(uri)).blob();
   const db = await database();
   await new Promise<void>((resolve, reject) => {
@@ -35,13 +46,16 @@ export async function resolveAudio(uri: string) {
 export async function removeAudio(uri: string) {
   if (!uri.startsWith("idb:")) return;
   const db = await database();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("audio", "readwrite");
-    tx.objectStore("audio").delete(uri.slice(4));
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("audio", "readwrite");
+      tx.objectStore("audio").delete(uri.slice(4));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 function download(url: string, name: string) {
   const link = document.createElement("a");
@@ -134,6 +148,8 @@ export async function readChunks(
 }
 export async function shareZip(
   build: (write: (bytes: Uint8Array) => void) => Promise<void>,
+  password?: string,
+  check: () => void = () => {},
 ) {
   const parts: Blob[] = [];
   let buffer: Uint8Array<ArrayBuffer>[] = [];
@@ -143,12 +159,26 @@ export async function shareZip(
     buffer = [];
     size = 0;
   };
-  await build((bytes) => {
+  const write = (bytes: Uint8Array) => {
     buffer.push(new Uint8Array(bytes));
     size += bytes.length;
     if (size >= 4 * 1024 * 1024) flush();
-  });
+  };
+  await build(write);
   flush();
+  check();
+  if (password) {
+    const source = new Blob(parts);
+    parts.length = 0;
+    await encryptExport(
+      source.stream(),
+      new WritableStream({ write }),
+      password,
+      check,
+    );
+    flush();
+    check();
+  }
   download(
     URL.createObjectURL(new Blob(parts, { type: "application/zip" })),
     "origins-" + new Date().toISOString().slice(0, 10) + ".zip",
@@ -158,4 +188,10 @@ export async function shareZip(
 export function cleanExports() {}
 export const removeManagedAudio = removeAudio;
 
-export function releaseAudio(uri:string){if(uri.startsWith("blob:"))URL.revokeObjectURL(uri)}
+export function releaseAudio(uri: string) {
+  if (uri.startsWith("blob:")) URL.revokeObjectURL(uri);
+}
+
+export async function retireOriginal(uri: string) {
+  releaseAudio(uri);
+}

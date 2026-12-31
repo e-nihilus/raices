@@ -1,3 +1,4 @@
+import { libraryIndex } from "./library-index";
 import {
   directKind,
   familyVariant,
@@ -41,19 +42,24 @@ type Step = {
   sources: Citation[];
   supported: boolean;
 };
-export function familyRoute(data: Library, start: string, end: string) {
-  const ids = new Set(data.people.map((p) => p.id));
+export function familyRoute(
+  data: Library,
+  start: string,
+  end: string,
+  index = libraryIndex(data),
+) {
+  const ids = index.people;
   if (!ids.has(start) || !ids.has(end) || start === end) return [];
   const citations = new Map<string, Citation[]>();
   for (const item of [...data.conversations, ...(data.documents ?? [])]) {
     if (item.status !== "ready") continue;
     const links = "segments" in item ? item.evidenceLinks : item.relationships;
-    for (const link of links ?? data.relationships ?? []) {
-      const c = item.claims.find((c) => c.id === link.claimId);
+    for (const link of links ?? index.linksForClaims(item)) {
+      const c = index.claims(item).get(link.claimId);
       if (!c) continue;
       const segment =
         "segments" in item && "segmentId" in c
-          ? item.segments.find((s) => s.id === c.segmentId)
+          ? index.segments(item).get(c.segmentId)
           : undefined;
       const text =
         "segments" in item
@@ -90,33 +96,34 @@ export function familyRoute(data: Library, start: string, end: string) {
       citations.set(key, list);
     }
   }
+  // Visit only incident edges and keep their original tie-breaking order.
   const adjacent = new Map<string, Step[]>();
-  for (const link of data.relationships ?? []) {
-    if (!ids.has(link.fromId) || !ids.has(link.toId)) continue;
-    const sources = citations.get(relationshipIdentityKey(link)) ?? [];
-    const supported = sources.some((s) => s.verified);
-    for (const [from, to] of [
-      [link.fromId, link.toId],
-      [link.toId, link.fromId],
-    ]) {
-      const steps = adjacent.get(from) ?? [];
+  function stepsFrom(from: string) {
+    const cached = adjacent.get(from);
+    if (cached) return cached;
+    const steps: Step[] = [];
+    for (const link of index.linksFor(from)) {
+      const to = link.fromId === from ? link.toId : link.fromId;
+      if (!ids.has(to)) continue;
+      const sources = citations.get(relationshipIdentityKey(link)) ?? [];
       steps.push({
         from,
         to,
         link,
         sources,
-        supported,
+        supported: sources.some((s) => s.verified),
         kind: category(link.type),
       });
-      adjacent.set(from, steps);
     }
+    adjacent.set(from, steps);
+    return steps;
   }
   // Prefer a complete chain of cited edges over a shorter unverified shortcut.
   for (const requireEvidence of [true, false]) {
     const queue = [start],
       previous = new Map<string, Step>();
     for (let i = 0; i < queue.length; i++) {
-      for (const step of adjacent.get(queue[i]) ?? []) {
+      for (const step of stepsFrom(queue[i])) {
         if (
           step.to === start ||
           previous.has(step.to) ||

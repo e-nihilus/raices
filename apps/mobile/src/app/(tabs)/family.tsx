@@ -14,11 +14,11 @@ function openPerson(id: string) {
 
 export default function Family() {
   const compact = useWindowDimensions().width < 560;
-  const { data, preferences, demo,user, recording, syncState, refresh } = useLibrary();
+  const { data, index, preferences, demo,user, recording, syncState, refresh } = useLibrary();
   const [retrying, setRetrying] = useState(false);
 
   const { center, setCenter, perspectiveId } = useTreePerspective();
-  const focus = data.people.some((p) => p.id === center) ? center : "";
+  const focus = index.people.has(center) ? center : "";
   const start =
     focus || perspectiveId ||
     (demo ? "demo-elena" : data.referencePersonId) ||

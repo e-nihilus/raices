@@ -16,7 +16,26 @@ function publishAuth() {
 }
 export function onAuthChange(listener: (user: Account | null) => void) {
   authListeners.add(listener);
-  return () => authListeners.delete(listener);
+  // Another tab can end or replace the session stored in this origin.
+  // Drop the previous account in memory without touching the new token.
+  const changed = (event: StorageEvent) => {
+    if (!activeSession || (event.key !== sessionKey && event.key !== null)) return;
+    if (event.storageArea !== window.localStorage) return;
+    const saved = window.localStorage.getItem(sessionKey);
+    try {
+      if (saved && JSON.parse(saved)?.token === activeSession.token) return;
+    } catch {
+      // An unreadable credential cannot keep a previous session open.
+    }
+    activeSession = null;
+    publishAuth();
+  };
+  const web = Platform.OS === "web" && typeof window !== "undefined";
+  if (web) window.addEventListener("storage", changed);
+  return () => {
+    authListeners.delete(listener);
+    if (web) window.removeEventListener("storage", changed);
+  };
 }
 export async function restoreAuth() {
   if (!apiUrl) return null;
@@ -28,13 +47,16 @@ export async function restoreAuth() {
       headers: { Authorization: `Bearer ${session.token}` },
     });
     if (response.status === 401) {
+      if (Platform.OS === "web" && (await sessionStorage.getItem(sessionKey)) !== saved) return null;
       await sessionStorage.removeItem(sessionKey);
       return null;
     }
     if (!response.ok) throw new Error("No se pudo comprobar la sesión");
+    const user = (await response.json()).user;
+    if (Platform.OS === "web" && (await sessionStorage.getItem(sessionKey)) !== saved) return null;
     restoredSession = true;
     activeSession = {
-      user: (await response.json()).user,
+      user,
       token: session.token,
     };
     publishAuth();

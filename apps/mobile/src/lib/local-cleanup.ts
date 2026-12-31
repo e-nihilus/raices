@@ -1,5 +1,7 @@
 // The indexes remain available until every referenced file has been removed.
 // Never infer deletion from a missing session or an unsuccessful HTTP request.
+export const takePrefix = "origins-take-v1/";
+export const takeKey = (user: string) => takePrefix + user;
 export const draftKey = (user: string) => "origins-interview-v1/" + user;
 export const libraryKey = (user: string) => "raices-library-" + user + "-v1";
 export const watchPrefix = "origins-deletion-watch-v1/";
@@ -20,20 +22,32 @@ interface Storage {
   getAllKeys(): Promise<readonly string[]>;
 }
 type Clip = { uri: string };
+function draftPaths(data: { clips: Clip[]; pendingClip?: Clip }) {
+  return data.pendingClip ? [...data.clips, data.pendingClip] : data.clips;
+}
 export function localCleanup(
   store: Storage,
   remove: (uri: string) => Promise<void>,
   clearLock: (user: string) => Promise<void>,
   save = (_user: string, key: string, value: string) =>
     store.setItem(key, value),
+  normalize = (uri: string) => uri,
 ) {
   const blocked = new Set<string>();
   const writes = new Map<string, Promise<void>>();
+  async function writeValue(user: string, key: string, value: string) {
+    if (key === takeKey(user)) {
+      const previous = await store.getItem(key);
+      if (previous && JSON.parse(previous).id !== JSON.parse(value).id)
+        throw Error("Ya hay una grabación pendiente en esta cuenta.");
+    }
+    await save(user, key, value);
+  }
   function write(user: string, key: string, value: string) {
     if (blocked.has(user))
       return Promise.reject(Error("Cuenta en proceso de eliminación."));
     const task = (writes.get(user) ?? Promise.resolve()).then(() =>
-      save(user, key, value),
+      writeValue(user, key, value),
     );
     const settled = task.catch(() => {});
     writes.set(user, settled);
@@ -43,6 +57,7 @@ export function localCleanup(
     const keys = [
       libraryKey(user),
       draftKey(user),
+      takeKey(user),
       "origins-skipped-v1/" + user,
       ...(await store.getAllKeys()).filter((k) =>
         k.startsWith("origins-history-pilot-v1/" + user + "/"),
@@ -55,7 +70,9 @@ export function localCleanup(
     const paths = new Set<string>();
     for (const c of library.conversations)
       if (c.audioUri) paths.add(c.audioUri);
-    for (const clip of draft.clips) paths.add(clip.uri);
+    for (const clip of draftPaths(draft)) paths.add(clip.uri);
+    const take = await store.getItem(takeKey(user));
+    if (take) for (const clip of JSON.parse(take).clips) paths.add(clip.uri);
     return { keys, paths };
   }
   // An old or migrated index can reference a file retained by a second account.
@@ -64,18 +81,28 @@ export function localCleanup(
     excluded: string[],
     user: string,
   ) {
+    const remaining = new Set([...paths].map(normalize));
     for (const key of await store.getAllKeys()) {
       if (excluded.includes(key)) continue;
       const library = /^raices-library-.+-v1$/.test(key);
-      if (!library && !key.startsWith("origins-interview-v1/")) continue;
+      if (
+        !library &&
+        !key.startsWith("origins-interview-v1/") &&
+        !key.startsWith(takePrefix)
+      )
+        continue;
       const raw = await store.getItem(key);
       if (!raw) continue;
       const data = JSON.parse(raw);
       if (library)
-        for (const item of data.conversations) paths.delete(item.audioUri);
-      else for (const item of data.clips) paths.delete(item.uri);
+        for (const item of data.conversations) {
+          if (item.audioUri) remaining.delete(normalize(item.audioUri));
+        }
+      else
+        for (const item of draftPaths(data))
+          remaining.delete(normalize(item.uri));
     }
-    for (const path of paths) {
+    for (const path of remaining) {
       if (
         path.startsWith("origins-v1:") &&
         !path.startsWith("origins-v1:" + user + ":")
@@ -84,10 +111,31 @@ export function localCleanup(
       await remove(path);
     }
   }
+  // Read only the opaque index. Never remove a file still referenced by a
+  // library, draft or pending take, including those of another account.
+  async function finishTake(user: string, id: string) {
+    await writes.get(user);
+    const key = takeKey(user);
+    const raw = await store.getItem(key);
+    if (!raw) return;
+    const take = JSON.parse(raw);
+    if (take.user !== user || take.id !== id)
+      throw Error("La toma ha cambiado.");
+    const paths = new Set<string>();
+    for (const { uri } of take.clips) {
+      if (uri.startsWith("idb:") && uri !== "idb:" + id)
+        throw Error("Referencia de otra toma.");
+      paths.add(uri);
+    }
+    await removeUnshared(paths, [key], user);
+    await store.removeItem(key);
+  }
   async function drainClips(key: string) {
     const raw = await store.getItem(key);
     if (!raw) return;
     const { user, id, paths } = JSON.parse(raw);
+    if (key !== clipsPrefix + user + "/" + id)
+      throw Error("Referencia de entrevista no válida.");
     const draft = await store.getItem(draftKey(user));
     if (draft && JSON.parse(draft).id === id)
       await store.removeItem(draftKey(user));
@@ -104,12 +152,36 @@ export function localCleanup(
     // interview resume with only some of its files remaining.
     await drainClips(key);
   }
-  async function purge(user: string) {
-    blocked.add(user);
+  async function removeCopy(user: string) {
     await writes.get(user);
     const { keys, paths } = await inventory(user);
     await removeUnshared(paths, keys, user);
     for (const key of keys) await store.removeItem(key);
+  }
+
+  // Local sign-out must never mark an account as deleted or trigger the
+  // server deletion workflow. Keep the indexes until their audio is removed.
+  async function clearCopy(user: string, close: () => Promise<void>) {
+    if (blocked.has(user)) throw Error("Eliminación en curso.");
+    blocked.add(user);
+    try {
+      const watch = watchPrefix + user;
+      if ((await store.getItem(watch)) === "confirmed")
+        throw Error("Cuenta en proceso de eliminación.");
+      for (const key of await store.getAllKeys()) {
+        if (key.startsWith(clipsPrefix + user + "/")) await drainClips(key);
+      }
+      await removeCopy(user);
+      await store.removeItem(watch);
+      await close();
+    } finally {
+      blocked.delete(user);
+    }
+  }
+
+  async function purge(user: string) {
+    blocked.add(user);
+    await removeCopy(user);
     await clearLock(user);
     await store.removeItem(watchPrefix + user);
     writes.delete(user);
@@ -150,5 +222,8 @@ export function localCleanup(
     );
     return ok && results.every((r) => r.status === "fulfilled");
   }
-  return { write, finish, erase, recover };
+  function retire(user: string, uri: string) {
+    return removeUnshared(new Set([uri]), [], user);
+  }
+  return { write, finish, finishTake, retire, clearCopy, erase, recover };
 }

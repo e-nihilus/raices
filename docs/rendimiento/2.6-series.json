@@ -1,0 +1,348 @@
+{
+  "version": 2,
+  "samples": 20,
+  "createdAt": "2026-12-31T15:12:44.180Z",
+  "environment": {
+    "platform": "darwin 27.3.0 arm64",
+    "cpu": "Apple M5",
+    "threads": 10,
+    "ramBytes": 17179869184,
+    "node": "v26.12.1",
+    "sqlite": "3.54.1",
+    "network": "HTTP 127.0.0.1",
+    "database": "SQLite WAL",
+    "viewport": "390x844"
+  },
+  "results": [
+    {
+      "profile": "small",
+      "volume": {
+        "memories": 10,
+        "people": 20,
+        "links": 19,
+        "events": 10,
+        "longAudio": 1,
+        "seconds": 2340,
+        "audioBytes": 37440440,
+        "segments": 234,
+        "documents": 2,
+        "documentBytes": 36,
+        "corrections": 2,
+        "excluded": 1
+      },
+      "chromium": "149.0.7827.55",
+      "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6",
+      "integrity": {
+        "ids": "805854cf4e6b8a8b6483e09e312899e2dde1838db0500268fd33ff337dfbc789",
+        "permissions": "6e50b2524f886d19b5cdcd7b6fffaae0c5d1f4a053254e3b290b783403f2a0eb",
+        "sources": "81a0c1b5fdd4d8605882a8ef1f7163fc884d602044c730dc10d9535bb7ad6605",
+        "search": "b185038c764fe2cd2a3d459627c1eabda6ab5d61dc23c16a7a8279dc6f13886f",
+        "graph": "47567405f6e2a8ce4960f42f5b970bcad563c9d0bdc3933a047b69306270f640"
+      },
+      "cold": {
+        "bytes": {
+          "median": 61677,
+          "p95": 61677
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 21.3045,
+          "p95": 25.306
+        },
+        "sqlMs": {
+          "median": 1.009,
+          "p95": 1.149
+        },
+        "readyMs": {
+          "median": 21.4625,
+          "p95": 25.456
+        },
+        "searchMs": {
+          "median": 0.047,
+          "p95": 0.05
+        },
+        "graphMs": {
+          "median": 0.3505,
+          "p95": 0.377
+        },
+        "inventoryMs": {
+          "median": 2.2775,
+          "p95": 2.553
+        },
+        "webReadyMs": {
+          "median": 210.5,
+          "p95": 220
+        },
+        "webSearchMs": {
+          "median": 9,
+          "p95": 13
+        }
+      },
+      "warm": {
+        "bytes": {
+          "median": 61677,
+          "p95": 61677
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 2.6995,
+          "p95": 3.018
+        },
+        "sqlMs": {
+          "median": 0.8895,
+          "p95": 1
+        },
+        "readyMs": {
+          "median": 2.8005,
+          "p95": 3.136
+        },
+        "searchMs": {
+          "median": 0.014,
+          "p95": 0.017
+        },
+        "graphMs": {
+          "median": 0.087,
+          "p95": 0.095
+        },
+        "inventoryMs": {
+          "median": 0.9415,
+          "p95": 1.116
+        },
+        "webReadyMs": {
+          "median": 93,
+          "p95": 105
+        },
+        "webSearchMs": {
+          "median": 4,
+          "p95": 6
+        }
+      }
+    },
+    {
+      "profile": "medium",
+      "volume": {
+        "memories": 100,
+        "people": 200,
+        "links": 199,
+        "events": 100,
+        "longAudio": 2,
+        "seconds": 9480,
+        "audioBytes": 151684400,
+        "segments": 948,
+        "documents": 20,
+        "documentBytes": 378,
+        "corrections": 20,
+        "excluded": 10
+      },
+      "chromium": "149.0.7827.55",
+      "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7",
+      "integrity": {
+        "ids": "4509e4047416cf2a4a08078ad5dbf6b27ccf16e94925c591ca5ce07c5cd95260",
+        "permissions": "3ddb8b45a66488f2912c88fcb3b7f7a02873661d2478269532378c4f94f2534a",
+        "sources": "932fe165e09ac57d934f37e7df743134d6fc13400e652d26c313ddb128fc2de2",
+        "search": "59409ebf5a91152893030269b05d39e1cd4b15f2ed6d63d58e6f53495f8e04e2",
+        "graph": "b92a892ee29fa81d272e8657aaa175cc304f74b77713bbf743e21f68ffc38865"
+      },
+      "cold": {
+        "bytes": {
+          "median": 370011,
+          "p95": 370011
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 28.2705,
+          "p95": 42.089
+        },
+        "sqlMs": {
+          "median": 2.4525,
+          "p95": 2.969
+        },
+        "readyMs": {
+          "median": 29.966,
+          "p95": 44.748
+        },
+        "searchMs": {
+          "median": 0.104,
+          "p95": 0.112
+        },
+        "graphMs": {
+          "median": 0.954,
+          "p95": 1.502
+        },
+        "inventoryMs": {
+          "median": 3.777,
+          "p95": 4.186
+        },
+        "webReadyMs": {
+          "median": 225,
+          "p95": 233
+        },
+        "webSearchMs": {
+          "median": 15,
+          "p95": 17
+        }
+      },
+      "warm": {
+        "bytes": {
+          "median": 370011,
+          "p95": 370011
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 8.5115,
+          "p95": 12.675
+        },
+        "sqlMs": {
+          "median": 2.2295,
+          "p95": 3.889
+        },
+        "readyMs": {
+          "median": 9.0705,
+          "p95": 13.303
+        },
+        "searchMs": {
+          "median": 0.049,
+          "p95": 0.056
+        },
+        "graphMs": {
+          "median": 0.428,
+          "p95": 0.512
+        },
+        "inventoryMs": {
+          "median": 2.216,
+          "p95": 2.769
+        },
+        "webReadyMs": {
+          "median": 143.5,
+          "p95": 158
+        },
+        "webSearchMs": {
+          "median": 14,
+          "p95": 17
+        }
+      }
+    },
+    {
+      "profile": "large",
+      "volume": {
+        "memories": 500,
+        "people": 1000,
+        "links": 999,
+        "events": 500,
+        "longAudio": 10,
+        "seconds": 47400,
+        "audioBytes": 758422000,
+        "segments": 4740,
+        "documents": 100,
+        "documentBytes": 1978,
+        "corrections": 100,
+        "excluded": 50
+      },
+      "chromium": "149.0.7827.55",
+      "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f",
+      "integrity": {
+        "ids": "de76c406a74fd98a0379eaaf8f438b37077df8ebd82ae2f577652aaa6cce4cd8",
+        "permissions": "868f8a9b556b190dc5f9bbd0e9235d981480d28538aba595efabd9939b0674d4",
+        "sources": "a5c22d1b4708c8b08cdc863e0701371c9027c281f527955b0aa38191fee347b6",
+        "search": "4deb8aba373a1bf14b13f9a9538b7f04a0dc9f74d6f8e54e0a4cf88153615ef6",
+        "graph": "08fe96f4ac929cef5a91e4ae8c2af135e9b8273458fa245cb1fcd0eaf9cc36e8"
+      },
+      "cold": {
+        "bytes": {
+          "median": 1855915,
+          "p95": 1855915
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 65.3055,
+          "p95": 68.58
+        },
+        "sqlMs": {
+          "median": 10.643,
+          "p95": 12.031
+        },
+        "readyMs": {
+          "median": 68.334,
+          "p95": 72.192
+        },
+        "searchMs": {
+          "median": 0.283,
+          "p95": 0.329
+        },
+        "graphMs": {
+          "median": 2.7835,
+          "p95": 3.291
+        },
+        "inventoryMs": {
+          "median": 9.4195,
+          "p95": 9.73
+        },
+        "webReadyMs": {
+          "median": 370.5,
+          "p95": 393
+        },
+        "webSearchMs": {
+          "median": 41,
+          "p95": 47
+        }
+      },
+      "warm": {
+        "bytes": {
+          "median": 1855915,
+          "p95": 1855915
+        },
+        "queries": {
+          "median": 31,
+          "p95": 31
+        },
+        "httpMs": {
+          "median": 40.0545,
+          "p95": 41.849
+        },
+        "sqlMs": {
+          "median": 9.47,
+          "p95": 10.215
+        },
+        "readyMs": {
+          "median": 43.1585,
+          "p95": 45.03
+        },
+        "searchMs": {
+          "median": 0.223,
+          "p95": 0.235
+        },
+        "graphMs": {
+          "median": 2.0745,
+          "p95": 2.191
+        },
+        "inventoryMs": {
+          "median": 8.4305,
+          "p95": 8.741
+        },
+        "webReadyMs": {
+          "median": 363,
+          "p95": 403
+        },
+        "webSearchMs": {
+          "median": 37,
+          "p95": 53
+        }
+      }
+    }
+  ]
+}

@@ -219,16 +219,14 @@ test("el cierre guarda una entrevista y el reintento no la duplica", async () =>
       ).status,
       201,
     );
-    assert.equal(
-      (
-        await fetch(`${url}/interview/finish`, {
-          method: "POST",
-          headers,
-          body: form(),
-        })
-      ).status,
-      200,
-    );
+    for (let retry = 0; retry < 2; retry++) {
+      const response = await fetch(`${url}/interview/finish`, {
+        method: "POST",
+        headers,
+        body: form(),
+      });
+      assert.equal(response.status, 200);
+    }
     const library = await (await fetch(`${url}/library`, { headers })).json();
     assert.deepEqual(library.conversations[0].participantIds, [participant]);
     assert.deepEqual(library.conversations[0].speakers, []);

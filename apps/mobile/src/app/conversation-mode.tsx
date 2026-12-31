@@ -1,3 +1,4 @@
+import { RecordingNotice } from "../components/RecordingNotice";
 import { useRecordingMode } from "../state/usePreferences";
 import { Pressable, View } from "react-native";
 import { Badge, Button, Card, Copy, Icon, Screen, colors, styles } from "../components/ui";
@@ -50,6 +51,7 @@ export default function ConversationMode() {
         </Card>
       </Pressable>
       <Copy kind="small">Pide permiso a quienes participen antes de empezar a grabar.</Copy>
+        <RecordingNotice />
       <Button
         label="Empezar conversación"
         icon="play"

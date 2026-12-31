@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "createdAt": "2026-12-31T14:32:33.715Z",
+  "environment": {
+    "platform": "darwin 27.3.0 arm64",
+    "cpu": "Apple M5",
+    "threads": 10,
+    "ramBytes": 17179869184,
+    "node": "v26.12.1",
+    "sqlite": "3.54.1",
+    "network": "HTTP 127.0.0.1",
+    "database": "SQLite WAL",
+    "viewport": "390x844"
+  },
+  "volume": {
+    "memories": 500,
+    "people": 1000,
+    "links": 999,
+    "events": 500,
+    "longAudio": 10,
+    "seconds": 47400,
+    "audioBytes": 758422000,
+    "segments": 4740,
+    "documents": 100,
+    "documentBytes": 1978,
+    "corrections": 100,
+    "excluded": 50
+  },
+  "profile": "large",
+  "chromium": "149.0.7827.55",
+  "journey": "poll",
+  "measurement": {
+    "seconds": 120,
+    "requests": 24,
+    "bytes": 44542128,
+    "writes": 24
+  }
+}

@@ -1,3 +1,4 @@
+import { libraryIndex } from "./library-index";
 import { normalizeName, type Library, type Certainty } from "@raices/shared";
 
 const months =
@@ -104,10 +105,10 @@ export function displayDate(
     : String(e.year);
 }
 
-export function timeline(data: Library, personId?: string) {
+export function timeline(data: Library, personId?: string, index=libraryIndex(data)) {
   const entries: TimelineEntry[] = [];
   const groups = new Map<string, TimelineEntry[]>();
-  const names = new Map(data.people.map((p) => [p.id, p.name]));
+  const names = index.people;
   if (personId && !names.has(personId)) return [];
   for (const item of [...data.conversations, ...(data.documents ?? [])]) {
     if (item.status !== "ready") continue;
@@ -160,11 +161,11 @@ export function timeline(data: Library, personId?: string) {
       let certainty = event.certainty;
       let conflict = event.certainty === "contradictory";
       for (const id of new Set(event.claimIds)) {
-        const claim = item.claims.find((c) => c.id === id);
+        const claim = index.claims(item).get(id);
         if (!claim) continue;
         const segment =
           "segments" in item && "segmentId" in claim
-            ? item.segments.find((s) => s.id === claim.segmentId)
+            ? index.segments(item).get(claim.segmentId)
             : undefined;
         const text =
           "segments" in item
@@ -209,7 +210,7 @@ export function timeline(data: Library, personId?: string) {
             : certainty,
         year: event.year,
         ...precision(event.year, citations, certainty),
-        people: event.personIds.flatMap((id) => names.get(id) ?? []),
+        people: event.personIds.flatMap((id) => names.get(id)?.name ?? []),
         citations,
         conflict,
         alternatives: [],

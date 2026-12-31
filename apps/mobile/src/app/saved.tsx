@@ -1,6 +1,7 @@
 import { useDevice } from "../state/DevicePreferences";
 import { MediaAccess } from "../components/MediaAccess";
-import { apiUrl } from "../lib/api";
+import { MemoryProcessing } from "../components/MemoryProcessing";
+import { memoryStatus } from "../lib/memory-status";
 import { useState } from "react";
 import { View } from "react-native";
 import {
@@ -33,13 +34,18 @@ export default function Saved() {
         <Button label="Volver al inicio" onPress={() => router.replace("/")} />
       </Screen>
     );
+  const { audio, label } = memoryStatus(c, lib.uploadingIds);
+  const ready = c.status === "ready";
+  const failed = c.status === "failed";
   return (
     <Screen title="Resumen de conversación">
       {!!subject && (
         <Card>
           <Copy>
             Sobre {lib.data.people.find((p) => p.id === subject)?.name} ·
-            Autoriza el vínculo cuando se haya subido el audio.
+            {c.status === "local"
+              ? "Autoriza el vínculo cuando se haya subido el audio."
+              : "Revisa los permisos del vínculo."}
           </Copy>
           <MediaAccess
             key={c.id + "-" + c.media?.revision}
@@ -61,28 +67,32 @@ export default function Saved() {
             justifyContent: "center",
           }}
         >
-          <Icon name="check-circle" size={32} />
+          <Icon
+            name={failed ? "alert-circle" : "check-circle"}
+            color={failed ? palette.error : palette.primary}
+            size={32}
+          />
         </View>
         <Copy kind="title" style={{ textAlign: "center" }}>
           {c.title === "Una conversación familiar"
             ? "Tu conversación"
             : c.title}
         </Copy>
-        <Badge>
-          {lib.networkBusy
-            ? "Subiendo al servidor…"
-            : c.status === "local"
-              ? "Guardada en este dispositivo"
-              : c.audioAvailable===false ? "Solo transcripción" : "Audio guardado en el servidor"}
-        </Badge>
+        {c.status !== "local" && (
+          <Badge>
+            {audio ??
+              (ready ? "Audio guardado en el servidor" : "Audio recibido")}
+          </Badge>
+        )}
       </View>
+      <MemoryProcessing key={c.id} memory={c} />
       <Card>
         <Copy kind="label">Título de la charla · Opcional</Copy>
         <TextInput
           accessibilityLabel="Título de la conversación"
           placeholder={
             c.title === "Una conversación familiar"
-              ? "Se propondrá un título al analizar la charla"
+              ? "Escribe un título"
               : c.title
           }
           value={title}
@@ -110,62 +120,27 @@ export default function Saved() {
           </Copy>
         )}
       </Card>
-      <Card style={{ backgroundColor: colors.soft, borderWidth: 0 }}>
-        <View style={styles.row}>
-          <Icon name="sun" color={colors.terra} />
-          <Copy kind="heading">
-            {c.status === "local"
-              ? "Audio local pendiente de envío"
-              : c.status === "ready"
-                ? "Recuerdos organizados"
-                : "Organizando los recuerdos"}
-          </Copy>
-        </View>
-        <Copy style={{ color: colors.muted }}>
-          {c.status === "local"
-            ? "Este audio solo está en este dispositivo. Antes de cambiar de teléfono o desinstalar Origins, envíalo o guarda una copia ZIP con contraseña."
-            : c.status === "failed"
-              ? "Revisa el error desde Recuerdos."
-              : c.status === "ready"
-                ? "Abre el recuerdo para consultar la transcripción y revisar los datos."
-                : c.error?.startsWith("Límite de IA")
-                  ? c.error+" El audio queda en cola."
-                  : lib.aiConfigured
-                  ? "El servidor procesará el audio y vinculará cada dato con su fragmento original. Puedes salir de esta pantalla."
-                  : "El audio está en el servidor. Añade la clave de IA para iniciar la transcripción y la extracción de recuerdos."}
-        </Copy>
-        {c.status === "local" && !!apiUrl && !lib.networkBusy && (
-          <Button
-            label="Enviar para procesar con IA"
-            icon="upload-cloud"
-            disabled={lib.busy}
-            onPress={() => void lib.run(() => lib.retry(c))}
-          />
-        )}
-      </Card>
-      <Card style={{ backgroundColor: "#e8f0e9", borderWidth: 0 }}>
-        <View style={styles.row}>
-          <Icon name="zap" color={colors.terra} />
-          <Copy kind="heading">Lo que Origins organizará</Copy>
-        </View>
-        <Copy style={{ color: colors.muted }}>
-          La transcripción conservará fragmentos, personas, lugares y
-          acontecimientos con su fuente. Todo dato nuevo quedará pendiente de
-          revisión.
-        </Copy>
-        <View style={[styles.row, { flexWrap: "wrap" }]}>
-          <Badge>{c.segments.length} fragmentos</Badge>
-          <Badge warm>{c.claims.length} datos detectados</Badge>
-          <Badge>{c.events.length} acontecimientos</Badge>
-        </View>
-      </Card>
-      <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
-        <Copy kind="heading">Para la próxima sobremesa</Copy>
-        <Copy style={{ color: colors.muted }}>
-          Cuando termine el análisis, Origins propondrá preguntas para completar
-          recuerdos y contrastar datos con la familia.
-        </Copy>
-      </Card>
+      {ready && (
+        <Card>
+          <Badge tone="success">{label}</Badge>
+          <Copy kind="heading">Resultados del análisis</Copy>
+          {!!c.summary.trim() && <Copy>{c.summary}</Copy>}
+          <View style={[styles.row, { flexWrap: "wrap" }]}>
+            <Badge>
+              {c.segments.length}{" "}
+              {c.segments.length === 1 ? "fragmento" : "fragmentos"}
+            </Badge>
+            <Badge>
+              {c.claims.length}{" "}
+              {c.claims.length === 1 ? "dato detectado" : "datos detectados"}
+            </Badge>
+            <Badge>
+              {c.events.length}{" "}
+              {c.events.length === 1 ? "acontecimiento" : "acontecimientos"}
+            </Badge>
+          </View>
+        </Card>
+      )}
       <Button
         label="Volver al inicio"
         icon="home"

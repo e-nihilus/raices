@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "createdAt": "2026-12-31T19:02:18.849Z",
+  "environment": {
+    "platform": "darwin 27.3.0 arm64",
+    "cpu": "Apple M5",
+    "threads": 10,
+    "ramBytes": 17179869184,
+    "node": "v26.12.1",
+    "sqlite": "3.54.1",
+    "network": "HTTP 127.0.0.1",
+    "database": "SQLite WAL",
+    "viewport": "390x844"
+  },
+  "volume": {
+    "memories": 500,
+    "people": 1000,
+    "links": 999,
+    "events": 500,
+    "longAudio": 10,
+    "seconds": 47400,
+    "audioBytes": 758422000,
+    "segments": 4740,
+    "documents": 100,
+    "documentBytes": 1978,
+    "corrections": 100,
+    "excluded": 50
+  },
+  "profile": "large",
+  "chromium": "149.0.7827.55",
+  "journey": "interactions",
+  "measurement": {
+    "list": {
+      "durationMs": 993,
+      "fps": 60.4,
+      "peakHeapBytes": 22579054,
+      "commits": 23,
+      "nodes": 24
+    },
+    "recordingList": {
+      "durationMs": 5004,
+      "fps": 60.2,
+      "peakHeapBytes": 28938622,
+      "commits": 5,
+      "screenRenders": 0,
+      "nodes": 25,
+      "start": "Abrir grabación · Grabando · 00:00",
+      "finish": "Abrir grabación · Grabando · 00:05"
+    },
+    "recording": {
+      "durationMs": 5003,
+      "fps": 60.2,
+      "peakHeapBytes": 24556054,
+      "commits": 5,
+      "screenRenders": 0,
+      "nodes": 1,
+      "start": "Abrir grabación · Grabando · 00:06",
+      "finish": "Abrir grabación · Grabando · 00:11"
+    },
+    "tree": {
+      "durationMs": 1006,
+      "fps": 59.7,
+      "peakHeapBytes": 35184687,
+      "commits": 59,
+      "nodes": 1
+    },
+    "handsFree": false,
+    "duration": 13.89,
+    "decodedSeconds": 13.92
+  }
+}

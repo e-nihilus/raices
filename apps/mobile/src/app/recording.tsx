@@ -1,6 +1,6 @@
 import { assistantName, followSeconds } from "../lib/voice-dialogue";
 import { wakePhrase } from "../lib/wake-phrase";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BackHandler, Platform, View } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { formatTime } from "@raices/shared";
@@ -18,15 +18,32 @@ import { useLibrary } from "../state/LibraryProvider";
 
 const waveSize = 48;
 
-function MicrophoneWave({
-  level,
-  elapsed,
-  paused,
-}: {
-  level?: number;
-  elapsed: number;
-  paused: boolean;
-}) {
+function RecordingTime() {
+  const { subscribe, seconds } = useLibrary().recordingClock;
+  const elapsed = useSyncExternalStore(subscribe, seconds, seconds);
+  return (
+    <Copy
+      style={{
+        fontFamily: "Newsreader",
+        fontSize: 58,
+        lineHeight: 72,
+        color: colors.primary,
+        fontVariant: ["tabular-nums"],
+      }}
+    >
+      {formatTime(elapsed)}
+    </Copy>
+  );
+}
+
+function MicrophoneWave() {
+  const { subscribe, sample } = useLibrary().recordingClock;
+  const {
+    metering: level,
+    durationMillis: elapsed,
+    isRecording,
+  } = useSyncExternalStore(subscribe, sample, sample);
+  const paused = !isRecording;
   const [wave, setWave] = useState({ at: -1, samples: [] as number[] });
   const { samples } = wave;
   if (
@@ -82,7 +99,8 @@ export default function Recording() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const { mode } = useLocalSearchParams<{ mode?: "listen" | "interview" }>();
   const interviewing = mode === "interview";
-  const paused = !lib.recorderState.isRecording;
+  const { subscribe, running } = lib.recordingClock;
+  const paused = !useSyncExternalStore(subscribe, running, running);
   const focused = useIsFocused();
   useEffect(() => {
     if (!focused || Platform.OS !== "android" || !confirmDiscard) return;
@@ -105,26 +123,17 @@ export default function Recording() {
     lib.voice.state === "starting" ||
     lib.voice.state === "saving" ||
     lib.voice.state === "stopping" ||
-    lib.voice.state === "discarding" ||
-    lib.voice.state === "retry"
+    lib.voice.state === "discarding"
   )
     return (
       <Screen recordingScreen title="Grabación" hideSettings>
         <Copy>
           {lib.voice.state === "starting"
             ? "Preparando el micrófono…"
-            : lib.voice.state === "retry"
-              ? "El audio está pendiente de guardar."
-              : voice.state === "discarding"
-                ? "Cancelando la grabación…"
-                : "Guardando el recuerdo…"}
+            : voice.state === "discarding"
+              ? "Cancelando la grabación…"
+              : "Guardando el recuerdo…"}
         </Copy>
-        {lib.voice.state === "retry" && (
-          <Button
-            label="Reintentar guardado"
-            onPress={() => void lib.finish()}
-          />
-        )}
       </Screen>
     );
   const activation = voice.active && !paused && (
@@ -261,17 +270,7 @@ export default function Recording() {
           </Badge>
           <Copy kind="label">{interviewing ? "Entrevistar" : "Escuchar"}</Copy>
         </View>
-        <Copy
-          style={{
-            fontFamily: "Newsreader",
-            fontSize: 58,
-            lineHeight: 72,
-            color: colors.primary,
-            fontVariant: ["tabular-nums"],
-          }}
-        >
-          {formatTime(lib.recorderState.durationMillis / 1000)}
-        </Copy>
+        <RecordingTime />
         {!!lib.participantIds.length && (
           <Copy kind="small">
             Participantes ·{" "}
@@ -281,11 +280,7 @@ export default function Recording() {
               .join(", ")}
           </Copy>
         )}
-        <MicrophoneWave
-          level={lib.recorderState.metering}
-          elapsed={lib.recorderState.durationMillis}
-          paused={paused}
-        />
+        <MicrophoneWave />
       </View>
       {controls}
       {!interviewing && !paused && voice.active && (

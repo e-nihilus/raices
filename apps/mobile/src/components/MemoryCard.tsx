@@ -3,14 +3,8 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { formatTime, type Conversation } from "@raices/shared";
 import { Badge, Card, Copy, Icon, colors, styles } from "./ui";
-export const statusLabels: Record<Conversation["status"], string> = {
-  local: "Guardado en este dispositivo",
-  queued: "En cola",
-  transcribing: "Transcribiendo",
-  extracting: "Organizando recuerdos",
-  ready: "Listo",
-  failed: "Requiere atención",
-};
+import { memoryStatus } from "../lib/memory-status";
+import { useLibrary } from "../state/LibraryProvider";
 export function MemoryCard({
   memory,
   compact = false,
@@ -19,10 +13,21 @@ export function MemoryCard({
   compact?: boolean;
 }) {
   const { palette } = useDevice();
+  const { uploadingIds } = useLibrary();
+  const { label, audio, action } = memoryStatus(memory, uploadingIds);
+  const hint =
+    memory.status === "failed"
+      ? action
+        ? "Abre el recuerdo para revisar el error y reintentar el análisis."
+        : "Abre el recuerdo para consultar el error y cómo recuperar la grabación."
+      : undefined;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Abrir ${memory.title}`}
+      accessibilityLabel={[`Abrir ${memory.title}`, label, audio]
+        .filter(Boolean)
+        .join(". ")}
+      accessibilityHint={hint}
       onPress={() =>
         router.push({ pathname: "/memory/[id]", params: { id: memory.id } })
       }
@@ -88,8 +93,9 @@ export function MemoryCard({
             }
             warm={memory.status === "failed"}
           >
-            {statusLabels[memory.status]}
+            {label}
           </Badge>
+          {audio && <Badge>{audio}</Badge>}
           {!!memory.participantIds?.length && (
             <Copy kind="small">
               {memory.participantIds.length}{" "}
@@ -99,6 +105,7 @@ export function MemoryCard({
             </Copy>
           )}
         </View>
+        {hint && <Copy kind="small">{hint}</Copy>}
       </Card>
     </Pressable>
   );

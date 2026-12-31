@@ -1,5 +1,7 @@
+import { pendingSummary } from "../lib/pending-recordings";
+import { BrowserCopy } from "../components/BrowserCopy";
 import { useCallback, useState, type ReactNode } from "react";
-import { View, Pressable } from "react-native";
+import { View, Pressable, Platform } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import Constants from "expo-constants";
 import {
@@ -40,6 +42,7 @@ export default function Settings() {
   const lib = useLibrary();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const pending = lib.actualData.conversations.filter(c => c.status === "local");
   const personal = lib.demo ? null : lib.user;
   const reference = lib.data.people.find(
     (p) => p.id === lib.data.referencePersonId,
@@ -69,6 +72,15 @@ export default function Settings() {
     }, [personal]),
   );
   const name = profile ? fullName(profile) : lib.username || "Mi perfil";
+  const signOut = (
+    <Button
+      secondary
+      icon="log-out"
+      label="Cerrar sesión"
+      disabled={lib.busy || lib.recording || lib.networkBusy}
+      onPress={() => void lib.run(logout)}
+    />
+  );
   return (
     <Screen back title="Ajustes" hideSettings>
       {personal && (
@@ -118,7 +130,7 @@ export default function Settings() {
           </Group>
           <Group title="Archivo y copias">
             <SettingsRow section="storage" icon="hard-drive" />
-            <SettingsRow section="sync" icon="refresh-cw" detail={lib.actualData.conversations.some(c=>c.status==="local")?"Hay audios sin enviar":undefined} />
+            <SettingsRow section="sync" icon="refresh-cw" detail={pending.length ? pendingSummary(pending) : undefined} />
             <SettingsRow section="data" icon="download" last />
           </Group>
         </>
@@ -126,6 +138,7 @@ export default function Settings() {
       {!apiUrl && !lib.demo && (
         <Group title="Archivo y copias">
           <SettingsRow section="storage" icon="hard-drive" />
+          {!!pending.length && <SettingsRow section="sync" icon="archive" detail={pendingSummary(pending)} />}
           <SettingsRow section="data" icon="download" last />
         </Group>
       )}
@@ -159,20 +172,15 @@ export default function Settings() {
           onPress={() => router.push("/pilots" as never)}
         />
       )}
-      {!!lib.user && (
-        <Button
-          secondary
-          icon="log-out"
-          label="Cerrar sesión"
-          disabled={lib.recording || lib.networkBusy}
-          onPress={() =>
-            void lib.run(async () => {
-              await logout();
-              lib.setDemo(false);
-            })
-          }
-        />
-      )}
+      {!!lib.user && (Platform.OS === "web" ? (
+        <BrowserCopy
+          user={lib.user}
+          disabled={lib.busy || lib.recording || lib.networkBusy}
+          unsent={lib.actualData.conversations.filter(c => c.status === "local").length}
+        >
+          {signOut}
+        </BrowserCopy>
+      ) : signOut)}
     </Screen>
   );
 }

@@ -1,0 +1,247 @@
+{
+  "samples": 20,
+  "warmup": 4,
+  "unit": "ms",
+  "node": "v26.12.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "results": [
+    {
+      "profile": "small",
+      "volume": {
+        "memories": 10,
+        "people": 20,
+        "links": 19,
+        "events": 10,
+        "longAudio": 1,
+        "seconds": 2340,
+        "audioBytes": 37440440,
+        "segments": 234,
+        "documents": 2,
+        "documentBytes": 36,
+        "corrections": 2,
+        "excluded": 1
+      },
+      "measurements": {
+        "layout": {
+          "before": {
+            "median": 0.06365,
+            "p95": 0.08275
+          },
+          "after": {
+            "median": 0.04452,
+            "p95": 0.04988
+          }
+        },
+        "route": {
+          "before": {
+            "median": 0.070915,
+            "p95": 0.0815
+          },
+          "after": {
+            "median": 0.060415,
+            "p95": 0.0775
+          }
+        },
+        "archive": {
+          "before": {
+            "median": 0.44246,
+            "p95": 0.48683
+          },
+          "after": {
+            "median": 0.44,
+            "p95": 0.50479
+          }
+        },
+        "timeline": {
+          "before": {
+            "median": 0.01738,
+            "p95": 0.01796
+          },
+          "after": {
+            "median": 0.01698,
+            "p95": 0.01725
+          }
+        },
+        "renamePerson": {
+          "before": {
+            "median": 0.003665,
+            "p95": 0.00804
+          },
+          "after": {
+            "median": 0.001105,
+            "p95": 0.00446
+          }
+        },
+        "renameMemory": {
+          "before": {
+            "median": 0.00242,
+            "p95": 0.00362
+          },
+          "after": {
+            "median": 0.00229,
+            "p95": 0.00321
+          }
+        }
+      }
+    },
+    {
+      "profile": "medium",
+      "volume": {
+        "memories": 100,
+        "people": 200,
+        "links": 199,
+        "events": 100,
+        "longAudio": 2,
+        "seconds": 9480,
+        "audioBytes": 151684400,
+        "segments": 948,
+        "documents": 20,
+        "documentBytes": 378,
+        "corrections": 20,
+        "excluded": 10
+      },
+      "measurements": {
+        "layout": {
+          "before": {
+            "median": 0.96281,
+            "p95": 1.074
+          },
+          "after": {
+            "median": 0.159605,
+            "p95": 0.25925
+          }
+        },
+        "route": {
+          "before": {
+            "median": 0.507605,
+            "p95": 0.54867
+          },
+          "after": {
+            "median": 0.45404,
+            "p95": 0.496
+          }
+        },
+        "archive": {
+          "before": {
+            "median": 2.085895,
+            "p95": 2.16925
+          },
+          "after": {
+            "median": 1.787315,
+            "p95": 1.86171
+          }
+        },
+        "timeline": {
+          "before": {
+            "median": 0.121895,
+            "p95": 0.12771
+          },
+          "after": {
+            "median": 0.11979,
+            "p95": 0.14029
+          }
+        },
+        "renamePerson": {
+          "before": {
+            "median": 0.01558,
+            "p95": 0.01604
+          },
+          "after": {
+            "median": 0.005,
+            "p95": 0.00525
+          }
+        },
+        "renameMemory": {
+          "before": {
+            "median": 0.01348,
+            "p95": 0.01396
+          },
+          "after": {
+            "median": 0.01515,
+            "p95": 0.01963
+          }
+        }
+      }
+    },
+    {
+      "profile": "large",
+      "volume": {
+        "memories": 500,
+        "people": 1000,
+        "links": 999,
+        "events": 500,
+        "longAudio": 10,
+        "seconds": 47400,
+        "audioBytes": 758422000,
+        "segments": 4740,
+        "documents": 100,
+        "documentBytes": 1978,
+        "corrections": 100,
+        "excluded": 50
+      },
+      "measurements": {
+        "layout": {
+          "before": {
+            "median": 20.904835,
+            "p95": 21.24392
+          },
+          "after": {
+            "median": 0.793955,
+            "p95": 0.90267
+          }
+        },
+        "route": {
+          "before": {
+            "median": 2.473355,
+            "p95": 2.58754
+          },
+          "after": {
+            "median": 2.11777,
+            "p95": 2.28092
+          }
+        },
+        "archive": {
+          "before": {
+            "median": 11.94881,
+            "p95": 12.00321
+          },
+          "after": {
+            "median": 8.72073,
+            "p95": 8.81933
+          }
+        },
+        "timeline": {
+          "before": {
+            "median": 0.618875,
+            "p95": 0.86317
+          },
+          "after": {
+            "median": 0.62935,
+            "p95": 0.83762
+          }
+        },
+        "renamePerson": {
+          "before": {
+            "median": 0.075855,
+            "p95": 0.08912
+          },
+          "after": {
+            "median": 0.0245,
+            "p95": 0.02837
+          }
+        },
+        "renameMemory": {
+          "before": {
+            "median": 0.06365,
+            "p95": 0.07188
+          },
+          "after": {
+            "median": 0.043125,
+            "p95": 0.04896
+          }
+        }
+      }
+    }
+  ]
+}

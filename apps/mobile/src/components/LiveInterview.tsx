@@ -1,3 +1,4 @@
+import { RecordingNotice } from "./RecordingNotice";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Platform } from "react-native";
 import { AudioModule } from "expo-audio";
@@ -16,11 +17,9 @@ const labels = {
   thinking: "Preparando la respuesta…",
   speaking: "Origins está hablando",
   stopping: "Terminando la grabación…",
-  savedLocally: "Grabación pendiente",
   saving: "Guardando tu recuerdo…",
 };
 type Phase = keyof typeof labels;
-type Recording = { uri: string; seconds: number; mime: string };
 
 export function LiveInterview({ onClassic }: { onClassic: () => void }) {
   const lib = useLibrary();
@@ -33,7 +32,8 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
   const [notice, setNotice] = useState("");
   const controlRef = useRef<((command: VoiceCommand) => void) | null>(null);
   const mime = useRef("");
-  const pending = useRef<Recording | null>(null);
+  const ended = useRef(true);
+  const stopping = useRef(false);
   const generation = useRef(0);
   const active =
     phase === "listening" || phase === "thinking" || phase === "speaking";
@@ -72,6 +72,9 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
   }, [active]);
 
   async function begin() {
+    if (!ended.current) return;
+    ended.current = false;
+    stopping.current = false;
     const attempt = ++generation.current;
     setPhase("connecting");
     setNotice("");
@@ -88,6 +91,8 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
         );
       if (attempt === generation.current) setRunning(true);
     } catch (error) {
+      if (attempt !== generation.current) return;
+      ended.current = true;
       setNotice(
         error instanceof Error
           ? error.message
@@ -96,21 +101,8 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
       setPhase("idle");
     }
   }
-  async function save(clip: Recording) {
-    pending.current = clip;
-    setPhase("saving");
-    try {
-      await lib.saveLiveInterview(clip.uri, clip.seconds, clip.mime);
-      if (Platform.OS === "web") URL.revokeObjectURL(clip.uri);
-      pending.current = null;
-    } catch {
-      setNotice(
-        "No se pudo guardar. Comprueba el espacio disponible y reintenta sin salir.",
-      );
-      setPhase("savedLocally");
-    }
-  }
   async function receive(event: VoiceEvent) {
+    if (ended.current) return;
     switch (event.type) {
       case "offer": {
         const attempt = generation.current;
@@ -143,20 +135,19 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
         setNotice(event.reason);
         break;
       case "end":
+        ended.current = true;
         generation.current++;
         setRunning(false);
         if (event.reason) setNotice(event.reason);
         if (event.uri) {
-          const clip = {
-            uri: event.uri,
-            seconds: event.seconds,
-            mime: mime.current,
-          };
-          if (phase === "stopping") await save(clip);
-          else {
-            pending.current = clip;
-            setPhase("savedLocally");
-          }
+          setPhase("saving");
+          await lib.saveLiveInterview(
+            event.uri,
+            event.seconds,
+            mime.current,
+            !stopping.current,
+          );
+          setPhase("idle");
         } else {
           if (event.seconds)
             setNotice(
@@ -187,8 +178,9 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
             </Copy>
             <Copy kind="small">
               Al empezar, OpenAI recibe el audio en directo y responde con voz
-              de IA. Origins guarda el sonido del micrófono al terminar. Pide
-              permiso a quienes participen.
+              de IA incluso en modo manual. Silencia el micrófono para dejar
+              de enviar tu voz. Al terminar, la copia sigue tu ajuste de envío.
+              Pide permiso a quienes participen.
             </Copy>
             <Copy kind="small">
               Usa auriculares para evitar que se cuele mi voz. Mantén esta
@@ -209,11 +201,16 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
       </Card>
       {phase === "idle" && (
         <>
+          <RecordingNotice />
           <Button
             label="Empezar en directo"
             icon="mic"
             onPress={() => void begin()}
           />
+          <Copy kind="small">
+            Por turnos, ElevenLabs lee las preguntas y transcribe cada
+            respuesta. OpenAI recibe el texto de los últimos turnos.
+          </Copy>
           <Button
             secondary
             label={
@@ -231,6 +228,7 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
           label="Cancelar"
           onPress={() => {
             generation.current++;
+            ended.current = true;
             setRunning(false);
             setPhase("idle");
           }}
@@ -251,19 +249,13 @@ export function LiveInterview({ onClassic }: { onClassic: () => void }) {
             label="Terminar y guardar"
             icon="check-circle"
             onPress={() => {
+              if (stopping.current) return;
+              stopping.current = true;
               setPhase("stopping");
               controlRef.current?.({ type: "stop" });
             }}
           />
         </>
-      )}
-      {phase === "savedLocally" && (
-        <Button
-          label="Guardar lo grabado"
-          onPress={() => {
-            if (pending.current) void save(pending.current);
-          }}
-        />
       )}
     </Screen>
   );

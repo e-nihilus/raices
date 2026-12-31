@@ -42,6 +42,7 @@ async function setup(t: TestContext) {
           headers: { authorization: "Bearer " + token },
           body,
         }),
+      call,
       post: (path: string) => call(path, "POST"),
       prefs: (value?: object) =>
         call("/preferences", value ? "PATCH" : "GET", value),
@@ -55,23 +56,34 @@ test("permiso explícito por cuenta, envío independiente y retirada", async (t)
   const initial = await (await a.prefs()).json();
   assert.equal(initial.autoSend, false);
   assert.equal(initial.aiConsent, "off");
-  for (const path of [
-    "/conversations",
-    "/documents",
-    "/family/voice/live-token",
-    "/interview/live",
-    "/people/id/sources",
-    "/claims/id/review",
-    "/archive/voice/read",
-    "/media/document/id/suggest",
-    "/tree/rebuild",
-    "/conversations/id/retry",
-  ]) {
-    assert.ok(requiresAiConsent("POST", path));
-    const r = await a.post(path);
-    assert.equal(r.status, 403);
-    assert.equal((await r.json()).code, "AI_CONSENT");
+  async function checkBlocked() {
+    for (const path of [
+      "/conversations",
+      "/documents",
+      "/tree/rebuild",
+      "/review/transcribe",
+      "/family/voice/live-token",
+      "/family/voice/preview",
+      "/family/voice/speech",
+      "/archive/voice/question",
+      "/archive/voice/read",
+      "/interview/live",
+      "/interview/question",
+      "/interview/turn",
+      "/interview/finish",
+      "/people/id/sources",
+      "/claims/id/review",
+      "/media/document/id/suggest",
+      "/documents/id/retry",
+      "/conversations/id/retry",
+    ]) {
+      assert.ok(requiresAiConsent("POST", path), path);
+      const r = await a.post(path);
+      assert.equal(r.status, 403, path);
+      assert.equal((await r.json()).code, "AI_CONSENT", path);
+    }
   }
+  await checkBlocked();
   assert.equal(requiresAiConsent("GET", "/people/id/sources"), false);
   assert.equal((await a.prefs({ autoSend: true })).status, 403);
   assert.equal(
@@ -91,7 +103,11 @@ test("permiso explícito por cuenta, envío independiente y retirada", async (t)
   );
   const revoked = await (await a.prefs({ aiConsent: "off" })).json();
   assert.equal(revoked.autoSend, false);
-  assert.equal((await a.post("/documents")).status, 403);
+  await checkBlocked();
+  assert.equal((await a.call("/profile/voice", "DELETE")).status, 200);
+  for (const path of ["/export", "/export/complete"]) {
+    assert.equal((await a.call(path, "GET")).status, 200, path);
+  }
   const [record] = await db.all(
     "SELECT ai_consent_at FROM account_preferences WHERE user_id=?",
     [a.id],

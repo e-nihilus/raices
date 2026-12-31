@@ -16,10 +16,10 @@ import { displayDate, timeline } from "../lib/timeline";
 
 export default function Timeline() {
   const { personId } = useLocalSearchParams<{ personId?: string }>();
-  const { data } = useLibrary();
-  const person = data.people.find((p) => p.id === personId);
+  const { data, index } = useLibrary();
+  const person = personId ? index.people.get(personId) : undefined;
   const [limit, setLimit] = useState(12);
-  const entries = useMemo(() => timeline(data, personId), [data, personId]);
+  const entries = useMemo(() => timeline(data, personId, index), [data, personId, index]);
   return (
     <Screen back title="Cronología">
       <Copy kind="title">

@@ -1,5 +1,8 @@
+export * from "./library-sync.ts";
+export * from "./processing-status.ts";
 export type { ArchiveFile, ArchivePlan, StorageReport } from "./storage.ts";
 export * from "./preferences.ts";
+export * from "./document-file.ts";
 export * from "./corrections.ts";
 import type {EvidenceInfo} from "./corrections.ts";
 import { z } from "zod";
@@ -81,6 +84,7 @@ export type Claim = {
   personId: string | null;
   segmentId: string;
   quote: string;
+  quoteOrigin?: "capture" | "baseline";
   originalQuote?: string;
   originalStatement?: string;
   statement: string;
@@ -101,6 +105,7 @@ export type ConversationStatus =
   "local" | "queued" | "transcribing" | "extracting" | "ready" | "failed";
 export type SummaryProposal = { before:string; after:string; summary:string; segmentId:string; quote:string };
 export type Conversation = {
+  processingRevision?: string;
   media?: import("./media.ts").MediaSettings;
   originalCount?:number;
   interviewComparison?: {total:number;available:number;turnVoices:(number|null)[];mixVoices:number;sameWords:boolean|null;reused:boolean};
@@ -208,6 +213,7 @@ export function createsAncestryCycle(parentsByChild: Map<string, Set<string>>, p
   return false;
 }
 export type FamilyDocument = {
+  processingRevision?: string;
   author?:string; perspectiveId?:string; approvedIds?:string[];
   media?: import("./media.ts").MediaSettings;
   identicalFiles?: string[];

@@ -1,0 +1,139 @@
+{
+  "sqlite": "3.54.1",
+  "postgres": "19.0",
+  "migrations": 31,
+  "observations": [
+    {
+      "size": "small",
+      "extended": false,
+      "engine": "sqlite",
+      "queriesBefore": 96,
+      "queriesAfter": 29,
+      "bytes": 61399,
+      "sha256Before": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f",
+      "sha256After": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f",
+      "sha256SortedRelationships": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f"
+    },
+    {
+      "size": "small",
+      "extended": false,
+      "engine": "postgres",
+      "queriesBefore": 96,
+      "queriesAfter": 29,
+      "bytes": 61399,
+      "sha256Before": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f",
+      "sha256After": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f",
+      "sha256SortedRelationships": "9c505bd6adcad70328784decede6b23f9c5572590f2ddffa879251a2518b284f"
+    },
+    {
+      "size": "medium",
+      "extended": false,
+      "engine": "sqlite",
+      "queriesBefore": 798,
+      "queriesAfter": 29,
+      "bytes": 367231,
+      "sha256Before": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd",
+      "sha256After": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd",
+      "sha256SortedRelationships": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd"
+    },
+    {
+      "size": "medium",
+      "extended": false,
+      "engine": "postgres",
+      "queriesBefore": 798,
+      "queriesAfter": 29,
+      "bytes": 367231,
+      "sha256Before": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd",
+      "sha256After": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd",
+      "sha256SortedRelationships": "ce65b07a04dbe1b334e1559174dc595c8a1ff2d505180d7a869d7be855f8a2cd"
+    },
+    {
+      "size": "large",
+      "extended": false,
+      "engine": "sqlite",
+      "queriesBefore": 3918,
+      "queriesAfter": 29,
+      "bytes": 1842015,
+      "sha256Before": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed",
+      "sha256After": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed",
+      "sha256SortedRelationships": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed"
+    },
+    {
+      "size": "large",
+      "extended": false,
+      "engine": "postgres",
+      "queriesBefore": 3918,
+      "queriesAfter": 29,
+      "bytes": 1842015,
+      "sha256Before": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed",
+      "sha256After": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed",
+      "sha256SortedRelationships": "4bf153745f94fc68cb1c986866612aef7ce8b6bbd216f7139dd3ab2b149415ed"
+    },
+    {
+      "size": "small",
+      "extended": true,
+      "engine": "sqlite",
+      "queriesBefore": 100,
+      "queriesAfter": 31,
+      "bytes": 63485,
+      "sha256Before": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c",
+      "sha256After": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c",
+      "sha256SortedRelationships": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c"
+    },
+    {
+      "size": "small",
+      "extended": true,
+      "engine": "postgres",
+      "queriesBefore": 100,
+      "queriesAfter": 31,
+      "bytes": 63485,
+      "sha256Before": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c",
+      "sha256After": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c",
+      "sha256SortedRelationships": "a2e783e8a3ab018183cc0a297f7484609e4d58261cc9a2b8fc653bd38e74cd4c"
+    },
+    {
+      "size": "medium",
+      "extended": true,
+      "engine": "sqlite",
+      "queriesBefore": 838,
+      "queriesAfter": 31,
+      "bytes": 385499,
+      "sha256Before": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f",
+      "sha256After": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f",
+      "sha256SortedRelationships": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f"
+    },
+    {
+      "size": "medium",
+      "extended": true,
+      "engine": "postgres",
+      "queriesBefore": 838,
+      "queriesAfter": 31,
+      "bytes": 385499,
+      "sha256Before": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f",
+      "sha256After": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f",
+      "sha256SortedRelationships": "0fea72a2875b1a61bc5e25f078d84ea42a39350b48d9cf160b2b5ffc11530f3f"
+    },
+    {
+      "size": "large",
+      "extended": true,
+      "engine": "sqlite",
+      "queriesBefore": 4118,
+      "queriesAfter": 31,
+      "bytes": 1932203,
+      "sha256Before": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441",
+      "sha256After": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441",
+      "sha256SortedRelationships": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441"
+    },
+    {
+      "size": "large",
+      "extended": true,
+      "engine": "postgres",
+      "queriesBefore": 4118,
+      "queriesAfter": 31,
+      "bytes": 1932203,
+      "sha256Before": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441",
+      "sha256After": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441",
+      "sha256SortedRelationships": "8e25f2fa25788c5ca116c2d747c6c882e6280c3a3c4bc8a55763cf610f496441"
+    }
+  ]
+}

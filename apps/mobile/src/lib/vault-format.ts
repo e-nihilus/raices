@@ -44,17 +44,23 @@ export function recordIndex(
         .filter((c: { audioUri?: string }) => c.audioUri)
         .map(({ audioUri }: { audioUri: string }) => ({ audioUri })),
     };
-  if (key.startsWith("origins-interview-v1/"))
+  if (
+    key.startsWith("origins-interview-v1/") ||
+    key.startsWith("origins-take-v1/")
+  )
     return {
       ...index,
       recordId: id,
       id: data.id,
-      clips: data.clips.map(({ uri }: { uri: string }) => ({ uri })),
+      clips: [
+        ...data.clips,
+        ...(data.pendingClip ? [data.pendingClip] : []),
+      ].map(({ uri }: { uri: string }) => ({ uri })),
     };
   return index;
 }
 export function privateKey(key: string) {
-  return /^(raices-library-|origins-(interview|skipped|history-pilot)-v1\/)/.test(
+  return /^(raices-library-|origins-(interview|take|skipped|history-pilot)-v1\/)/.test(
     key,
   );
 }

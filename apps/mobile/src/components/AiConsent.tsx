@@ -54,7 +54,9 @@ export function AiConsent({ prompt = false }: { prompt?: boolean }) {
         de grabaciones se activa por separado.
       </Copy>
       <Copy kind="small">
-        Puedes grabar en modo Escuchar sin IA. Retira el permiso en Ajustes →
+        Puedes grabar sin IA en Escuchar con las consultas de voz desactivadas.
+        Las consultas y entrevistas usan IA incluso en modo manual.
+        Retirar el permiso no borra lo enviado. Hazlo en Ajustes →
         Privacidad y permisos. Finaliza los directos abiertos. Los envíos
         iniciados pueden terminar. Si vuelves a autorizar la IA, los trabajos
         pendientes del servidor podrán reanudarse.

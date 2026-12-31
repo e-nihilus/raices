@@ -35,14 +35,6 @@ import {
 } from "./store.ts";
 
 const directory = join(dataDir, "documents");
-export const supportedDocuments = [
-  ...digital,
-  "video/mp4",
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-];
 export function validDocumentFile(buffer: Buffer, mime: string) {
   if (digital.includes(mime)) {
     try {

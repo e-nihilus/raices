@@ -16,7 +16,7 @@ const TreePerspective = createContext<{
 } | null>(null);
 
 export function TreePerspectiveProvider({ children }: { children: ReactNode }) {
-  const { data, demo, user } = useLibrary();
+  const { data, index, demo, user } = useLibrary();
   const ownId = demo ? demoUser.personId : data.referencePersonId;
   const [selection, select] = useState<{
     id: string;
@@ -29,7 +29,7 @@ export function TreePerspectiveProvider({ children }: { children: ReactNode }) {
     selection.user === user &&
     selection.demo === demo &&
     selection.id !== ownId &&
-    data.people.some((p) => p.id === selection.id)
+    index.people.has(selection.id)
       ? selection.id
       : undefined;
 

@@ -207,9 +207,15 @@ try {
     );
   }
   // Use the same isolated account and a synthetic archive. No real family data.
-  await page.route("**/library", async (route) => {
-    const response = await route.fetch({ url: apiUrl + "/library" });
-    const library = await response.json();
+  await page.route("**/library/sync", async (route) => {
+    // Request a full snapshot even if the previous interview populated the cache.
+    const response = await route.fetch({
+      url: apiUrl + "/library/sync",
+      postData: { mode: "offline" },
+    });
+    const reply = await response.json();
+    assert.equal(reply.type, "full");
+    const library = reply.data;
     library.people = ["Alba", "Vera"].map((name) => ({
       id: name,
       name,
@@ -244,7 +250,7 @@ try {
         },
       ],
     });
-    await route.fulfill({ response, json: library });
+    await route.fulfill({ response, json: reply });
   });
   const sound = execFileSync("ffmpeg", [
     "-loglevel",
@@ -392,7 +398,7 @@ try {
       await tree.waitFor({ state: "hidden" });
       await click("Continuar grabación");
       await page.getByText("Recuerdos", { exact: true }).last().click();
-      await click("Abrir La casa del río");
+      await click("Abrir La casa del río. Listo");
       await page
         .getByText(/Podrás escuchar el audio/)
         .filter({ visible: true })
@@ -513,11 +519,8 @@ try {
     });
     await click("Terminar y guardar recuerdo");
     await page
-      .getByRole("button", { name: /No se pudo guardar.*Cerrar aviso/ })
-      .click();
-    await page
-      .getByRole("button", { name: /Abrir grabación · Reintentar guardado/ })
-      .click();
+      .getByText("Audio pendiente de guardar", { exact: true })
+      .waitFor();
     await click("Reintentar guardado");
     await page.waitForURL(/saved/);
     const recording = await page.evaluate(

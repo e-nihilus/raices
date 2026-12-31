@@ -1,7 +1,8 @@
+import { createRecordingClock } from "../lib/recording-clock";
 import { SessionTranscript, type Passage } from "../lib/session-transcript";
 import { markCommand, type MarkAction } from "../lib/recording-actions";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import type { AssistantRange, Library } from "@raices/shared";
 import { VoiceBridge } from "../components/VoiceBridge";
 import type { VoiceCommand, VoiceEvent } from "../lib/live-audio";
@@ -21,8 +22,7 @@ type State =
   | "stopping"
   | "starting"
   | "recording"
-  | "saving"
-  | "retry";
+  | "saving";
 type Turn = "waiting" | "idle" | "listening" | "processing" | "speaking";
 
 export function useListenVoice(
@@ -58,17 +58,14 @@ export function useListenVoice(
     controlRef.current?.({ type: "remember", enabled: false });
   }, []);
   const [notice, setNotice] = useState("");
-  const [status, setStatus] = useState({
-    durationMillis: 0,
-    isRecording: false,
-    metering: -80,
-  });
+  const [clock] = useState(createRecordingClock);
   const owner = useRef(user);
   const mime = useRef("");
   const ranges = useRef<AssistantRange[]>([]);
-  const pending = useRef<Clip | null>(null);
+  const ended = useRef(false);
+  const stopping = useRef(false);
   const generation = useRef(0);
-  const saving = useRef(false);
+
   const onDiscard = useRef<((uri?: string) => void) | null>(null);
   const mounted =
     state === "starting" ||
@@ -88,7 +85,6 @@ export function useListenVoice(
       onDiscard.current = null;
       owner.current = user;
       cancel();
-      pending.current = null;
       release();
       setState("off");
     }
@@ -112,39 +108,24 @@ export function useListenVoice(
     onDiscard.current = null;
     owner.current = user;
     ranges.current = [];
-    pending.current = null;
-    setStatus({ durationMillis: 0, isRecording: false, metering: -80 });
+    ended.current = false;
+    stopping.current = false;
+    clock.publish({ durationMillis: 0, isRecording: false, metering: -80 });
     cancel();
     setState("starting");
   }
-  async function save(clip: Clip) {
-    if (saving.current || owner.current !== user) return;
-    saving.current = true;
-    pending.current = clip;
-    setState("saving");
-    try {
-      await persist(clip);
-      if (Platform.OS === "web") URL.revokeObjectURL(clip.uri);
-      pending.current = null;
-      setState("off");
-    } catch {
-      setState("retry");
-      error("No se pudo guardar. Libera espacio y reintenta sin salir.");
-    } finally {
-      saving.current = false;
-    }
-  }
   function event(e: VoiceEvent) {
-    if (owner.current !== user) return;
+    if (owner.current !== user || ended.current) return;
     if (e.type === "ready") {
       if (memory.current)
         controlRef.current?.({ type: "remember", enabled: true });
       mime.current = e.mime;
       setState("recording");
-      setStatus({ durationMillis: 0, isRecording: true, metering: -80 });
+      clock.publish({ durationMillis: 0, isRecording: true, metering: -80 });
     }
     if (e.type === "notice") error(e.reason);
     if (e.type === "end") {
+      ended.current = true;
       clearDialogue();
       disableMemory();
       generation.current++;
@@ -161,12 +142,13 @@ export function useListenVoice(
         error(e.reason || "No se recibió audio del micrófono.");
         return;
       }
-      void save({
+      setState("saving");
+      void persist({
         uri: e.uri,
         seconds: e.seconds,
         mime: mime.current,
         ranges: ranges.current,
-      });
+      }).finally(() => setState("off"));
     }
   }
   async function listen(e: ListenEvent) {
@@ -176,7 +158,7 @@ export function useListenVoice(
       setWake(e.state);
       setWakeHelp(e.reason || "");
     } else if (e.type === "clock") {
-      setStatus({
+      clock.publish({
         durationMillis: e.ms,
         isRecording: !e.paused,
         metering: e.level,
@@ -301,6 +283,8 @@ export function useListenVoice(
     }
   }
   function stop() {
+    if (stopping.current || ended.current) return;
+    stopping.current = true;
     disableMemory();
     cancel();
     setState(onDiscard.current ? "discarding" : "stopping");
@@ -322,7 +306,7 @@ export function useListenVoice(
       controlRef.current?.({ type: "wake", enabled: wake !== "armed" });
     },
     state,
-    status,
+    clock,
     bridge: mounted ? (
       <VoiceBridge
         listening
@@ -339,14 +323,11 @@ export function useListenVoice(
     },
     resume: () => controlRef.current?.({ type: "resume" }),
     discard: (done: (uri?: string) => void) => {
-      if (state !== "recording" || onDiscard.current) return;
+      if (stopping.current || state !== "recording" || onDiscard.current) return;
       onDiscard.current = done;
       stop();
     },
-    finish: () => {
-      if (pending.current) return save(pending.current);
-      stop();
-    },
+    finish: stop,
     query: {
       reply,
       turn,

@@ -21,6 +21,8 @@ import {
   formatTime,
 
 } from "@raices/shared";
+import { MemoryProcessing } from "../../components/MemoryProcessing";
+import { memoryStatus } from "../../lib/memory-status";
 import { AudioPlayer } from "../../components/AudioPlayer";
 import { useLibrary } from "../../state/LibraryProvider";
 import { request } from "../../lib/api";
@@ -71,7 +73,7 @@ export default function Memory() {
   const { id, segment } = useLocalSearchParams<{ id: string; segment?: string }>();
 
   const lib = useLibrary();
-  const c = lib.data.conversations.find((c) => c.id === id);
+  const c = lib.index.conversations.get(id);
   const [tab, setTab] = useState("summary"),
     [seek, setSeek] = useState<{ time: number; nonce: number }>(),
     [deleting, setDeleting] = useState(false),
@@ -85,7 +87,7 @@ export default function Memory() {
   const [editVoice,setEditVoice]=useState<string>();
   const assignments = c ? voiceMap(c) : new Map<string,string>();
   const voices = [...new Set(c?.segments.flatMap(s => s.speaker ? [s.speaker] : []))];
-  const source = c?.segments.find(s => s.id === segment);
+  const source = c && segment ? lib.index.segments(c).get(segment) : undefined;
   if (!c)
     return (
       <Screen back>
@@ -93,6 +95,7 @@ export default function Memory() {
       </Screen>
     );
   const playable = !lib.recording && c.audioAvailable!==false;
+  const { audio } = memoryStatus(c, lib.uploadingIds);
   const highlights = c.highlights ?? c.bookmarks.map(start=>({start,title:"Momento marcado",marked:true}));
   return (
     <Screen back title="Un recuerdo">
@@ -109,12 +112,12 @@ export default function Memory() {
       </Copy>
       </View>
       {source && <Card>
-        <Copy kind="small">{speakerContext(source, assignments, lib.data.people)}</Copy>
+        <Copy kind="small">{speakerContext(source, assignments, lib.index.people)}</Copy>
         <Copy>{source.originalText ?? source.text}</Copy>
         {source.originalText != null && <Copy kind="small">Versión corregida · {source.text}</Copy>}
         {playable && <Button secondary label={`Escuchar desde ${formatTime(source.start)}`} onPress={() => setSeek({ time: source.start, nonce: Date.now() })} />}
       </Card>}
-      {c.audioAvailable===false ? <Copy kind="small">Solo transcripción · Audio no disponible</Copy> : lib.recording ? <Copy kind="small">Podrás escuchar el audio cuando termine la grabación.</Copy> : <AudioPlayer conversation={c} seek={seek} />}
+      {audio ? <Copy kind="small">{audio}</Copy> : lib.recording ? <Copy kind="small">Podrás escuchar el audio cuando termine la grabación.</Copy> : <AudioPlayer conversation={c} seek={seek} />}
       <MediaAccess key={c.id+"-"+c.media?.revision} item={c}/>
       {source&&playable&&c.media?.policy==="include"&&<Clip key={source.id+"-"+c.media.revision} id={c.id} segment={source}/>}
       <View style={styles.row}>
@@ -144,34 +147,7 @@ export default function Memory() {
           </Pressable>
         ))}
       </View>
-      {c.status !== "ready" && (
-        <Card>
-          <Badge warm={c.status === "failed"}>
-            {c.status === "local"
-              ? "Conservado en tu dispositivo"
-              : c.status === "queued"
-                ? "En cola"
-                : c.status === "failed"
-                  ? c.canRetry===false ? "Sin transcripción" : "Procesamiento pendiente de reintento"
-                  : "Procesando"}
-          </Badge>
-          <Copy>
-            {c.error ||
-              "La transcripción y los acontecimientos aparecerán aquí cuando termine el procesamiento con IA."}
-          </Copy>
-          {c.canRetry!==false && ["local", "failed"].includes(c.status) && (
-            <Button
-              label={
-                c.status === "local"
-                  ? "Enviar para procesar con IA"
-                  : "Reintentar procesamiento"
-              }
-              icon="upload-cloud"
-              onPress={() => void lib.run(() => lib.retry(c))}
-            />
-          )}
-        </Card>
-      )}
+      <MemoryProcessing key={c.id} memory={c} />
       {tab === "summary" ? (
         <>
           <Copy style={{ color: colors.muted }}>
@@ -213,8 +189,8 @@ export default function Memory() {
             <Copy kind="heading">Momentos que quedan</Copy>
           )}
           {c.events.map((e) => {
-            const claim = c.claims.find((cl) => e.claimIds.includes(cl.id));
-            const segment = c.segments.find((s) => s.id === claim?.segmentId);
+            const claim = lib.index.firstClaim(c, e.claimIds);
+            const segment = claim ? lib.index.segments(c).get(claim.segmentId) : undefined;
             return (
               <Card key={e.id}>
                 <View style={[styles.row, { justifyContent: "space-between" }]}>
@@ -240,7 +216,7 @@ export default function Memory() {
                     </Copy>
                     <Copy kind="small">
                       Fuente: esta conversación ·{" "}
-                      {segment ? speakerContext(segment, assignments, lib.data.people) : "Hablante sin identificar"} ·{" "}
+                      {segment ? speakerContext(segment, assignments, lib.index.people) : "Hablante sin identificar"} ·{" "}
                       {formatTime(segment?.start || 0)}
                     </Copy>
                     {segment && playable && (
@@ -397,7 +373,7 @@ export default function Memory() {
                 <Card style={{borderLeftWidth:3,borderLeftColor:palette.primary}}>
                   <Copy kind="label" style={{ color: colors.primary }}>
                     {formatTime(s.start)} ·{" "}
-                    {speakerContext(s, assignments, lib.data.people)}
+                    {speakerContext(s, assignments, lib.index.people)}
                   </Copy>
                   <Copy>{s.text}</Copy>
                   {s.originalText != null && <Copy kind="small">{s.origin === "baseline" ? "Texto conservado al migrar" : "Transcripción inicial"} · {s.originalText}</Copy>}

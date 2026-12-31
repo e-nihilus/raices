@@ -1,3 +1,4 @@
+import { libraryIndex } from "./library-index";
 import {
   normalizeName,
   type Library,
@@ -24,8 +25,9 @@ const words = (s: string) =>
 
 // Only use unambiguous full names for extra literal mentions. Never resolve a
 // short name or transfer the rest of a relative's sources to this profile.
-export function personArchive(data: Library, person: Person) {
+export function personArchive(data: Library, person: Person, index=libraryIndex(data)) {
   const id = person.id;
+  const audioLinks = index.linksFor(id).filter(r=>!r.sourceDocumentId);
   const all = [
     ...data.people,
     ...data.conversations.flatMap((c) => c.pendingPeople ?? []),
@@ -74,7 +76,7 @@ export function personArchive(data: Library, person: Person) {
       ? [
           ...(item.evidenceLinks ?? []),
           ...(item.pendingLinks ?? []),
-          ...(data.relationships ?? []).filter((r) => !r.sourceDocumentId),
+          ...audioLinks,
         ]
       : item.relationships;
     const related = new Set(

@@ -2,8 +2,18 @@ import { eraseVault, removePrivate, writePrivate } from "./private-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import { apiUrl, forgetDeletedSession, request } from "./api";
-import { removeManagedAudio, cleanExports } from "./audio-files";
+import {
+  apiUrl,
+  forgetDeletedSession,
+  request,
+  requireAccount,
+  logout,
+} from "./api";
+import {
+  recoverySource,
+  removeManagedAudio,
+  cleanExports,
+} from "./audio-files";
 import { localCleanup, watchPrefix } from "./local-cleanup";
 
 export const cleanup = localCleanup(
@@ -23,8 +33,29 @@ export const cleanup = localCleanup(
     if (Platform.OS !== "web")
       await SecureStore.deleteItemAsync("origins.lock." + user);
   },
-  writePrivate,
+  (owner, key, value) => {
+    // A request from a previous web session may finish after local cleanup.
+    if (
+      Platform.OS === "web" &&
+      apiUrl &&
+      owner !== "demo" &&
+      owner !== "local"
+    )
+      requireAccount(owner);
+    return writePrivate(owner, key, value);
+  },
+  (uri) => recoverySource(uri) || uri,
 );
+
+export async function clearBrowserCopy(user: string) {
+  if (Platform.OS !== "web")
+    throw Error("Esta opción solo está disponible en el navegador.");
+  requireAccount(user);
+  await cleanup.clearCopy(user, async () => {
+    requireAccount(user);
+    await logout();
+  });
+}
 
 export async function watchDeletion(user: string) {
   if (!__DEV__ && !apiUrl.startsWith("https://"))

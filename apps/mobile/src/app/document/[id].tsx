@@ -21,15 +21,15 @@ export default function DocumentDetail() {
   const lib = useLibrary();
   const [deleting, setDeleting] = useState(false);
   const [distinct, setDistinct] = useState<string[]>([]);
-  const doc = lib.data.documents?.find((x) => x.id === id);
+  const doc = lib.index.documents.get(id);
   if (!doc)
     return (
       <Screen back>
         <Copy>No se encuentra el documento.</Copy>
       </Screen>
     );
-  const source = doc.claims.find((claim) => claim.id === citation);
-  const tree = new Map(lib.data.people.map((p) => [p.id, p]));
+  const source = citation ? lib.index.documentClaims(doc).get(citation) : undefined;
+  const tree = lib.index.people;
   const known = new Set(
     (lib.data.relationships || []).map(relationshipIdentityKey),
   );
@@ -156,7 +156,7 @@ export default function DocumentDetail() {
       {doc.identicalFiles?.map((id) => (
         <Copy key={id}>
           Archivo idéntico a «
-          {lib.data.documents?.find((d) => d.id === id)?.title}». Ambas copias
+          {lib.index.documents.get(id)?.title}». Ambas copias
           cuentan como una sola fuente.
         </Copy>
       ))}
@@ -278,7 +278,7 @@ export default function DocumentDetail() {
                 {[event.year, event.place].filter(Boolean).join(" · ")}
               </Copy>
               {event.claimIds.map((claimId) => {
-                const claim = doc.claims.find((c) => c.id === claimId);
+                const claim = lib.index.documentClaims(doc).get(claimId);
                 return claim ? (
                   <Copy key={claimId} kind="small">
                     “{claim.quote}”
@@ -287,9 +287,7 @@ export default function DocumentDetail() {
               })}
               {event.claimIds.length > 0 &&
               event.claimIds.every((id) =>
-                doc.claims.some(
-                  (c) => c.id === id && c.certainty === "confirmed",
-                ),
+                lib.index.documentClaims(doc).get(id)?.certainty === "confirmed",
               ) ? (
                 <Badge>Confirmado</Badge>
               ) : (

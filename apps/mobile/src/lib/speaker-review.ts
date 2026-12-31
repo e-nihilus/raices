@@ -29,10 +29,10 @@ export function perspective(text: string, name: string) {
 export function speakerContext(
   segment: Segment,
   assignments: ReadonlyMap<string, string>,
-  people: Person[],
+  people: Person[] | ReadonlyMap<string, Person>,
 ) {
   const id = effectiveVoice(segment, assignments);
-  const person = people.find((p) => p.id === id);
+  const person = !id ? undefined : Array.isArray(people) ? people.find((p) => p.id === id) : people.get(id);
   if (!person)
     return segment.voiceOverride && !segment.voiceOverride.inherit
       ? "Hablante sin identificar"

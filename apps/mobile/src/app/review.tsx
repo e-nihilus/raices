@@ -4,6 +4,8 @@ import { Field as TextInput , Badge, Button, Card, Copy, Screen, colors, styles 
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { router } from "expo-router";
 import { request } from "../lib/api";
+import { reviewQuotes } from "../lib/review-quotes";
+import { SavedUpdate } from "../components/SavedUpdate";
 import type { Claim } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";
 
@@ -36,9 +38,11 @@ function ClaimReview({ current, count, skip }: {
   const [answer, setAnswer] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  if (saved) return <SavedUpdate save={{ kind: "review", id: current.claim.id }} onReady={skip} />;
   const record = async () => {
     setError("");
     try {
@@ -68,27 +72,32 @@ function ClaimReview({ current, count, skip }: {
         <Copy kind="small">Del recuerdo: {current.title}</Copy>
         <Copy kind="heading">¿Es correcto este dato?</Copy>
         <Copy>{current.claim.statement}</Copy>
-        <Copy kind="small">Cita original: “{current.claim.quote}”</Copy>
+        {reviewQuotes(current.claim).map(({ label, text }) => (
+          <View key={label} style={{ gap: 4 }}>
+            <Copy kind="label">{label}</Copy>
+            <Copy>“{text}”</Copy>
+          </View>
+        ))}
       </Card>
       {turns.map((turn, i) => <Card key={i} style={{ backgroundColor: turn.role === "assistant" ? colors.soft : colors.white }}><Copy kind="small">{turn.role === "assistant" ? "Origins" : "Tú"}</Copy><Copy>{turn.text}</Copy></Card>)}
       {proposal && (proposal.action === "confirm" || (proposal.action === "correct" && proposal.statement)) && <Card>
         <Copy kind="heading">Comprueba antes de guardar</Copy>
         <Copy>{proposal.action === "confirm" ? proposal.originalStatement : proposal.statement}</Copy>
         {proposal.relationshipType && <Copy kind="small">Parentesco propuesto: {proposal.relationshipType}</Copy>}
-        <Copy kind="small">Se confirmará esta afirmación{proposal.relationshipType ? " y se actualizará el vínculo indicado" : ""}. El audio y la cita original no cambian; otros resúmenes no se actualizan automáticamente.</Copy>
+        <Copy kind="small">Se confirmará esta afirmación{proposal.relationshipType ? " y se actualizará el vínculo indicado" : ""}. El audio y las citas se conservan sin cambios. Otros resúmenes no se actualizan automáticamente.</Copy>
         <Button label="Confirmar y guardar" disabled={busy} onPress={() => void (async () => {
           setBusy(true); setError("");
           try {
             await request(`/claims/${current.claim.id}/review/apply`, { method: "POST", body: JSON.stringify({ originalStatement: proposal.originalStatement, statement: proposal.action === "confirm" ? proposal.originalStatement : proposal.statement, relationshipId: proposal.relationshipId, relationshipType: proposal.relationshipType }) });
-            await lib.refresh();
+            setSaved(true);
           } catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar"); }
           finally { setBusy(false); }
         })()} />
-        <Button secondary label="Seguir aclarando" onPress={() => setProposal(null)} />
+        <Button secondary label="Seguir aclarando" disabled={busy} onPress={() => setProposal(null)} />
       </Card>}
       {!proposal && <>
         <TextInput accessibilityLabel="Tu respuesta" value={answer} onChangeText={setAnswer} placeholder="Sí, o cuéntame qué hay que corregir…" multiline style={styles.input} />
-        <Copy kind="small">Puedes escribir o grabar. La grabación se envía a ElevenLabs para transcribirla; la respuesta y la cita se envían a OpenAI para interpretarlas. Revisa el texto antes de enviarlo.</Copy>
+        <Copy kind="small">Puedes escribir o grabar. La grabación se envía a ElevenLabs para transcribirla. La respuesta y la cita actual se envían a OpenAI para interpretarlas. Revisa el texto antes de enviarlo.</Copy>
         <Button secondary label={recording ? "Terminar grabación" : "Grabar respuesta"} icon="mic" disabled={busy || lib.recording} onPress={() => void record()} />
         <Button label="Enviar respuesta" icon="send" disabled={busy || recording || !answer.trim()} onPress={() => void (async () => {
           setBusy(true); setError("");

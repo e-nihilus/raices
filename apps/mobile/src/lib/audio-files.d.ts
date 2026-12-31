@@ -3,6 +3,7 @@ export function persistAudio(
   id: string,
   mime: string,
   user: string,
+  plan?: (ref: string) => Promise<void>,
 ): Promise<string>;
 export function resolveAudio(uri: string): Promise<string>;
 export function removeAudio(uri: string): Promise<void>;
@@ -32,3 +33,5 @@ export function cleanExports(): void;
 export function removeManagedAudio(uri: string): Promise<void>;
 
 export function releaseAudio(uri: string): void;
+export function retireOriginal(uri: string): Promise<void>;
+export function recoverySource(uri: string): string;

@@ -18,6 +18,7 @@ import {
 } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";
 import { request } from "../lib/api";
+import { SavedUpdate } from "./SavedUpdate";
 
 const fieldNames: Record<string, string> = {
   annotation: "Valoración",
@@ -83,13 +84,16 @@ export function PreviewCorrection({
     input.action === "undo" ? "Deshacer versión " + input.version : "",
   );
   const [result, setResult] = useState<{ body: string; plan: Preview }>();
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const body = JSON.stringify(input);
   const plan = result?.body === body ? result.plan : undefined;
+  if (saved) return <SavedUpdate save={{ kind: "correction" }} onReady={close} />;
   return (
     <>
       <Button
         label="Vista previa"
-        disabled={disabled || lib.busy}
+        disabled={disabled || lib.busy || saving}
         onPress={() =>
           lib.run(async () => {
             setResult(undefined);
@@ -129,10 +133,10 @@ export function PreviewCorrection({
               />
               <Button
                 label="Confirmar corrección"
-                disabled={!reason.trim() || lib.busy}
+                disabled={!reason.trim() || lib.busy || saving}
                 onPress={() =>
                   lib.run(async () => {
-                    setResult(undefined);
+                    setSaving(true);
                     try {
                       await request("/corrections/apply", {
                         method: "POST",
@@ -142,9 +146,15 @@ export function PreviewCorrection({
                           reason,
                         }),
                       });
-                      close();
+                      setSaved(true);
+                    } catch (error) {
+                      setResult(undefined);
+                      // Una vista previa obsoleta necesita datos nuevos, pero
+                      // el fallo de lectura no debe ocultar el error al guardar.
+                      await lib.refresh().catch(() => {});
+                      throw error;
                     } finally {
-                      await lib.refresh();
+                      setSaving(false);
                     }
                   })
                 }
@@ -153,7 +163,7 @@ export function PreviewCorrection({
           )}
         </>
       )}
-      <Button secondary label="Cancelar" disabled={lib.busy} onPress={close} />
+      <Button secondary label="Cancelar" disabled={lib.busy || saving} onPress={close} />
     </>
   );
 }

@@ -1,0 +1,381 @@
+{
+  "createdAt": "2026-12-31T15:03:05.304Z",
+  "node": "v26.12.1",
+  "sqlite": "3.54.1",
+  "network": "HTTP 127.0.0.1",
+  "database": "SQLite WAL",
+  "results": [
+    {
+      "profile": "small",
+      "volume": {
+        "memories": 10,
+        "people": 20,
+        "links": 19,
+        "events": 10,
+        "longAudio": 1,
+        "seconds": 2340,
+        "audioBytes": 37440440,
+        "segments": 234,
+        "documents": 2,
+        "documentBytes": 36,
+        "corrections": 2,
+        "excluded": 1
+      },
+      "summary": {
+        "initial": {
+          "samples": 1,
+          "bytes": {
+            "median": 61750,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 28.658,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "initialLegacy": {
+          "samples": 1,
+          "bytes": {
+            "median": 61677,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 3.868,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "index": {
+          "samples": 1,
+          "bytes": {
+            "median": 2200,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 3.017,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "detail": {
+          "samples": 1,
+          "bytes": {
+            "median": 2325,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 3.713,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "unchanged": {
+          "samples": 20,
+          "bytes": {
+            "median": 70,
+            "p95": 70
+          },
+          "httpMs": {
+            "median": 2.0465,
+            "p95": 3.058
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "legacy": {
+          "samples": 20,
+          "bytes": {
+            "median": 61678,
+            "p95": 61678
+          },
+          "httpMs": {
+            "median": 1.995,
+            "p95": 3.08
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "rename": {
+          "samples": 20,
+          "bytes": {
+            "median": 2483,
+            "p95": 2483
+          },
+          "httpMs": {
+            "median": 2.0145,
+            "p95": 2.534
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        }
+      }
+    },
+    {
+      "profile": "medium",
+      "volume": {
+        "memories": 100,
+        "people": 200,
+        "links": 199,
+        "events": 100,
+        "longAudio": 2,
+        "seconds": 9480,
+        "audioBytes": 151684400,
+        "segments": 948,
+        "documents": 20,
+        "documentBytes": 378,
+        "corrections": 20,
+        "excluded": 10
+      },
+      "summary": {
+        "initial": {
+          "samples": 1,
+          "bytes": {
+            "median": 370084,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 11.415,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "initialLegacy": {
+          "samples": 1,
+          "bytes": {
+            "median": 370011,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 7.525,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "index": {
+          "samples": 1,
+          "bytes": {
+            "median": 20452,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 7.626,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "detail": {
+          "samples": 1,
+          "bytes": {
+            "median": 2325,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 8.404,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "unchanged": {
+          "samples": 20,
+          "bytes": {
+            "median": 70,
+            "p95": 70
+          },
+          "httpMs": {
+            "median": 6.801,
+            "p95": 7.184
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "legacy": {
+          "samples": 20,
+          "bytes": {
+            "median": 370012,
+            "p95": 370012
+          },
+          "httpMs": {
+            "median": 6.709,
+            "p95": 7.11
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "rename": {
+          "samples": 20,
+          "bytes": {
+            "median": 2483,
+            "p95": 2483
+          },
+          "httpMs": {
+            "median": 6.675,
+            "p95": 7.305
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        }
+      }
+    },
+    {
+      "profile": "large",
+      "volume": {
+        "memories": 500,
+        "people": 1000,
+        "links": 999,
+        "events": 500,
+        "longAudio": 10,
+        "seconds": 47400,
+        "audioBytes": 758422000,
+        "segments": 4740,
+        "documents": 100,
+        "documentBytes": 1978,
+        "corrections": 100,
+        "excluded": 50
+      },
+      "summary": {
+        "initial": {
+          "samples": 1,
+          "bytes": {
+            "median": 1855988,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 41.894,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "initialLegacy": {
+          "samples": 1,
+          "bytes": {
+            "median": 1855915,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 38.802,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "index": {
+          "samples": 1,
+          "bytes": {
+            "median": 101572,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 39.524,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "detail": {
+          "samples": 1,
+          "bytes": {
+            "median": 2325,
+            "p95": null
+          },
+          "httpMs": {
+            "median": 38.659,
+            "p95": null
+          },
+          "queries": {
+            "median": 31,
+            "p95": null
+          }
+        },
+        "unchanged": {
+          "samples": 20,
+          "bytes": {
+            "median": 70,
+            "p95": 70
+          },
+          "httpMs": {
+            "median": 42.3005,
+            "p95": 97.911
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "legacy": {
+          "samples": 20,
+          "bytes": {
+            "median": 1855916,
+            "p95": 1855916
+          },
+          "httpMs": {
+            "median": 42.7165,
+            "p95": 83.833
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        },
+        "rename": {
+          "samples": 20,
+          "bytes": {
+            "median": 2483,
+            "p95": 2483
+          },
+          "httpMs": {
+            "median": 43.363,
+            "p95": 93.017
+          },
+          "queries": {
+            "median": 31,
+            "p95": 31
+          }
+        }
+      }
+    }
+  ]
+}

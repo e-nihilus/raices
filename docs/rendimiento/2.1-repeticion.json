@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-31T14:23:58.579Z",
+  "environment": {
+    "platform": "darwin 27.3.0 arm64",
+    "cpu": "Apple M5",
+    "threads": 10,
+    "ramBytes": 17179869184,
+    "node": "v26.12.1",
+    "sqlite": "3.54.1",
+    "network": "HTTP 127.0.0.1",
+    "database": "SQLite WAL",
+    "viewport": "390x844"
+  },
+  "results": [
+    {
+      "profile": "small",
+      "volume": {
+        "memories": 10,
+        "people": 20,
+        "links": 19,
+        "events": 10,
+        "longAudio": 1,
+        "seconds": 2340,
+        "audioBytes": 37440440,
+        "segments": 234,
+        "documents": 2,
+        "documentBytes": 36,
+        "corrections": 2,
+        "excluded": 1
+      },
+      "databaseBytes": 872448,
+      "cold": {
+        "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6",
+        "bytes": 61677,
+        "queries": 98,
+        "httpMs": 21.071,
+        "sqlMs": 1.741,
+        "readyMs": 21.209,
+        "searchMs": 0.043,
+        "graphMs": 0.322,
+        "inventoryMs": 2.166
+      },
+      "warm": {
+        "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6",
+        "bytes": 61677,
+        "queries": 98,
+        "httpMs": 3.447,
+        "sqlMs": 1.588,
+        "readyMs": 3.545,
+        "searchMs": 0.013,
+        "graphMs": 0.084,
+        "inventoryMs": 0.939
+      },
+      "web": {
+        "chromium": "149.0.7827.55",
+        "cold": {
+          "readyMs": 199,
+          "searchMs": 9
+        },
+        "warm": {
+          "readyMs": 92,
+          "searchMs": 4
+        }
+      }
+    },
+    {
+      "profile": "medium",
+      "volume": {
+        "memories": 100,
+        "people": 200,
+        "links": 199,
+        "events": 100,
+        "longAudio": 2,
+        "seconds": 9480,
+        "audioBytes": 151684400,
+        "segments": 948,
+        "documents": 20,
+        "documentBytes": 378,
+        "corrections": 20,
+        "excluded": 10
+      },
+      "databaseBytes": 1531904,
+      "cold": {
+        "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7",
+        "bytes": 370011,
+        "queries": 800,
+        "httpMs": 51.284,
+        "sqlMs": 10.723,
+        "readyMs": 52.73,
+        "searchMs": 0.092,
+        "graphMs": 0.889,
+        "inventoryMs": 3.553
+      },
+      "warm": {
+        "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7",
+        "bytes": 370011,
+        "queries": 800,
+        "httpMs": 32.461,
+        "sqlMs": 9.921,
+        "readyMs": 33.021,
+        "searchMs": 0.063,
+        "graphMs": 0.51,
+        "inventoryMs": 2.493
+      },
+      "web": {
+        "chromium": "149.0.7827.55",
+        "cold": {
+          "readyMs": 234,
+          "searchMs": 15
+        },
+        "warm": {
+          "readyMs": 161,
+          "searchMs": 9
+        }
+      }
+    },
+    {
+      "profile": "large",
+      "volume": {
+        "memories": 500,
+        "people": 1000,
+        "links": 999,
+        "events": 500,
+        "longAudio": 10,
+        "seconds": 47400,
+        "audioBytes": 758422000,
+        "segments": 4740,
+        "documents": 100,
+        "documentBytes": 1978,
+        "corrections": 100,
+        "excluded": 50
+      },
+      "databaseBytes": 4489216,
+      "cold": {
+        "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f",
+        "bytes": 1855915,
+        "queries": 3920,
+        "httpMs": 483.65,
+        "sqlMs": 51.954,
+        "readyMs": 487.006,
+        "searchMs": 0.278,
+        "graphMs": 2.616,
+        "inventoryMs": 13.338
+      },
+      "warm": {
+        "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f",
+        "bytes": 1855915,
+        "queries": 3920,
+        "httpMs": 443.869,
+        "sqlMs": 49.188,
+        "readyMs": 446.564,
+        "searchMs": 0.229,
+        "graphMs": 1.995,
+        "inventoryMs": 10.88
+      },
+      "web": {
+        "chromium": "149.0.7827.55",
+        "cold": {
+          "readyMs": 746,
+          "searchMs": 38
+        },
+        "warm": {
+          "readyMs": 888,
+          "searchMs": 50
+        }
+      }
+    }
+  ]
+}

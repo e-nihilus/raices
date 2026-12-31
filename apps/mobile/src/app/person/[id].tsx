@@ -211,7 +211,7 @@ export default function Person() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lib = useLibrary();
   const { ownId, perspectiveId, viewFrom } = useTreePerspective();
-  const person = lib.data.people.find((p) => p.id === id);
+  const person = lib.index.people.get(id);
   if (!person)
     return (
       <Screen back>
@@ -225,10 +225,11 @@ export default function Person() {
     : undefined;
   const birthday = lib.data.birthdays?.[person.id];
   const candidates = (person.matches?.map((m) => m.id) ?? person.candidateIds)
-    .filter((id) => lib.data.people.some((p) => p.id === id))
+    .filter((id) => lib.index.people.has(id))
     .slice(0, 3);
   const pending = !!inferredName || candidates.length > 0;
-  const sources = personArchive(lib.data, person);
+  const links = lib.index.linksFor(id);
+  const sources = personArchive(lib.data, person, lib.index);
   const conversations = sources
     .filter((s) => "segments" in s.item)
     .map((s) => s.item);
@@ -364,9 +365,7 @@ export default function Person() {
               </Card>
             )}
             {candidates.map((candidateId) => {
-              const candidate = lib.data.people.find(
-                (p) => p.id === candidateId,
-              );
+              const candidate = lib.index.people.get(candidateId);
               if (!candidate) return null;
               return (
                 <Card key={candidateId} style={{ backgroundColor: "#fff2e7" }}>
@@ -458,9 +457,7 @@ export default function Person() {
                       style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
                     >
                       {group.ids.map((relativeId) => {
-                        const relative = lib.data.people.find(
-                          (p) => p.id === relativeId,
-                        );
+                        const relative = lib.index.people.get(relativeId);
                         return relative ? (
                           <Button
                             key={relativeId}
@@ -482,20 +479,12 @@ export default function Person() {
               </Card>
             )}
             {!lib.demo &&
-              (lib.data.relationships || []).some(
-                (r) => r.fromId === id || r.toId === id,
-              ) && (
+              links.length > 0 && (
                 <Card>
                   <Copy kind="heading">Vínculos registrados</Copy>
-                  {(lib.data.relationships || [])
-                    .filter((r) => r.fromId === id || r.toId === id)
-                    .map((r) => {
-                      const first = lib.data.people.find(
-                        (p) => p.id === r.fromId,
-                      )?.name;
-                      const second = lib.data.people.find(
-                        (p) => p.id === r.toId,
-                      )?.name;
+                  {links.map((r) => {
+                      const first = lib.index.people.get(r.fromId)?.name;
+                      const second = lib.index.people.get(r.toId)?.name;
                       const status = coupleType(r.type);
                       return first && second ? (
                         <Copy key={r.id} kind="small">

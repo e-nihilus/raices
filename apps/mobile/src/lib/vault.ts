@@ -7,7 +7,13 @@ import {
   recordIndex,
   sealedSize,
 } from "./vault-format";
-import { draftKey, libraryKey, isManagedAudio } from "./local-cleanup";
+import {
+  draftKey,
+  libraryKey,
+  isManagedAudio,
+  takeKey,
+  takePrefix,
+} from "./local-cleanup";
 
 interface LocalFile {
   uri: string;
@@ -145,13 +151,19 @@ export function createVault<Secret, D extends Folder>(
       handle.close();
     }
   }
-  async function protectAudio(user: string, uri: string, extension: string) {
+  async function protectAudio(
+    user: string,
+    uri: string,
+    extension: string,
+    plan?: (ref: string) => Promise<void>,
+  ) {
     const source = new File(uri);
     const size = source.size;
     space(sealedSize(size));
     const key = await getKey(user, true);
     const id = randomUUID();
     const ref = "origins-v1:" + user + ":" + id + ":" + size + ":" + extension;
+    await plan?.(ref);
     const file = fileOf(user, id);
     scope(user).create({ intermediates: true, idempotent: true });
     file.create();
@@ -202,6 +214,7 @@ export function createVault<Secret, D extends Folder>(
     return (
       key === libraryKey(user) ||
       key === draftKey(user) ||
+      key === takeKey(user) ||
       key === "origins-skipped-v1/" + user ||
       key.startsWith("origins-history-pilot-v1/" + user + "/")
     );
@@ -298,11 +311,12 @@ export function createVault<Secret, D extends Folder>(
     return null;
   }
   const migrationKey = (user: string) => "origins-retire-v1/" + user;
-  async function retire(user: string) {
+  type PlaybackCheck = (ref: string, duration: number) => Promise<number>;
+  async function retire(user: string, verify?: PlaybackCheck) {
     const key = migrationKey(user);
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return;
-    const { source, ref } = JSON.parse(raw);
+    const { source, ref, duration } = JSON.parse(raw);
     if (audioRef(ref)?.user !== user)
       throw Error("Referencia privada no válida.");
     let referenced = false,
@@ -310,7 +324,8 @@ export function createVault<Secret, D extends Folder>(
     for (const name of await AsyncStorage.getAllKeys()) {
       if (
         !name.startsWith("raices-library-") &&
-        !name.startsWith("origins-interview-v1/")
+        !name.startsWith("origins-interview-v1/") &&
+        !name.startsWith(takePrefix)
       )
         continue;
       const value = await AsyncStorage.getItem(name);
@@ -326,13 +341,20 @@ export function createVault<Secret, D extends Folder>(
     if (committed && !referenced && file?.exists) {
       // After an interrupted migration, verify the on-disk audio again before retiring the source.
       await readAudio(ref, () => {});
+      if (verify) {
+        try {
+          await verify(ref, duration ?? 0);
+        } catch {
+          return false;
+        }
+      }
       remove(file);
     }
     if (!committed && referenced && file?.exists) deleteProtected(ref);
     await AsyncStorage.removeItem(key);
   }
-  async function migrate(user: string) {
-    await retire(user);
+  async function migrate(user: string, verify?: PlaybackCheck) {
+    if ((await retire(user, verify)) === false) return;
     const keys = [
       libraryKey(user),
       draftKey(user),
@@ -349,6 +371,9 @@ export function createVault<Secret, D extends Folder>(
       if (!value) continue;
       const data = JSON.parse(value);
       if (!index) await writePrivate(user, key, value);
+      // The interview screen verifies the pending response before retiring
+      // its original. Migrating it here would create a second sealed file.
+      if (key === draftKey(user) && data.pendingClip) continue;
       const library = key === libraryKey(user);
       const field = library ? "audioUri" : "uri";
       for (const entry of library ? data.conversations : (data.clips ?? [])) {
@@ -368,19 +393,21 @@ export function createVault<Secret, D extends Folder>(
         );
         await AsyncStorage.setItem(
           migrationKey(user),
-          JSON.stringify({ source, ref }),
+          JSON.stringify({ source, ref, duration: entry.duration }),
         );
         entry[field] = ref;
         await writePrivate(user, key, JSON.stringify(data));
-        await retire(user);
+        if ((await retire(user, verify)) === false) return;
       }
     }
   }
   const migrations = new Map<string, Promise<void>>();
-  function migratePrivate(user: string) {
+  function migratePrivate(user: string, verify?: PlaybackCheck) {
     const running = migrations.get(user);
     if (running) return running;
-    const operation = migrate(user).finally(() => migrations.delete(user));
+    const operation = migrate(user, verify).finally(() =>
+      migrations.delete(user),
+    );
     migrations.set(user, operation);
     return operation;
   }

@@ -1,30 +1,39 @@
+import { createRecordingClock } from "../lib/recording-clock";
+import { createLibraryReader } from "../lib/library-index";
+import { applySync, markChanged, offlineRequest, retiredCopies, type CachedLibrary } from "../lib/library-sync";
+import { checkProcessing, hasActiveJobs } from "../lib/processing-status";
+import {verifyAudio} from "../lib/verify-audio";
+import { draftKey } from "../lib/local-cleanup";
+import { readTake } from "../lib/audio-recovery";
 import { cleanup, watchDeletion } from "../lib/cleanup-device";
 import {recordingPilot, updateMarks, type Mark, type MarkAction} from "../lib/recording-actions";
 import {useListenVoice} from "./useListenVoice";
 import { usePreferences } from "./usePreferences";
 import { preferencesSchema } from "@raices/shared";
 import { syncMessage } from "../lib/sync-error";
+import { syncConfirmedSave, type ConfirmedSave } from "../lib/confirmed-save";
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { migratePrivate, readPrivate } from "../lib/private-store";
 import { AppState, Platform } from "react-native";
-import { randomUUID } from "expo-crypto";
+import { useAudioSave } from "./useAudioSave";
+import { finalizeRecorder } from "../lib/audio-finalization";
 import {
   AudioModule,
   RecordingPresets,
   setAudioModeAsync,
   useAudioRecorder,
-  useAudioRecorderState,
 } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import { router, type Href } from "expo-router";
-import { coupleKey, coupleType, type CoupleType, type Relationship, type Conversation, type Library } from "@raices/shared";
+import { coupleKey, coupleType, type CoupleType, type Relationship, type Conversation, type Library, type SyncReply } from "@raices/shared";
 import {
   ApiError,
   apiUrl,
@@ -33,7 +42,7 @@ import {
   uploadConversation,
 } from "../lib/api";
 import {backup,releasable,storageReport} from "../lib/backup";
-import { persistAudio, releaseAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
+import { releaseAudio, removeAudio, shareJson, audioSize } from "../lib/audio-files";
 import { demoLibrary } from "../lib/demo";
 const empty: Library = { conversations: [], people: [], documents: [] };
 function useLibraryState(account: Account|null, initialError:string) {
@@ -48,21 +57,21 @@ function useLibraryState(account: Account|null, initialError:string) {
     [syncError, setSyncError] = useState(""),
     [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false),
-    [networkBusy, setNetworkBusy] = useState(false),
+    [uploadingIds, setUploadingIds] = useState<ReadonlySet<string>>(() => new Set()),
     [recording, setRecording] = useState(false),
     [bookmarks, setBookmarks] = useState<number[]>([]),
     [user, setUser] = useState<string | null>(null),
     username = account?.username ?? null,
-    [aiConfigured, setAiConfigured] = useState(false);
+    [aiConfigured, setAiConfigured] = useState<boolean>();
   const [participantIds,setParticipantIds]=useState<string[]>([]);
   const current = useRef(data);
+  const [indexesFor] = useState(createLibraryReader);
   const cacheKey = useRef("raices-library-local-v1");
   const accountPreferences = usePreferences(user);
   const uploading = useRef(new Set<string>());
   const actionLock = useRef(false);
   const scope = useRef(0);
   const refreshSequence = useRef(0);
-  const latestResponse = useRef(0);
   const commitQueue = useRef(Promise.resolve());
   const loadedIdentity = useRef<string | null | undefined>(undefined);
   const recorder = useAudioRecorder({
@@ -73,7 +82,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     directory: "document",
     isMeteringEnabled: true,
   });
-  const recorderState = useAudioRecorderState(recorder, 250);
+  const [clock] = useState(createRecordingClock);
   const commit = useCallback(
     async (next: Library | ((previous: Library) => Library)) => {
       const key = cacheKey.current;
@@ -82,6 +91,7 @@ function useLibraryState(account: Account|null, initialError:string) {
       const task = commitQueue.current.then(async () => {
         if (generation !== scope.current) return;
         const value = typeof next === "function" ? next(current.current) : next;
+        if (value === current.current) return;
         await cleanup.write(owner ?? "local", key, JSON.stringify(value));
         if (generation !== scope.current) return;
         current.current = value;
@@ -102,45 +112,47 @@ function useLibraryState(account: Account|null, initialError:string) {
       );
     }
   }, []);
-  const refresh = useCallback(async () => {
+  const refreshLibrary = useCallback(async (afterSave = false) => {
     if (!apiUrl) return;
     const generation = scope.current;
     const sequence = ++refreshSequence.current;
-    const stale = () => generation !== scope.current || sequence < latestResponse.current;
+    const owner = loadedIdentity.current;
+    const stale = () => generation !== scope.current || sequence !== refreshSequence.current;
     let phase = "request";
     try {
-      const remote = await request<Library>("/library");
+      await commitQueue.current;
       if (stale()) return;
-      phase = "invalid";
-      if (!Array.isArray(remote?.conversations) || !Array.isArray(remote.people) || !Array.isArray(remote.documents))
-        throw new Error();
-      latestResponse.current = sequence;
-      phase = "storage";
-      const syncedAt=new Date().toISOString();
-      for (const c of remote.conversations) {
-        if (c.audioAvailable !== false) continue;
-        const uri = current.current.conversations.find(x=>x.id===c.id)?.audioUri;
-        if (uri) await removeAudio(uri);
+      let reply: SyncReply;
+      try {
+        reply = await request<SyncReply>("/library/sync", {
+          method: "POST",
+          body: JSON.stringify(offlineRequest(current.current)),
+        });
+      } catch (error) {
         if (stale()) return;
+        // A server deployed before incremental sync still serves GET /library.
+        if (!(error instanceof ApiError) || ![404, 405].includes(error.status)) throw error;
+        reply = {type: "full", revision: "", data: await request<Library>("/library")};
       }
-      const ids = new Set(remote.conversations.map((c) => c.id));
-      await commit((previous) => ({
-        ...remote,
-        syncedAt,
-        conversations: [
-          ...remote.conversations.map((c) => ({
-            ...c,
-            audioUri: c.audioAvailable===false ? undefined : previous.conversations.find((x) => x.id === c.id)?.audioUri,
-          })),
-          ...previous.conversations.filter(
-            (c) => c.status === "local" && !ids.has(c.id),
-          ),
-        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      }));
+      if (stale()) return;
+      const syncedAt = new Date().toISOString();
+      let retired: string[] = [];
+      await commit(previous => {
+        if (stale()) return previous;
+        phase = "invalid";
+        const value = applySync(previous, reply, syncedAt, indexesFor(owner ?? null, previous));
+        phase = "storage";
+        if (value !== previous) retired = retiredCopies(previous, value);
+        return value;
+      });
+      // Only after the new index is durable. retire also checks drafts, pending
+      // takes and other accounts for references to the same physical file.
+      if (owner) for (const uri of retired) await cleanup.retire(owner, uri);
       if (stale()) return;
       setLastSync(syncedAt);
       setSyncState("ready");
       setSyncError("");
+      return current.current;
     } catch (cause) {
       if (stale()) return;
       const message = cause instanceof ApiError
@@ -148,75 +160,98 @@ function useLibraryState(account: Account|null, initialError:string) {
         : syncMessage(undefined, phase !== "request" ? phase :
             cause instanceof SyntaxError ? "invalid" : cause instanceof Error ? cause.name : undefined);
       setSyncState("failed");
-      setSyncError(message + (current.current.people.length || current.current.conversations.length || current.current.documents?.length
+      if (!afterSave) setSyncError(message + (current.current.people.length || current.current.conversations.length || current.current.documents?.length
         ? " Se muestra la última copia guardada." : ""));
       throw new Error(message);
     }
-  }, [commit]);
+  }, [commit, indexesFor]);
+  const refresh = useCallback(async () => {
+    await refreshLibrary();
+  }, [refreshLibrary]);
+  const refreshAfterSave = useCallback(
+    (save: ConfirmedSave) => syncConfirmedSave(save, () => refreshLibrary(true)),
+    [refreshLibrary],
+  );
   const [loadError,setLoadError]=useState(false);
   const [attempt,retryLoad]=useState(0);
   useEffect(() => {
-    const identity = account?.id ?? null;
-    const owner=identity ?? "local";
-    const key = `raices-library-${owner}-v1`;
-    const generation = ++scope.current;
-    loadedIdentity.current = identity;
-    async function load() {
-      // The signed-out shell must not migrate or decrypt a local library.
-      let saved=null;
-      if (identity || !apiUrl) {
-        await migratePrivate(owner);
-        saved=await readPrivate(key);
-      }
-      if (generation !== scope.current) return;
-      cacheKey.current = key;
-      current.current = saved ? JSON.parse(saved) : empty;
-      setLastSync((current.current as Library & {syncedAt?:string}).syncedAt);
-      setData(current.current);
-      if (identity) setDemo(false);
-      setLoaded(true);
-      setUser(identity);
-      if (identity) void watchDeletion(identity).catch(() => {});
-    }
-    void load().catch(() => {
-      if(generation===scope.current)setLoadError(true);
-    });
-    return () => { scope.current=generation+1; loadedIdentity.current=undefined; };
-  }, [account,attempt]);
-  useEffect(() => {
     if (!loaded || !apiUrl || !user) return;
-    let polling = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.resolve().then(() => {
+      if (!signal.aborted && loadedIdentity.current === user)
+        return refresh();
+    }).catch(() => {}); // refresh reports failures and preserves the local copy.
+    void fetch(`${apiUrl}/health`, { signal })
+      .then((r) => r.json())
+      .then((r) => { if (!signal.aborted) setAiConfigured(r.aiConfigured); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [loaded, user, refresh]);
+  const activeJobs = useMemo(() => hasActiveJobs(data), [data]);
+  useEffect(() => {
+    if (!activeJobs || !loaded || !apiUrl || !user) return;
+    let running = false;
+    let failedAt: number | undefined;
+    const controller = new AbortController();
     const poll = async () => {
-      if (polling) return;
-      polling = true;
+      if (running || loadedIdentity.current !== user) return;
+      running = true;
+      const snapshot = current.current;
+      const sequence = refreshSequence.current;
+      const stale = () =>
+        controller.signal.aborted || loadedIdentity.current !== user ||
+        sequence !== refreshSequence.current || snapshot !== current.current;
       try {
-        await refresh();
-      } catch {
-        // refresh already reports the failure and keeps the previous copy.
+        const result = await checkProcessing(snapshot, batch =>
+          request("/library/status", {
+            method: "POST", body: JSON.stringify(batch), signal: controller.signal,
+          }, 10000), stale);
+        if (stale()) return;
+        if (result === "refresh") {
+          await refresh();
+          return;
+        }
+        if (failedAt === sequence) {
+          failedAt = undefined;
+          setSyncState("ready");
+          setSyncError("");
+        }
+        if (result === "unchanged") return;
+        // Transient stages are visible immediately, but never rewrite the vault.
+        // Serialize them with local saves and drop any superseded snapshot.
+        const task = commitQueue.current.then(() => {
+          if (stale()) return;
+          const audio = result.conversations.filter((c,i) => c !== snapshot.conversations[i]);
+          const docs = (result.documents ?? []).filter((d,i) => d !== snapshot.documents?.[i]);
+          const next = markChanged(markChanged(result, audio.map(c=>c.id)), docs.map(d=>d.id), "documents");
+          current.current = next;
+          setData(next);
+        });
+        commitQueue.current = task.catch(() => {});
+        await task;
+      } catch (error) {
+        if (stale()) return;
+        if (error instanceof ApiError && [404, 405].includes(error.status)) {
+          // Compatibility with servers deployed before the status endpoint.
+          await refresh().catch(() => {});
+          return;
+        }
+        failedAt = sequence;
+        setSyncState("failed");
+        setSyncError(error instanceof ApiError
+          ? syncMessage(error.status, error.code)
+          : syncMessage(undefined, error instanceof Error ? error.name : undefined));
       } finally {
-        polling = false;
+        running = false;
       }
     };
-    void poll();
-    void fetch(`${apiUrl}/health`)
-      .then((r) => r.json())
-      .then((r) => setAiConfigured(r.aiConfigured))
-      .catch(() => {});
-    const timer = setInterval(() => {
-      if (
-        current.current.documents?.some((d) =>
-          ["queued", "reading", "extracting"].includes(d.status),
-        ) ||
-        current.current.conversations.some((c) =>
-          ["queued", "transcribing", "extracting"].includes(c.status),
-        )
-      )
-        void poll();
-    }, 5000);
+    const timer = setInterval(() => void poll(), 5000);
     return () => {
+      controller.abort();
       clearInterval(timer);
     };
-  }, [loaded, user, refresh]);
+  }, [activeJobs, loaded, user, refresh]);
   // A revoked device may have an idle, cached tree with no sync jobs.
   useEffect(() => {
     if (!loaded || !apiUrl || !user || recording) return;
@@ -247,7 +282,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     async (c: Conversation, automatic = false) => {
       if (uploading.current.has(c.id)) return;
       uploading.current.add(c.id);
-      setNetworkBusy(true);
+      setUploadingIds(new Set(uploading.current));
       const generation = scope.current;
       try {
         // Confirm the current account setting before transmitting any audio.
@@ -257,7 +292,7 @@ function useLibraryState(account: Account|null, initialError:string) {
         }
         const result = await uploadConversation(c);
         if (generation !== scope.current) return;
-        const latest = current.current.conversations.find((x) => x.id === c.id);
+        const latest = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(c.id);
         if (latest && latest.title !== c.title)
           await request(`/conversations/${c.id}`, {
             method: "PATCH",
@@ -265,9 +300,9 @@ function useLibraryState(account: Account|null, initialError:string) {
           });
         if (generation !== scope.current) return;
         // A snapshot taken before the upload may omit the newly queued recording.
-        latestResponse.current = ++refreshSequence.current;
+        ++refreshSequence.current;
         await commit((previous) => ({
-          ...previous,
+          ...markChanged(previous, [c.id]),
           conversations: previous.conversations.map((x) =>
             x.id === c.id ? { ...x, status: result.status, error: null } : x,
           ),
@@ -275,60 +310,79 @@ function useLibraryState(account: Account|null, initialError:string) {
         await refresh();
       } finally {
         uploading.current.delete(c.id);
-        setNetworkBusy(uploading.current.size > 0);
+        setUploadingIds(new Set(uploading.current));
       }
     },
-    [commit, refresh],
+    [commit, refresh, indexesFor],
   );
   const recordingSubject=useRef<string|undefined>(undefined);
-  const save = async (
-    uri: string,
+  const audioSave = useAudioSave({
+    owner: user ?? "local", scope, commit, warn: setError,
+    saved: (item, allowSend) => {
+      setDemo(false);
+      setParticipantIds([]);
+      if (allowSend && apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
+        void run(() => send(item, true));
+    },
+    discarded: () => {
+      resetMarks();
+      setParticipantIds([]);
+      recordingSubject.current = undefined;
+      router.replace("/");
+    },
+  });
+  const {restore}=audioSave;
+  useEffect(() => {
+    const identity = account?.id ?? null;
+    const owner=identity ?? "local";
+    const key = `raices-library-${owner}-v1`;
+    const generation = ++scope.current;
+    loadedIdentity.current = identity;
+    async function load() {
+      // The signed-out shell must not migrate or decrypt a local library.
+      let saved=null;
+      let pending;
+      let draft=false;
+      if (identity || !apiUrl) {
+        await migratePrivate(owner,verifyAudio);
+        saved=await readPrivate(key);
+        pending=await readTake(owner);
+        if(identity)draft=!!(await readPrivate(draftKey(owner)));
+      }
+      if (generation !== scope.current) return;
+      cacheKey.current = key;
+      current.current = saved ? JSON.parse(saved) : empty;
+      if (pending) restore(pending, current.current);
+      if (draft) setError("Hay una entrevista pendiente en esta cuenta. Abre Entrevistar y elige «Recuperar entrevista por turnos».");
+      setLastSync((current.current as CachedLibrary).syncedAt);
+      setData(current.current);
+      if (identity) setDemo(false);
+      setLoaded(true);
+      setUser(identity);
+      if (identity) void watchDeletion(identity).catch(() => {});
+    }
+    void load().catch(() => {
+      if(generation===scope.current)setLoadError(true);
+    });
+    return () => { scope.current=generation+1; loadedIdentity.current=undefined; };
+  }, [account,attempt,restore]);
+  const save = (
+    source: string | (() => Promise<string>),
     duration: number,
     mimeType: string,
-    marks = bookmarks,
-    title = "Una conversación familiar",
-    assistantRanges?:Conversation["assistantRanges"],
-    subject?:string,
-  ) => {
-    const id = randomUUID();
-    const generation = scope.current;
-    const staged=Platform.OS!=="web" && /\/(?:Audio|ExpoAudio)\/recording-[a-f0-9-]+\.m4a$/i.test(uri);
-    const original: Conversation = {
-      id,
-      title,
-      createdAt: new Date().toISOString(),
-      duration,
-      status: "local",
-      summary: "",
-      error: null,
-      audioUri:uri,
-      mimeType,
-      segments: [],
-      claims: [],
-      events: [],
-      bookmarks: marks,
-      assistantRanges,
-      participantIds,
-    };
-    // A long encryption pass can be interrupted. Index the recorder's only
-    // persistent original first so the next unlock can resume its migration.
-    if(staged)await commit(previous=>({...previous,conversations:[original,...previous.conversations]}));
-    if(generation!==scope.current)return;
-    const audioUri = await persistAudio(uri, id, mimeType, user ?? "local");
-    if(generation!==scope.current)return;
-    const c={...original,audioUri};
-    await commit(previous=>({...previous,conversations:staged
-      ? previous.conversations.map(item=>item.id===id?{...item,audioUri}:item)
-      : [c,...previous.conversations]}));
-    if(generation!==scope.current||!current.current.conversations.some(item=>item.id===id&&item.audioUri===audioUri))return;
-    setDemo(false);
-    setParticipantIds([]);
-    if (Platform.OS !== "web" && uri !== audioUri)
-      await removeAudio(uri).catch(() => {});
-    router.replace({ pathname: "/saved", params: { id,subject } });
-    if (apiUrl && user && loadedIdentity.current === user && accountPreferences.preferences.autoSend)
-      void run(() => send(c, true));
-  };
+    options: {
+      interview?: boolean;
+      assistantRanges?: Conversation["assistantRanges"];
+      subject?: string;
+      defer?: boolean;
+    } = {},
+  ) => audioSave.begin(source, {
+    title: options.interview ? "Una entrevista familiar" : "Una conversación familiar",
+    duration, status: "local", summary: "", error: null, mimeType,
+    segments: [], claims: [], events: [],
+    bookmarks: options.interview ? [] : marks.current.map(mark => mark.at),
+    assistantRanges: options.assistantRanges, participantIds,
+  }, options.subject, options.defer);
   const pilot = recordingPilot(process.env.EXPO_PUBLIC_LISTEN_PILOT, Platform.OS, demo ? null : user, __DEV__);
   const marks = useRef<Mark[]>([]);
   const [markMessage,setMarkMessage] = useState("");
@@ -359,10 +413,17 @@ function useLibraryState(account: Account|null, initialError:string) {
     }
   };
   const voice=useListenVoice(data,user,async clip=>{
-    await save(clip.uri,clip.seconds,clip.mime,marks.current.map(mark => mark.at),"Una conversación familiar",clip.ranges);
     setRecording(false);
+    await save(clip.uri, clip.seconds, clip.mime, { assistantRanges: clip.ranges });
   },setError,()=>setRecording(false),bookmark);
+  const recordingClock = voice.active ? voice.clock : clock;
+  useEffect(() => {
+    if (!recording || voice.active) return;
+    const timer = setInterval(() => clock.publish(recorder.getStatus()), 250);
+    return () => clearInterval(timer);
+  }, [clock, recorder, recording, voice.active]);
   const start = async (mode: "listen" | "interview" = "listen", {handsFree=false,subject,session=false}:{handsFree?:boolean;subject?:string;session?:boolean}={}) => {
+    if (audioSave.showPending() || actionLock.current) return;
     if (mode === "interview") {
       if (recording) throw new Error("Termina primero la grabación en curso");
       const health = await request<{ interviewConfigured: boolean; liveInterviewConfigured?: boolean }>("/health");
@@ -403,6 +464,7 @@ function useLibraryState(account: Account|null, initialError:string) {
       await recorder.prepareToRecordAsync();
       recordingSubject.current=subject;
       recorder.record();
+      clock.publish(recorder.getStatus());
       setRecording(true);
       router.push({ pathname: "/recording", params: { mode } });
     } finally {
@@ -420,23 +482,16 @@ function useLibraryState(account: Account|null, initialError:string) {
     actionLock.current = true;
     setBusy(true);
     try {
-      const duration = recorderState.durationMillis / 1000;
-      await recorder.stop();
-      setRecording(false);
-      try {
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-        });
-      } finally {
-        if (discard) await discardTake(recorder.uri);
+      const duration = recorder.getStatus().durationMillis / 1000;
+      const finalize = finalizeRecorder(recorder, () => setRecording(false), setError);
+      if (discard) {
+        const uri = await finalize(true);
+        await discardTake(uri);
+        return;
       }
-      if (discard) return;
-      if (!recorder.uri) throw new Error("No se encuentra el audio grabado");
       await save(
-        recorder.uri,
-        duration,
-        Platform.OS === "web" ? "audio/webm" : "audio/mp4",undefined,undefined,undefined,recordingSubject.current,
+        finalize, duration, Platform.OS === "web" ? "audio/webm" : "audio/mp4",
+        { subject: recordingSubject.current },
       );
     } finally {
       actionLock.current = false;
@@ -445,20 +500,27 @@ function useLibraryState(account: Account|null, initialError:string) {
   };
   const importAudio = async (subject?:string) => {
     if (recording) throw new Error("Termina la grabación antes de importar audio.");
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: "audio/*",
-      copyToCacheDirectory: true,
-    });
-    if (picked.canceled) return;
-    const file = picked.assets[0];
-    if ((file.size || 0) > 100 * 1024 * 1024)
-      throw new Error("El archivo debe ocupar menos de 100 MB");
-    if (!recording) resetMarks();
-    await save(file.uri, 0, file.mimeType || "audio/mp4", [],undefined,undefined,subject);
+    if (actionLock.current || audioSave.showPending()) return;
+    actionLock.current = true;
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: "audio/*",
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled) return;
+      const file = picked.assets[0];
+      if ((file.size || 0) > 100 * 1024 * 1024)
+        throw new Error("El archivo debe ocupar menos de 100 MB");
+      if (!recording) resetMarks();
+      await save(file.uri, 0, file.mimeType || "audio/mp4", { subject });
+    } finally {
+      actionLock.current = false;
+    }
   };
   const rename = async (id: string, title: string) => {
-    const c = current.current.conversations.find((c) => c.id === id);
+    const c = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(id);
     if (!c) return;
+    const generation = scope.current;
     const name = title.trim();
     if (!name) return;
     if (c.status !== "local")
@@ -466,8 +528,10 @@ function useLibraryState(account: Account|null, initialError:string) {
         method: "PATCH",
         body: JSON.stringify({ title: name }),
       });
+    if (generation !== scope.current) return;
+    if (c.status !== "local") ++refreshSequence.current;
     await commit((previous) => ({
-      ...previous,
+      ...(c.status === "local" ? previous : markChanged(previous, [id])),
       conversations: previous.conversations.map((c) =>
         c.id === id ? { ...c, title: name } : c,
       ),
@@ -478,15 +542,19 @@ function useLibraryState(account: Account|null, initialError:string) {
       throw new Error(
         "Espera a que termine la subida antes de eliminar el recuerdo",
       );
-    const c = current.current.conversations.find((c) => c.id === id);
+    const c = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(id);
     if (!c) return;
+    const generation = scope.current;
+    const owner = loadedIdentity.current;
     if (c.status !== "local")
       await request(`/conversations/${id}`, { method: "DELETE" });
-    if (c.audioUri) await removeAudio(c.audioUri);
+    if (generation !== scope.current) return;
+    if (c.status !== "local") ++refreshSequence.current;
     await commit((previous) => ({
-      ...previous,
+      ...(c.status === "local" ? previous : markChanged(previous, [id])),
       conversations: previous.conversations.filter((c) => c.id !== id),
     }));
+    if (c.audioUri) await cleanup.retire(owner ?? "local", c.audioUri);
   };
   const cleanCopies=async(ids:string[])=>{
     if(!user||demo||!apiUrl||uploading.current.size||recording)throw Error("Espera a que termine la grabación o la subida.")
@@ -534,12 +602,19 @@ function useLibraryState(account: Account|null, initialError:string) {
     const pending = current.current.conversations.filter(c=>c.status==="local");
     const known = !demo && pending.length ? (await storageReport()).files : [];
     if(generation!==scope.current)return;
-    const local = demo ? [] : pending.filter(c=>!known.some(f=>f.kind==="audio"&&f.id===c.id)).map(({audioUri,...record})=>record);
+    const knownAudio = new Set(known.filter(f=>f.kind==="audio").map(f=>f.id));
+    const local = demo ? [] : pending.filter(c=>!knownAudio.has(c.id)).map(({audioUri,...record})=>record);
     await shareJson(JSON.stringify({...remote,conversations:[...remote.conversations,...local]},null,2));
   };
   const retry = async (c: Conversation) => {
-    if (c.status === "local") await send(c);
-    else {
+    if (c.status === "local") {
+      if (!user || loadedIdentity.current !== user)
+        throw Error("La sesión ha cambiado. Revisa las grabaciones pendientes.");
+      const latest = indexesFor(loadedIdentity.current ?? null, current.current).conversations.get(c.id);
+      if (latest?.status !== "local" || uploading.current.has(c.id))
+        throw Error("La lista ha cambiado. Revisa las grabaciones pendientes.");
+      await send(latest);
+    } else {
       await request(`/conversations/${c.id}/retry`, { method: "POST" });
       await refresh();
     }
@@ -560,18 +635,17 @@ function useLibraryState(account: Account|null, initialError:string) {
     if (generation !== scope.current) return;
     // Older servers only acknowledge the write. Never invent a local relationship ID.
     if (!relationship) return refresh();
-    latestResponse.current = ++refreshSequence.current;
+    ++refreshSequence.current;
     const pair = coupleKey(fromId, toId);
     try {
-      await commit((previous) => ({
-        ...previous,
-        relationships: [
-          ...(previous.relationships ?? []).filter(
-            (r) => !coupleType(r.type) || coupleKey(r.fromId, r.toId) !== pair,
-          ),
-          relationship,
-        ],
-      }));
+      await commit(previous => {
+        const links = previous.relationships ?? [];
+        const replaced = links.filter(r => coupleType(r.type) && coupleKey(r.fromId, r.toId) === pair);
+        return {
+          ...markChanged(previous, [...replaced, relationship].map(r => r.id), "relationships"),
+          relationships: [...links.filter(r => !replaced.includes(r)), relationship],
+        };
+      });
     } catch {
       if (generation !== scope.current) return;
       setSyncState("failed");
@@ -588,6 +662,7 @@ function useLibraryState(account: Account|null, initialError:string) {
   return {
     ...accountPreferences,
     data: demo ? demoLibrary : data,
+    index: indexesFor(user, demo ? demoLibrary : data),
     actualData: data,
     loadError, retryLoad:()=>{setLoadError(false);retryLoad(n=>n+1)},
     participantIds,setParticipantIds,
@@ -598,9 +673,10 @@ function useLibraryState(account: Account|null, initialError:string) {
     setError,
     syncState, syncError, setSyncError,lastSync,cleanCopies,exportComplete,
     busy,
-    networkBusy,
+    networkBusy: uploadingIds.size > 0,
+    uploadingIds,
     recording,
-    recorderState:voice.active?voice.status:recorderState,
+    recordingClock,
     voice,
     user,
     username,
@@ -608,7 +684,10 @@ function useLibraryState(account: Account|null, initialError:string) {
     bookmarks,
     run,
     refresh,
-    saveLiveInterview: (uri: string, duration: number, mime: string) => save(uri, duration, mime, [], "Una entrevista familiar"),
+    refreshAfterSave,
+    audioSave,
+    saveLiveInterview: (uri: string, duration: number, mime: string, defer = false) =>
+      save(uri, duration, mime, { interview: true, defer }),
     saveCouple,
     start,
     finish: () => stopRecording(false),
@@ -624,7 +703,7 @@ function useLibraryState(account: Account|null, initialError:string) {
     resume: voice.active?voice.resume:() => recorder.record(),
     pilot,
     markMessage,
-    undoBookmark: () => bookmark("undo", (voice.active?voice.status:recorderState).durationMillis / 1000, false),
+    undoBookmark: () => bookmark("undo", recordingClock.sample().durationMillis / 1000, false),
   };
 }
 type Context = ReturnType<typeof useLibraryState>;

@@ -1,6 +1,7 @@
+import { PendingRecordings } from "./PendingRecordings";
 import { useEffect, useState, useRef } from "react";
 import { Platform, View } from "react-native";
-import { router, useIsFocused } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import type { StorageReport } from "@raices/shared";
 import { Button, Card, Copy, colors, Field, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
@@ -104,7 +105,7 @@ export function StoragePanel() {
           Solo se cuentan los audios guardados en Recuerdos. Las grabaciones
           pendientes y las entrevistas en curso se conservan.
         </Copy>
-        {apiUrl && !!pending.length ? (
+        {!!pending.length ? (
           <Button
             secondary
             label="Revisar pendientes"
@@ -219,6 +220,7 @@ export function SyncPanel() {
   const [busy, setBusy] = useState(false),
     [note, notify] = useState("");
   const blocked = busy || lib.networkBusy || lib.recording;
+  if (!apiUrl) return <PendingRecordings items={pending} blocked={blocked} />;
   function perform(work: () => Promise<void>, success: string) {
     if (blocked) return;
     setBusy(true);
@@ -279,25 +281,7 @@ export function SyncPanel() {
           </Copy>
         )}
       </Card>
-      {!!pending.length && <Copy kind="heading">Solo en este dispositivo</Copy>}
-      {pending.map((c) => (
-        <Card key={c.id}>
-          <Copy kind="label">{c.title}</Copy>
-          <Copy kind="small">{new Date(c.createdAt).toLocaleString("es")}</Copy>
-          <Button
-            secondary
-            label="Escuchar y revisar"
-            onPress={() =>
-              router.push({ pathname: "/memory/[id]", params: { id: c.id } })
-            }
-          />
-          <Button
-            label="Enviar para procesar con IA"
-            disabled={blocked}
-            onPress={() => perform(() => lib.retry(c), "Audio enviado.")}
-          />
-        </Card>
-      ))}
+      <PendingRecordings items={pending} blocked={blocked} />
       {!!(failed.length + docs.length) && (
         <Copy kind="heading">Revisar errores</Copy>
       )}
@@ -331,7 +315,10 @@ export function SyncPanel() {
         <Card>
           <Copy kind="heading">En proceso</Copy>
           {processing.map((p) => (
-            <Copy key={p.id}>{p.title}{p.error?.startsWith("Límite de IA") ? " · "+p.error : ""}</Copy>
+            <Copy key={p.id}>
+              {p.title}
+              {p.error?.startsWith("Límite de IA") ? " · " + p.error : ""}
+            </Copy>
           ))}
         </Card>
       )}
@@ -346,7 +333,9 @@ export function DataExport() {
   const cancel = useRef(false);
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
-  const encrypt = Platform.OS !== "web" && !!(password || repeat);
+  const { encrypted } = useLocalSearchParams<{ encrypted?: string }>();
+  const required = encrypted === "1";
+  const encrypt = required || !!(password || repeat);
   const [creatingZip, setCreatingZip] = useState(false);
   useEffect(
     () => () => {
@@ -375,8 +364,15 @@ export function DataExport() {
             setPassword("");
             setRepeat("");
           } else await lib.exportData();
+          if (cancel.current) {
+            notify("Copia cancelada.");
+            return;
+          }
           notify(
-            "Copia preparada. Comprueba que se haya guardado antes de borrar datos.",
+            (Platform.OS === "web"
+              ? "Descarga solicitada. "
+              : "Se ha cerrado el diálogo de compartir. ") +
+              "Origins no puede confirmar el guardado. Si cancelaste, vuelve a intentarlo. Abre el archivo en su destino antes de borrar datos.",
           );
         } catch (e) {
           if (cancel.current) {
@@ -394,16 +390,22 @@ export function DataExport() {
     <>
       <Card>
         <Copy kind="heading">Copia completa en ZIP</Copy>
-        {Platform.OS !== "web" && <Copy>Las grabaciones sin enviar y los borradores solo están en este dispositivo. Antes de cambiar de teléfono o desinstalar Origins, termina las entrevistas y guarda una copia ZIP con contraseña. Los borradores no se incluyen en el ZIP.</Copy>}
+        <Copy>
+          Las grabaciones sin enviar y los borradores solo están en este
+          dispositivo. Antes de cambiar de teléfono o desinstalar Origins,
+          termina las entrevistas y guarda una copia ZIP con contraseña. Los
+          borradores no se incluyen en el ZIP.
+        </Copy>
         <Copy>
           {apiUrl
             ? "Incluye los datos de tu biblioteca y tu cuenta, las grabaciones, las respuestas originales de entrevistas, las fotos y los documentos permitidos."
             : "Incluye los recuerdos y grabaciones guardados en este dispositivo."}
         </Copy>
         <Copy kind="small">
-          Los audios sin enviar se añaden directamente en este dispositivo. El
-          inventario relaciona cada archivo con su recuerdo. El ZIP admite hasta
-          4 GB.
+          La copia se prepara aquí sin IA y sin subir los audios pendientes. Si
+          la compartes, el destino elegido recibe los datos. Borra las copias
+          descargadas en cada destino. El inventario relaciona cada archivo con
+          su recuerdo. El ZIP admite hasta 4 GB.
         </Copy>
         {!!excluded && (
           <Copy>
@@ -412,42 +414,46 @@ export function DataExport() {
             referencias cruzadas.
           </Copy>
         )}
-        {Platform.OS !== "web" && (
-          <>
-            <Copy kind="label">Contraseña opcional para el ZIP</Copy>
-            <Copy kind="small">
-              Usa una frase única de al menos 16 caracteres. Necesitarás una
-              aplicación compatible con ZIP AES para extraer Origins.zip. Si
-              olvidas la contraseña no podremos recuperarla.
-            </Copy>
-            <Field
-              style={styles.input}
-              secureTextEntry
-              autoCorrect={false}
-              autoCapitalize="none"
-              editable={!busy}
-              value={password}
-              onChangeText={setPassword}
-              accessibilityLabel="Contraseña para la copia"
-              placeholder="Dejar vacío para exportar sin cifrar"
-            />
-            {encrypt && (
-              <Field
-                style={styles.input}
-                secureTextEntry
-                autoCorrect={false}
-                autoCapitalize="none"
-                editable={!busy}
-                value={repeat}
-                onChangeText={setRepeat}
-                accessibilityLabel="Repetir contraseña"
-                placeholder="Repetir contraseña"
-              />
-            )}
-            {encrypt && repeat !== password && (
-              <Copy kind="small">Las contraseñas deben coincidir.</Copy>
-            )}
-          </>
+        <Copy kind="label">
+          {required
+            ? "Contraseña para el ZIP cifrado"
+            : "Contraseña opcional para el ZIP"}
+        </Copy>
+        <Copy kind="small">
+          Usa una frase única de al menos 16 caracteres. Necesitarás una
+          aplicación compatible con ZIP AES para extraer Origins.zip. Si olvidas
+          la contraseña no podremos recuperarla.
+        </Copy>
+        <Field
+          style={styles.input}
+          secureTextEntry
+          autoCorrect={false}
+          autoCapitalize="none"
+          editable={!busy}
+          value={password}
+          onChangeText={setPassword}
+          accessibilityLabel="Contraseña para la copia"
+          placeholder={
+            required
+              ? "Al menos 16 caracteres"
+              : "Dejar vacío para exportar sin cifrar"
+          }
+        />
+        {encrypt && (
+          <Field
+            style={styles.input}
+            secureTextEntry
+            autoCorrect={false}
+            autoCapitalize="none"
+            editable={!busy}
+            value={repeat}
+            onChangeText={setRepeat}
+            accessibilityLabel="Repetir contraseña"
+            placeholder="Repetir contraseña"
+          />
+        )}
+        {encrypt && repeat !== password && (
+          <Copy kind="small">Las contraseñas deben coincidir.</Copy>
         )}
         <Button
           icon="archive"
@@ -470,25 +476,29 @@ export function DataExport() {
         )}
         {!!message && <Copy accessibilityLiveRegion="polite">{message}</Copy>}
       </Card>
-      <Card>
-        <Copy kind="heading">Solo datos en JSON</Copy>
-        <Copy>
-          Una copia ligera de la biblioteca, sin archivos de audio, imágenes ni
-          documentos originales.
-        </Copy>
-        <Button
-          secondary
-          icon="download"
-          disabled={blocked}
-          label="Exportar mis datos en JSON"
-          onPress={() => start(false)}
-        />
-      </Card>
-      <Copy kind="small">
-        El JSON y el ZIP sin contraseña contienen información privada sin
-        cifrar. Guárdalas en un lugar seguro. No incluyen contraseñas ni claves
-        de acceso.
-      </Copy>
+      {!required && (
+        <>
+          <Card>
+            <Copy kind="heading">Solo datos en JSON</Copy>
+            <Copy>
+              Una copia ligera de la biblioteca, sin archivos de audio, imágenes
+              ni documentos originales.
+            </Copy>
+            <Button
+              secondary
+              icon="download"
+              disabled={blocked}
+              label="Exportar mis datos en JSON"
+              onPress={() => start(false)}
+            />
+          </Card>
+          <Copy kind="small">
+            El JSON y el ZIP sin contraseña contienen información privada sin
+            cifrar. Guárdalos en un lugar seguro. No incluyen contraseñas ni
+            claves de acceso.
+          </Copy>
+        </>
+      )}
       {!!apiUrl && (
         <Button
           secondary

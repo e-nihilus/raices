@@ -210,9 +210,10 @@ export function VoiceProfile() {
       {mode === "consent" && (
         <Copy>
           Confirmo que soy {person?.name} y autorizo a Origins a guardar mi
-          huella de voz cifrada para reconocerme en mis grabaciones. La muestra
-          se elimina tras procesarla. Puedo retirar mi consentimiento eliminando
-          la huella.
+          huella cifrada para reconocerme en grabaciones enviadas. El servidor
+          de Origins procesa y elimina la muestra. Este permiso es independiente
+          del de IA. Puedo eliminar la huella aquí. Las identificaciones
+          anteriores se mantienen.
         </Copy>
       )}
       {(mode === "consent" || mode === "record") && (

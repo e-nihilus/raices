@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   localCleanup,
   draftKey,
+  takeKey,
   libraryKey,
   isExport,
   watchPrefix,
@@ -232,4 +233,120 @@ test("la limpieza solo reconoce rutas relativas de audio administrado", async ()
     "notas.m4a",
   ])
     assert(!isManagedAudio(name));
+});
+
+test("descartar una toma respeta bibliotecas, entrevistas y operaciones pendientes de ambas cuentas", async () => {
+  const { values, files, boot } = fixture();
+  const shared = ["A/local", "B/local", "B/answer1", "shared"];
+  files.add("shared");
+  files.add("idb:mine");
+  values.set(
+    takeKey("B"),
+    JSON.stringify({ user: "B", id: "other", clips: [{ uri: "shared" }] }),
+  );
+  values.set(
+    takeKey("A"),
+    JSON.stringify({
+      user: "A",
+      id: "mine",
+      clips: [...shared, "idb:mine"].map((uri) => ({ uri })),
+    }),
+  );
+  await assert.rejects(boot().finishTake("A", "other"), /cambiado/);
+  await assert.rejects(boot("idb:mine").finishTake("A", "mine"), /interrupted/);
+  assert(values.has(takeKey("A")));
+  await boot().finishTake("A", "mine");
+  assert(!values.has(takeKey("A")));
+  assert(values.has(takeKey("B")));
+  assert(!files.has("idb:mine"));
+  for (const path of shared) assert(files.has(path));
+});
+
+test("el descarte rechaza una copia web de otra toma o el audio privado de otra cuenta", async () => {
+  const { values, files, boot } = fixture();
+  for (const uri of ["idb:other", "origins-v1:B:other"]) {
+    files.add(uri);
+    values.set(
+      takeKey("A"),
+      JSON.stringify({ user: "A", id: "mine", clips: [{ uri }] }),
+    );
+    await assert.rejects(boot().finishTake("A", "mine"), /otra/);
+    assert(files.has(uri));
+  }
+});
+
+test("la baja retira también las copias pendientes propias", async () => {
+  const { values, files, boot } = fixture();
+  for (const user of ["A", "B"]) {
+    files.add("idb:" + user);
+    values.set(
+      takeKey(user),
+      JSON.stringify({ user, id: user, clips: [{ uri: "idb:" + user }] }),
+    );
+  }
+  await boot().erase("A", async () => {});
+  assert(!files.has("idb:A"));
+  assert(!values.has(takeKey("A")));
+  assert(files.has("idb:B"));
+  assert(values.has(takeKey("B")));
+});
+
+test("borrar la copia web de A cierra la sesión sin dar de baja la cuenta ni tocar B", async () => {
+  const { boot, files, values, locks } = fixture();
+  const cleanup = boot();
+  const originalB = values.get(libraryKey("B"));
+  values.set(
+    takeKey("A"),
+    JSON.stringify({
+      user: "A",
+      id: "take",
+      clips: [{ uri: "idb:take" }, { uri: "B/local" }],
+    }),
+  );
+  files.add("idb:take");
+  values.set("origins.revoke.v1.pending", "pending");
+  let closed = 0;
+  await cleanup.clearCopy("A", async () => {
+    assert(!values.has(libraryKey("A")));
+    await assert.rejects(cleanup.write("A", libraryKey("A"), "{}"));
+    closed++;
+  });
+  assert.equal(closed, 1);
+  assert(locks.has("A"));
+  assert.equal(values.get(libraryKey("B")), originalB);
+  assert(files.has("B/local"));
+  assert(!files.has("idb:take"));
+  assert(!files.has("A/local"));
+  for (const key of [
+    draftKey("A"),
+    takeKey("A"),
+    watchPrefix + "A",
+    "origins-skipped-v1/A",
+    "origins-history-pilot-v1/A/1",
+  ])
+    assert(!values.has(key));
+  assert(values.has("origins-device-v1"));
+  assert(values.has("origins.revoke.v1.pending"));
+  await cleanup.write(
+    "A",
+    libraryKey("A"),
+    JSON.stringify({ conversations: [] }),
+  );
+  assert(values.has(libraryKey("A")));
+});
+
+test("si se interrumpe la limpieza web, los índices siguen disponibles para reintentar", async () => {
+  const { boot, values, files } = fixture();
+  let closed = false;
+  const close = async () => {
+    closed = true;
+  };
+  await assert.rejects(boot("A/local").clearCopy("A", close), /interrupted/);
+  assert(!closed);
+  assert(values.has(libraryKey("A")));
+  assert(files.has("A/local"));
+  await boot().clearCopy("A", close);
+  assert(closed);
+  assert(!files.has("A/local"));
+  assert(files.has("B/local"));
 });

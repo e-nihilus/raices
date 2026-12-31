@@ -49,6 +49,7 @@ test("la migración conserva el estado anterior y la primera lectura tras varias
     assert.equal(c.segments[0].origin, "baseline");
     assert.equal(c.segments[0].originalText, "Texto antiguo");
     assert.equal(c.segments[0].text, "Texto corregido");
+    assert.equal(c.claims[0].quoteOrigin, "baseline");
     assert.equal(c.claims[0].originalQuote, "Texto antiguo");
     assert.equal(d.origin, "capture");
     assert.equal(d.originalText, "Texto antiguo");

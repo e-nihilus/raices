@@ -1,3 +1,6 @@
+import { verifyAudio } from "../lib/verify-audio";
+import { RecordingNotice } from "../components/RecordingNotice";
+import { finalizeRecorder } from "../lib/audio-finalization";
 import { cleanup } from "../lib/cleanup-device";
 import { draftKey } from "../lib/local-cleanup";
 import { LiveInterview } from "../components/LiveInterview";
@@ -23,9 +26,11 @@ import {
   persistAudio,
   resolveAudio,
   releaseAudio,
-  removeAudio,
+  audioSize,
+  recoverySource,
 } from "../lib/audio-files";
 import { useLibrary } from "../state/LibraryProvider";
+import { SavedUpdate } from "../components/SavedUpdate";
 
 type Clip = { uri: string; duration: number };
 type Turn = { question: string; answer: string };
@@ -36,7 +41,21 @@ type Phase =
 export default function Interview() {
   const [classic, setClassic] = useState(false);
   const lib = useLibrary();
-  if(lib.recording)return <Screen back title="Entrevista"><Copy>Termina la grabación antes de empezar una entrevista.</Copy></Screen>;
+  if (lib.audioSave.postponed)
+    return (
+      <Screen back title="Grabación pendiente">
+        <Button
+          label="Revisar grabación"
+          onPress={() => lib.audioSave.showPending()}
+        />
+      </Screen>
+    );
+  if (lib.recording)
+    return (
+      <Screen back title="Entrevista">
+        <Copy>Termina la grabación antes de empezar una entrevista.</Copy>
+      </Screen>
+    );
   if (!lib.user || lib.demo)
     return (
       <Screen back>
@@ -57,6 +76,7 @@ function Session({ account }: { account: string }) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const meter = useRef(initialWindow());
   const [finalizing, setFinalizing] = useState(false);
+  const [draftError, setDraftError] = useState(false);
   const [recovered, setRecovered] = useState(false);
   const [notice, setNotice] = useState("");
   const participants = useRef(lib.participantIds);
@@ -84,6 +104,7 @@ function Session({ account }: { account: string }) {
   const turnLock = useRef(false);
   const autoAdvance = useRef(false);
 
+  const pendingClip = useRef<Clip | undefined>(undefined);
   const originals = useRef(new Set<string>());
   const saveDraft = useCallback(
     async (
@@ -103,12 +124,23 @@ function Session({ account }: { account: string }) {
             waiting,
             finishing,
             clips: clips.current,
+            pendingClip: pendingClip.current,
             participants: participants.current,
           }),
         );
+        if (originals.current.size) {
+          const saved = JSON.parse((await readPrivate(storage)) ?? "null");
+          if (
+            saved?.id !== conversationId.current ||
+            JSON.stringify(saved.clips) !== JSON.stringify(clips.current) ||
+            JSON.stringify(saved.participants) !==
+              JSON.stringify(participants.current)
+          )
+            throw Error("No se pudo comprobar el borrador.");
+        }
         for (const uri of originals.current) {
           try {
-            await removeAudio(uri);
+            await cleanup.retire(account, uri);
             originals.current.delete(uri);
           } catch {
             /* Retry after next saved turn. */
@@ -152,27 +184,56 @@ function Session({ account }: { account: string }) {
     if (!starting.current) {
       starting.current = true;
       void readPrivate(storage)
-        .then((raw) => {
+        .then(async (raw) => {
           if (!raw) return loadFirst();
           const draft = JSON.parse(raw);
           conversationId.current = draft.id;
           clips.current = draft.clips;
-          participants.current = draft.participants;
+          participants.current = draft.participants ?? [];
+          const planned: Clip | undefined = draft.pendingClip;
+          if (planned && (await audioSize(planned.uri))) {
+            const last = clips.current.at(-1);
+            const original = last && recoverySource(last.uri);
+            if (original) {
+              originals.current.add(original);
+              clips.current = clips.current.slice(0, -1);
+            }
+            clips.current = [...clips.current, planned];
+          } else if (planned && Platform.OS === "web") {
+            setNotice(
+              "Se cerró la pestaña antes de guardar la última respuesta. Puedes volver a grabarla.",
+            );
+            draft.waiting = false;
+          }
+          if (!clips.current.length) return loadFirst();
+          for (const clip of clips.current) {
+            await verifyAudio(clip.uri, clip.duration);
+          }
+          if (planned)
+            await saveDraft(
+              draft.question,
+              draft.history,
+              draft.waiting,
+              !!draft.finishing,
+            );
           setTurns(draft.history);
-          setCount(draft.clips.length);
+          setCount(clips.current.length);
           setFinalizing(!!draft.finishing);
-          if (draft.waiting) setPending(draft.clips.at(-1));
+          if (draft.waiting) setPending(clips.current.at(-1) ?? null);
           setPrompt({ question: draft.question, speechUrl: "" });
           setRecovered(true);
           setPhase("ready");
         })
         .catch(() => {
-          setError("No se pudo abrir la entrevista local. Inténtalo de nuevo.");
+          setDraftError(true);
+          setError(
+            "No se pudo verificar el borrador. Se ha conservado para reintentar.",
+          );
           setPhase("ready");
         });
     }
     return () => subscription.remove();
-  }, [loadFirst, storage]);
+  }, [loadFirst, storage, saveDraft]);
 
   useEffect(() => {
     const subscription = player.addListener(
@@ -185,43 +246,71 @@ function Session({ account }: { account: string }) {
     return () => subscription.remove();
   }, [player]);
 
+  // Keep the take separate from completed turns until it has a readable
+  // protected copy. A retry reuses both the recorder result and the clip ID.
+  const unfinished = useRef<{
+    finish: ReturnType<typeof finalizeRecorder>;
+    duration: number;
+    id: string;
+    original?: string;
+    staged?: boolean;
+    copy?: string;
+  } | null>(null);
+  const [retryAnswer, setRetryAnswer] = useState<"finalize" | "protect" | null>(
+    null,
+  );
   const stopAnswer = useCallback(async (): Promise<Clip> => {
-    const duration = recorderState.durationMillis / 1000;
-    await recorder.stop();
-    await setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-    });
-    if (!recorder.uri) throw new Error("No se encuentra la respuesta grabada");
-    const original = recorder.uri;
-    if (Platform.OS !== "web") {
-      clips.current = [...clips.current, { uri: original, duration }];
-      await saveDraft(prompt?.question ?? "", turns, true);
-    }
-    let uri = original;
+    const take = unfinished.current ?? {
+      duration: recorderState.durationMillis / 1000,
+      finish: finalizeRecorder(recorder, () => {}, setNotice),
+      id: randomUUID(),
+    };
+    unfinished.current = take;
+    setPhase("saving");
     try {
-      uri = await persistAudio(
-        original,
-        randomUUID(),
-        Platform.OS === "web" ? "audio/webm" : "audio/mp4",
-        account,
-      );
-      if (Platform.OS === "web") URL.revokeObjectURL(original);
-      else originals.current.add(original);
+      const original = take.original ?? (await take.finish());
+      take.original = original;
+      if (Platform.OS !== "web" && !take.staged) {
+        clips.current = [
+          ...clips.current,
+          { uri: original, duration: take.duration },
+        ];
+        take.staged = true;
+        await saveDraft(prompt?.question ?? "", turns, true);
+      }
+      const uri =
+        take.copy ??
+        (await persistAudio(
+          original,
+          take.id,
+          Platform.OS === "web" ? "audio/webm" : "audio/mp4",
+          account,
+          async (ref) => {
+            pendingClip.current = { uri: ref, duration: take.duration };
+            await saveDraft(prompt?.question ?? "", turns, true);
+          },
+        ));
+      take.copy = uri;
+      await verifyAudio(uri, take.duration);
+      pendingClip.current = undefined;
+      originals.current.add(original);
+      const clip = { uri, duration: take.duration };
+      clips.current = [
+        ...(take.staged ? clips.current.slice(0, -1) : clips.current),
+        clip,
+      ];
+      unfinished.current = null;
+      setRetryAnswer(null);
+      setCount(clips.current.length);
+      setPending(clip);
+      await saveDraft(prompt?.question ?? "", turns, true);
+      return clip;
     } catch {
-      setNotice(
-        "No se pudo proteger el audio. Conservamos la grabación original. Libera espacio y guarda la entrevista antes de salir.",
+      setRetryAnswer(take.original ? "protect" : "finalize");
+      throw Error(
+        "Respuesta pendiente. Comprueba el espacio disponible y reintenta sin salir.",
       );
     }
-    const clip = { uri, duration };
-    clips.current = [
-      ...(Platform.OS === "web" ? clips.current : clips.current.slice(0, -1)),
-      clip,
-    ];
-    setCount(clips.current.length);
-    setPending(clip);
-    await saveDraft(prompt?.question ?? "", turns, true);
-    return clip;
   }, [
     recorder,
     recorderState.durationMillis,
@@ -308,7 +397,7 @@ function Session({ account }: { account: string }) {
     turnLock.current = true;
     setError("");
     try {
-      if (phase === "recording") {
+      if (phase === "recording" || unfinished.current) {
         const clip = await stopAnswer();
         await processAnswer(clip);
         return;
@@ -421,6 +510,7 @@ function Session({ account }: { account: string }) {
   ]);
 
   const [discardPending, setDiscardPending] = useState(false);
+  const [savedId, setSavedId] = useState<string>();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   async function discard() {
     if (turnLock.current || phase === "recording" || finalizing) return;
@@ -428,7 +518,14 @@ function Session({ account }: { account: string }) {
     setPhase("saving");
     try {
       player.pause();
+      const take = unfinished.current;
+      if (take && !take.staged) {
+        const uri = take.original ?? (await take.finish(true));
+        if (uri && Platform.OS === "web") URL.revokeObjectURL(uri);
+        else if (uri) originals.current.add(uri);
+      }
       await cleanup.finish(account, conversationId.current, [
+        ...(pendingClip.current ? [pendingClip.current] : []),
         ...clips.current,
         ...Array.from(originals.current, (uri) => ({ uri })),
       ]);
@@ -441,8 +538,8 @@ function Session({ account }: { account: string }) {
       turnLock.current = false;
     }
   }
-  const finish = async () => {
-    if (turnLock.current) return;
+  const finish = async (sendOriginal = false) => {
+    if (turnLock.current || savedId) return;
     turnLock.current = true;
     setError("");
     const temps: string[] = [];
@@ -450,30 +547,44 @@ function Session({ account }: { account: string }) {
       const wasRecording = phase === "recording";
       setPhase("saving");
       player.pause();
-      if (wasRecording) await stopAnswer();
-      if (!clips.current.length)
+      // When storage is full, allow an explicit online finish. Never write a
+      // transient blob URL into a draft or append the staged native clip twice.
+      const direct = sendOriginal ? unfinished.current : null;
+      if (!direct && (wasRecording || unfinished.current)) await stopAnswer();
+      const outgoing =
+        direct?.original && !direct.staged
+          ? [
+              ...clips.current,
+              { uri: direct.original, duration: direct.duration },
+            ]
+          : clips.current;
+      if (!outgoing.length)
         throw new Error("Graba al menos una respuesta antes de guardar");
       const data = new FormData();
       data.append("id", conversationId.current);
       data.append(
         "duration",
-        String(clips.current.reduce((sum, clip) => sum + clip.duration, 0)),
+        String(outgoing.reduce((sum, clip) => sum + clip.duration, 0)),
       );
       data.append("bookmarks", "[]");
       data.append("participantIds", JSON.stringify(participants.current));
-      for (const clip of clips.current) await addAudio(data, clip, temps);
+      for (const clip of outgoing) await addAudio(data, clip, temps);
       setFinalizing(true);
-      await saveDraft(prompt?.question ?? "", turns, false, true);
+      if (!direct || direct.staged)
+        await saveDraft(prompt?.question ?? "", turns, false, true);
       requireAccount(account);
       await request(
         "/interview/finish",
         { method: "POST", body: data },
         600_000,
       );
+      if (direct?.original && Platform.OS === "web")
+        URL.revokeObjectURL(direct.original);
       lib.setParticipantIds([]);
       await cleanup
         .finish(account, conversationId.current, [
           ...clips.current,
+          ...(pendingClip.current ? [pendingClip.current] : []),
           ...Array.from(originals.current, (uri) => ({ uri })),
         ])
         .catch(() =>
@@ -481,17 +592,7 @@ function Session({ account }: { account: string }) {
             "Entrevista guardada. Comprueba la limpieza local al volver a abrir Origins.",
           ),
         );
-      await lib
-        .refresh()
-        .catch(() =>
-          lib.setError(
-            "Entrevista guardada. Actualiza la biblioteca para verla.",
-          ),
-        );
-      router.replace({
-        pathname: "/saved",
-        params: { id: conversationId.current },
-      });
+      setSavedId(conversationId.current);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -505,6 +606,32 @@ function Session({ account }: { account: string }) {
     }
   };
 
+  if (draftError)
+    return (
+      <Screen title="Entrevista pendiente">
+        <Copy>{error}</Copy>
+        <Button
+          label="Volver sin modificar el borrador"
+          onPress={() => router.back()}
+        />
+      </Screen>
+    );
+  if (savedId)
+    return (
+      <Screen title="Entrevista familiar">
+        <SavedUpdate
+          save={{ kind: "interview", id: savedId }}
+          onReady={() =>
+            router.replace({ pathname: "/saved", params: { id: savedId } })
+          }
+        />
+        <Button
+          secondary
+          label="Volver al inicio"
+          onPress={() => router.replace("/")}
+        />
+      </Screen>
+    );
   if (discardPending)
     return (
       <Screen title="Eliminar entrevista">
@@ -519,6 +646,60 @@ function Session({ account }: { account: string }) {
     );
   const busy =
     phase === "loading" || phase === "processing" || phase === "saving";
+  if (retryAnswer)
+    return (
+      <Screen title="Respuesta pendiente">
+        <Copy>{error || "Guardando la respuesta…"}</Copy>
+        {confirmDiscard ? (
+          <Card>
+            <Copy>Se eliminarán todas las respuestas de esta entrevista.</Copy>
+            <Button
+              destructive
+              label="Eliminar respuestas"
+              disabled={busy}
+              onPress={() => void discard()}
+            />
+            <Button
+              secondary
+              label="Cancelar"
+              disabled={busy}
+              onPress={() => setConfirmDiscard(false)}
+            />
+          </Card>
+        ) : (
+          <>
+            {!finalizing && (
+              <Button
+                label="Reintentar y seguir la entrevista"
+                disabled={busy}
+                onPress={() => void record()}
+              />
+            )}
+            <Button
+              label="Reintentar y guardar entrevista"
+              disabled={busy}
+              onPress={() => void finish()}
+            />
+            {retryAnswer === "protect" && (
+              <Button
+                secondary
+                label="Enviar entrevista sin proteger la última respuesta en el dispositivo"
+                disabled={busy}
+                onPress={() => void finish(true)}
+              />
+            )}
+            {!finalizing && (
+              <Button
+                secondary
+                label="Descartar entrevista"
+                disabled={busy}
+                onPress={() => setConfirmDiscard(true)}
+              />
+            )}
+          </>
+        )}
+      </Screen>
+    );
   return (
     <Screen title="Entrevista familiar">
       <Card>
@@ -536,6 +717,7 @@ function Session({ account }: { account: string }) {
           entrevista. En modo natural el micrófono se abre después de cada
           pregunta. Actívalo solo si todos están de acuerdo.
         </Copy>
+        <RecordingNotice />
         <Button
           secondary
           disabled={busy || phase === "recording" || !!pending || finalizing}
@@ -585,8 +767,10 @@ function Session({ account }: { account: string }) {
             : "✦ Origins acompaña la charla"}
       </Badge>
       <Copy kind="small">
-        Al guardar, tu espacio familiar conservará las respuestas originales y
-        el audio unido. Al eliminar la entrevista se borrarán ambos.
+        Al guardar, envías las respuestas a Origins para unirlas incluso en
+        modo manual. {lib.preferences.keepAudio
+          ? "Se conservarán los originales y el audio unido hasta que elimines la entrevista."
+          : "Con Solo transcripción, el servidor eliminará los audios tras procesarlos."}
       </Copy>
       <Card style={{ backgroundColor: "#fff2e7", borderWidth: 0 }}>
         <Copy kind="small" style={{ color: colors.terra }}>
@@ -746,9 +930,9 @@ function Session({ account }: { account: string }) {
         />
       )}
       <Copy kind="small" style={{ textAlign: "center" }}>
-        La entrevista necesita conexión. ElevenLabs transcribe las respuestas y
-        OpenAI prepara preguntas. Las respuestas se reúnen en un solo recuerdo
-        al guardarlas.
+        En cada turno, ElevenLabs transcribe tu respuesta y lee la pregunta.
+        OpenAI recibe texto de los últimos turnos para preparar la siguiente.
+        Descartar el borrador no retira lo enviado.
       </Copy>
     </Screen>
   );

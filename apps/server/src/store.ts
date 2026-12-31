@@ -1,3 +1,4 @@
+import { libraryRows } from "./library-rows.ts";
 import {selectHighlights} from "./highlights.ts";
 import {readMarks} from "@raices/shared";
 import {compareTurns} from "./interview-originals.ts";
@@ -7,7 +8,7 @@ import { proposeSummary } from "./branch-evidence.ts";
 import { documentCandidates, documentClaimError } from "./document-review.ts";
 import { randomUUID } from "node:crypto";
 import {
-  nickname,directionIssue,citationIssue,identityIndex,normalizeName,
+  nickname,indexIdentityChoices,directionIssue,citationIssue,identityIndex,normalizeName,
   directKind,
   familyLinkError,
   type Relationship,
@@ -152,20 +153,24 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     visibleIds.add(relation.fromId);
     visibleIds.add(relation.toId);
   }
-  for (const row of await db.all("SELECT c.person_id FROM claims c JOIN conversations v ON v.id=c.conversation_id WHERE v.family_id=? AND c.person_id IS NOT NULL", [familyId])) visibleIds.add(row.person_id);
-  for (const row of await db.all("SELECT ep.person_id FROM event_people ep JOIN events e ON e.id=ep.event_id JOIN conversations c ON c.id=e.conversation_id WHERE c.family_id=?", [familyId])) visibleIds.add(row.person_id);
   const result: Library = { people: [], conversations: [], relationships };
   const explicitReference = userId ? (await db.all("SELECT person_id FROM family_reference_people WHERE family_id=? AND user_id=?", [familyId, userId]))[0]?.person_id : null;
-  result.documents = [];
-  for (const d of await db.all(
+  const documents = await db.all(
     "SELECT d.*, ctx.author,ctx.perspective_id,o.extracted_text AS original, o.origin FROM documents d LEFT JOIN document_context ctx ON ctx.document_id=d.id LEFT JOIN source_documents o ON o.id=d.id WHERE d.family_id=? ORDER BY d.created_at DESC",
     [familyId],
-  )) {
-    const documentRelationships = (
-      await db.all("SELECT * FROM document_relationships WHERE document_id=?", [
-        d.id,
-      ])
-    ).map((r) => ({
+  );
+  const rows = await libraryRows(db, familyId, conversations.length, documents.length);
+  for (const conversation of conversations) {
+    for (const claim of rows.claims(conversation.id)) {
+      if (claim.person_id != null) visibleIds.add(claim.person_id);
+    }
+    for (const event of rows.events.rows(conversation.id)) {
+      for (const participant of rows.events.people(event.id)) visibleIds.add(participant.person_id);
+    }
+  }
+  result.documents = [];
+  for (const d of documents) {
+    const documentRelationships = rows.relationships(d.id).map((r) => ({
       id: r.id,
       fromId: r.person_a,
       toId: r.person_b,
@@ -173,7 +178,9 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       claimId: r.claim_id,
       sourceDocumentId: d.id,
     }));
-    const confirmedClaims = new Set((await db.all("SELECT id,person_id FROM document_claims WHERE document_id=? AND certainty='confirmed'", [d.id])).map((row) => {
+    const documentClaims = rows.documentClaims(d.id);
+    const confirmed = documentClaims.filter(row => row.certainty === "confirmed");
+    const confirmedClaims = new Set(confirmed.map((row) => {
       if (row.person_id) visibleIds.add(row.person_id);
       return row.id;
     }));
@@ -184,10 +191,7 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       visibleIds.add(relation.toId);
     }
     const documentEvents = [];
-    for (const event of await db.all(
-      "SELECT * FROM document_events WHERE document_id=? ORDER BY year",
-      [d.id],
-    ))
+    for (const event of rows.documentEvents.rows(d.id))
       documentEvents.push({
         id: event.id,
         description: event.description,
@@ -195,24 +199,14 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
         year: event.year,
         place: event.place,
         certainty: event.certainty,
-        personIds: (
-          await db.all(
-            "SELECT person_id FROM document_event_people WHERE event_id=?",
-            [event.id],
-          )
-        ).map((p) => p.person_id),
-        claimIds: (
-          await db.all(
-            "SELECT claim_id FROM document_event_claims WHERE event_id=?",
-            [event.id],
-          )
-        ).map((c) => c.claim_id),
+        personIds: rows.documentEvents.people(event.id).map(p => p.person_id),
+        claimIds: rows.documentEvents.claims(event.id).map(c => c.claim_id),
       });
-    const detections=await db.all("SELECT detection_id,original_name,target_id,decision FROM document_detections WHERE document_id=? ORDER BY detection_id",[d.id]);
+    const detections = rows.detections(d.id);
     result.documents.push({
       author:d.author??undefined,perspectiveId:d.perspective_id??undefined,
-      approvedIds:(await db.all("SELECT c.id FROM document_claims c JOIN document_approvals a ON c.id=a.claim_id WHERE c.document_id=? AND c.certainty='confirmed'",[d.id])).map(r=>r.id),
-      exclusions:(await db.all("SELECT kind,ordinal,label,reason FROM document_exclusions WHERE document_id=? ORDER BY kind,ordinal",[d.id])).map(x=>({kind:x.kind,ordinal:x.ordinal,label:x.label,reason:x.reason})),
+      approvedIds: confirmed.filter(row => row.approved != null).map(row => row.id),
+      exclusions: rows.exclusions(d.id).map(x=>({kind:x.kind,ordinal:x.ordinal,label:x.label,reason:x.reason})),
       detections:detections.map(x=>({id:x.detection_id,name:x.original_name,targetId:x.target_id,decision:x.decision})),
       id: d.id,
       title: d.title,
@@ -226,18 +220,9 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       originalText: d.original !== d.extracted_text ? d.original : undefined,
       origin: d.origin ?? undefined,
       error: d.error,
-      personIds: (
-        await db.all(
-          "SELECT person_id FROM document_people WHERE document_id=?",
-          [d.id],
-        )
-      ).map((p) => p.person_id),
-      people: (await db.all("SELECT p.* FROM people p JOIN document_people dp ON dp.person_id=p.id WHERE dp.document_id=? ORDER BY p.name", [d.id])).map(personFrom),
-      claims: (
-        await db.all("SELECT c.*, (SELECT o.quote FROM source_document_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_document_claims o WHERE o.id=c.id) AS original_statement FROM document_claims c WHERE c.document_id=?", [
-          d.id,
-        ])
-      ).map((c) => ({
+      personIds: rows.documentPeople(d.id).map(p => p.person_id),
+      people: rows.peopleByName(d.id).map(personFrom),
+      claims: documentClaims.map((c) => ({
         id: c.id,
         personId: c.person_id,
         quote: c.quote,
@@ -277,19 +262,8 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
     const profileName = account?.first_name && account?.surname1 ? [account.first_name, account.surname1, account.surname2].filter(Boolean).join(" ") : null;
     result.referencePersonId = result.people.some((person) => person.id === explicitReference) ? explicitReference : resolveReferencePerson(result.people, profileName, account?.username || null);
   }
-  const participantRows = await db.all(
-    "SELECT p.* FROM conversation_participants p JOIN conversations c ON c.id=p.conversation_id WHERE c.family_id=?", [familyId],
-  );
-  const summaryRows = await db.all(
-    "SELECT r.* FROM summary_revisions r JOIN conversations c ON c.id=r.conversation_id WHERE c.family_id=? ORDER BY r.revision DESC", [familyId],
-  );
   for (const c of conversations) {
-    const segments = (
-      await db.all(
-        "SELECT s.*, o.text AS original, o.origin, v.person_id AS override_id, v.inherit, v.revision FROM segments s LEFT JOIN source_segments o ON o.id=s.id LEFT JOIN segment_speakers v ON v.segment_id=s.id WHERE s.conversation_id=? ORDER BY s.start_time",
-        [c.id],
-      )
-    ).map((s) => ({
+    const segments = rows.segments(c.id).map((s) => ({
       id: s.id,
       start: s.start_time,
       end: s.end_time,
@@ -299,25 +273,21 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
       speaker: s.speaker,
       voiceOverride: s.revision ? {personId: visible.has(s.override_id)?s.override_id:null, inherit:!!s.inherit, revision:s.revision} : undefined,
     }));
-    const claims = (
-      await db.all("SELECT c.*, (SELECT reason FROM audio_link_blocks b WHERE b.claim_id=c.id) AS block_reason, (SELECT o.quote FROM source_claims o WHERE o.id=c.id) AS original_quote, (SELECT o.statement FROM source_claims o WHERE o.id=c.id) AS original_statement FROM claims c WHERE c.conversation_id=?", [c.id])
-    ).map((x) => ({
+    const claims = rows.claims(c.id).map((x) => ({
       id: x.id,
       conversationId: c.id,
       personId: x.person_id,
       segmentId: x.segment_id,
       ...(x.block_reason&&{blockReason:x.block_reason}),
       quote: x.quote,
-      originalQuote: x.original_quote !== x.quote ? x.original_quote : undefined,
+      quoteOrigin: x.quote_origin ?? undefined,
+      originalQuote: x.original_quote != null && x.original_quote !== x.quote ? x.original_quote : undefined,
       originalStatement: x.original_statement !== x.statement ? x.original_statement : undefined,
       statement: x.statement,
       certainty: x.certainty,
     }));
     const events = [];
-    for (const e of await db.all(
-      "SELECT * FROM events WHERE conversation_id=? ORDER BY year",
-      [c.id],
-    )) {
+    for (const e of rows.events.rows(c.id)) {
       events.push({
         id: e.id,
         conversationId: c.id,
@@ -326,22 +296,14 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
         year: e.year,
         place: e.place,
         certainty: e.certainty,
-        personIds: (
-          await db.all("SELECT person_id FROM event_people WHERE event_id=?", [
-            e.id,
-          ])
-        ).map((x) => x.person_id),
-        claimIds: (
-          await db.all("SELECT claim_id FROM event_claims WHERE event_id=?", [
-            e.id,
-          ])
-        ).map((x) => x.claim_id),
+        personIds: rows.events.people(e.id).map(x => x.person_id),
+        claimIds: rows.events.claims(e.id).map(x => x.claim_id),
       });
     }
     const claimIds = new Set(claims.map(claim => claim.id));
-    const speakers = await db.all("SELECT speaker, person_id, revision FROM conversation_speakers WHERE conversation_id=?", [c.id]);
-    const participants = participantRows.filter(row => row.conversation_id === c.id);
-    const history = summaryRows.filter(row => row.conversation_id === c.id);
+    const speakers = rows.speakers(c.id);
+    const participants = rows.participants(c.id);
+    const history = rows.history(c.id);
     const marks = readMarks(c.bookmarks);
     result.conversations.push({
       ...(c.comparison && {interviewComparison:parse(c.comparison)}),
@@ -380,8 +342,9 @@ export async function library(db: Sql, familyId: string, userId?: string): Promi
   for(const d of result.documents??[])for(const p of d.people??[]){
     if(!visible.has(p.id))p.matches=rank(p,d.relationships);
   }
+  const candidates = indexIdentityChoices(result.people);
   for(const p of result.people){
-    const choices=result.people.filter(other=>p.candidateIds.includes(other.id)||nickname(p.name,other.name));
+    const choices = candidates(p);
     if(choices.length)p.matches=rank(p,result.relationships??[],choices);
   }
   const locations=new Map((await db.all(`SELECT p.* FROM document_passages p

@@ -40,7 +40,7 @@ const panels = {
       key: "autoSend",
       title: "Grabaciones, entrevistas en directo e importaciones",
       description:
-        "El envío automático sube el audio para transcribirlo y organizar los recuerdos. En modo manual se queda en este dispositivo hasta que elijas enviarlo.",
+        "Elige cuándo subir la grabación completa de Escuchar, un audio importado o la copia de un directo. ElevenLabs transcribe el audio y OpenAI analiza el texto con datos familiares.",
       options: [
         [true, "Enviar automáticamente"],
         [false, "Enviar cuando yo decida"],
@@ -201,8 +201,8 @@ function Panel({ section }: { section: keyof typeof panels }) {
                 </Copy>
               )}
               <Copy kind="small">
-                Las entrevistas, los documentos y el dictado del árbol se
-                procesan en línea cuando los utilizas.
+                Incluso en modo manual, las entrevistas, las consultas de voz,
+                los documentos y el dictado se procesan al usarlos.
               </Copy>
             </View>
           )}

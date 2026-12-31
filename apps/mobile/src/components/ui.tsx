@@ -3,6 +3,8 @@ import React from "react";
 import { formatTime } from "@raices/shared";
 import {
   ActivityIndicator,
+  FlatList,
+  type FlatListProps,
   useWindowDimensions,
   Pressable,
   ScrollView,
@@ -290,22 +292,22 @@ function RecordingControls({ beforeOpen }: RecordingBarProps) {
   const lib = useLibrary();
   const { palette } = useDevice();
   const [confirm, setConfirm] = React.useState(false);
-  const { isRecording, durationMillis } = lib.recorderState;
+  const { subscribe, running, seconds } = lib.recordingClock;
+  const isRecording = React.useSyncExternalStore(subscribe, running, running);
+  const elapsed = React.useSyncExternalStore(subscribe, seconds, seconds);
   const state = lib.voice.state;
   const ready = !lib.busy && (state === "off" || state === "recording");
   const status =
-    state === "retry"
-      ? "Reintentar guardado"
-      : state === "starting"
-        ? "Preparando…"
-        : state === "discarding"
-          ? "Cancelando…"
-          : !ready
-            ? "Guardando…"
-            : isRecording
-              ? "Grabando"
-              : "En pausa";
-  const time = formatTime(durationMillis / 1000);
+    state === "starting"
+      ? "Preparando…"
+      : state === "discarding"
+        ? "Cancelando…"
+        : !ready
+          ? "Guardando…"
+          : isRecording
+            ? "Grabando"
+            : "En pausa";
+  const time = formatTime(elapsed);
   const open = () => router.push("/recording");
   const perform = (action: () => void) =>
     beforeOpen ? beforeOpen(action) : action();
@@ -406,7 +408,12 @@ function RecordingControls({ beforeOpen }: RecordingBarProps) {
   );
 }
 
-export function Screen({
+function ListSeparator() {
+  return <View style={{ height: space.section }} />;
+}
+
+export function Screen<T = never>({
+  list,
   children,
   back = false,
   title,
@@ -419,6 +426,10 @@ export function Screen({
   back?: boolean;
   title?: string;
   scroll?: boolean;
+  list?: Pick<
+    FlatListProps<T>,
+    "data" | "keyExtractor" | "renderItem" | "ListFooterComponent"
+  >;
   wide?: boolean;
   hideSettings?: boolean;
   recordingScreen?: boolean;
@@ -507,7 +518,30 @@ export function Screen({
           </Copy>
         </Pressable>
       )}
-      {scroll ? (
+      {list ? (
+        <FlatList
+          {...list}
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.content,
+            gutter,
+            wide && { maxWidth: 1280 },
+            { gap: 0, paddingBottom: 32 + insets.bottom },
+          ]}
+          ListHeaderComponent={
+            <View style={{ gap: space.section }}>{children}</View>
+          }
+          ListHeaderComponentStyle={{ marginBottom: space.section }}
+          ItemSeparatorComponent={ListSeparator}
+          ListFooterComponentStyle={{ marginTop: space.section }}
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          removeClippedSubviews={false}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+        />
+      ) : scroll ? (
         <ScrollView
           contentContainerStyle={[
             styles.content,

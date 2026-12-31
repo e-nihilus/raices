@@ -12,7 +12,11 @@ import {
   chunkSize,
   sealedSize,
 } from "../../mobile/src/lib/vault-format.ts";
-import { libraryKey, draftKey } from "../../mobile/src/lib/local-cleanup.ts";
+import {
+  libraryKey,
+  draftKey,
+  takeKey,
+} from "../../mobile/src/lib/local-cleanup.ts";
 
 // Exercise the application storage and migration code with an in-memory
 // filesystem, provider-backed AES-GCM and simulated interruptions.
@@ -21,7 +25,11 @@ function fixture() {
     keys = new Map<string, string>(),
     files = new Map<string, Buffer>();
 
-  const faults = { stopAfterPointer: false, stopAfterBlock: false };
+  const faults = {
+    rejectPointer: false,
+    stopAfterPointer: false,
+    stopAfterBlock: false,
+  };
   const kv = {
     async getAllKeys() {
       return [...values.keys()];
@@ -30,6 +38,10 @@ function fixture() {
       return values.get(k) ?? null;
     },
     async setItem(k: string, v: string) {
+      if (faults.rejectPointer && k === libraryKey("a")) {
+        faults.rejectPointer = false;
+        throw Error("index unavailable");
+      }
       values.set(k, v);
       if (
         faults.stopAfterPointer &&
@@ -374,4 +386,122 @@ test("el lector conserva la biblioteca y el audio v1 sin reescribir en claro", a
   assert.equal(Buffer.concat(result).toString(), "audio");
   assert.deepEqual(values, before);
   assert.equal(files.size, 2);
+});
+
+test("una grabación sin registrar permanece fuera de la biblioteca al reabrir", async () => {
+  const { boot, files, faults, bytes } = fixture();
+  const uri = "file:///Documents/ExpoAudio/recording-" + randomUUID() + ".m4a";
+  files.set(uri, bytes);
+  const key = libraryKey("a");
+  const vault = boot();
+  await vault.writePrivate("a", key, JSON.stringify({ conversations: [] }));
+  faults.rejectPointer = true;
+  await assert.rejects(
+    vault.writePrivate(
+      "a",
+      key,
+      JSON.stringify({ conversations: [{ audioUri: uri }] }),
+    ),
+    /index unavailable/,
+  );
+  const reopened = boot();
+  await reopened.migratePrivate("a");
+  assert.deepEqual(
+    JSON.parse((await reopened.readPrivate(key))!).conversations,
+    [],
+  );
+  assert.deepEqual(files.get(uri), bytes);
+});
+
+test("si falla el índice final se recupera el original registrado y queda una copia sin enlazar", async () => {
+  const { boot, files, faults, bytes } = fixture();
+  const uri = "file:///Documents/ExpoAudio/recording-" + randomUUID() + ".m4a";
+  files.set(uri, bytes);
+  const key = libraryKey("a");
+  const record = (audioUri: string) =>
+    JSON.stringify({
+      conversations: [{ id: "take", audioUri, status: "local" }],
+    });
+  const vault = boot();
+  await vault.writePrivate("a", key, record(uri));
+  const copy = await vault.protectAudio("a", uri, "m4a");
+  faults.rejectPointer = true;
+  await assert.rejects(
+    vault.writePrivate("a", key, record(copy)),
+    /index unavailable/,
+  );
+  const reopened = boot();
+  assert.equal(await reopened.readPrivate(key), record(uri));
+  await reopened.migratePrivate("a");
+  const data = JSON.parse((await reopened.readPrivate(key))!);
+  assert.equal(data.conversations.length, 1);
+  const recovered = data.conversations[0].audioUri;
+  assert.notEqual(recovered, copy);
+  assert(!files.has(uri));
+  for (const ref of [copy, recovered]) {
+    const chunks: Uint8Array[] = [];
+    await reopened.readAudio(ref, (block) => chunks.push(block));
+    assert.deepEqual(Buffer.concat(chunks), bytes);
+  }
+});
+
+test("al reabrir, solo la cuenta propietaria lee la operación y la copia planificada", async () => {
+  const { boot, files, values, bytes } = fixture();
+  const source =
+    "file:///Documents/ExpoAudio/recording-" + randomUUID() + ".m4a";
+  files.set(source, bytes);
+  const id = randomUUID();
+  const key = takeKey("a");
+  const item = {
+    id,
+    duration: 12,
+    bookmarks: [2, 8],
+    participantIds: ["persona privada"],
+  };
+  const vault = boot();
+  const ref = await vault.protectAudio("a", source, "m4a", async (planned) => {
+    await vault.writePrivate(
+      "a",
+      key,
+      JSON.stringify({
+        user: "a",
+        id,
+        item,
+        source,
+        planned,
+        clips: [{ uri: source }, { uri: planned }],
+      }),
+    );
+  });
+  assert(!values.get(key)!.includes("persona privada"));
+  const reopened = boot();
+  await reopened.migratePrivate("a");
+  assert.equal(await reopened.readPrivate(takeKey("b")), null);
+  await assert.rejects(reopened.writePrivate("b", key, "{}"), /cuenta/);
+  const pending = JSON.parse((await reopened.readPrivate(key))!);
+  assert.deepEqual(pending.item, item);
+  assert.equal(pending.planned, ref);
+  assert.deepEqual(files.get(source), bytes);
+  const parts: Uint8Array[] = [];
+  await reopened.readAudio(ref, (block) => parts.push(block));
+  assert.deepEqual(Buffer.concat(parts), bytes);
+  await reopened.removePrivate(key);
+  assert.equal(await boot().readPrivate(key), null);
+  assert.equal(reopened.protectedSize(ref), bytes.length);
+});
+
+test("una migración antigua espera a verificar reproducción antes de retirar el original", async () => {
+  const { boot, files, audio } = fixture();
+  let attempts = 0;
+  await boot().migratePrivate("a", async () => {
+    attempts++;
+    throw Error("Playback unavailable");
+  });
+  assert(files.has(audio));
+  await boot().migratePrivate("a", async () => {
+    attempts++;
+    return 2;
+  });
+  assert.equal(attempts, 2);
+  assert(!files.has(audio));
 });

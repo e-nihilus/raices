@@ -197,7 +197,7 @@ export default function Preferences() {
     !Object.hasOwn(pages, section) ||
     ((demo || !user) &&
       !["help", "about", "diagnostics","appearance","accessibility","notifications"].includes(section) &&
-      !(["storage","data"].includes(section) && !apiUrl && !demo))
+      !(["storage","data","sync"].includes(section) && !apiUrl && !demo))
   )
     return <Redirect href="/settings" />;
   const Page = pages[section];

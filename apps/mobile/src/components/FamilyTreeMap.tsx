@@ -1,3 +1,5 @@
+import { peopleInView, type TreeViewport } from "./tree-viewport";
+import { byId } from "../lib/library-index";
 import { PerspectiveBar, TreeSearch } from "./PerspectiveBar";
 import {useDevice} from "../state/DevicePreferences";
 import { useLibrary } from "../state/LibraryProvider";
@@ -257,7 +259,9 @@ function FamilyTreeCanvas({
   onFullscreen,
 }: FamilyTreeMapProps & { fullscreen?: boolean; onFullscreen: () => void }) {
   const {palette,reduced}=useDevice();
-  const { preferences, data: { genderOverrides } } = useLibrary();
+  const { preferences, data: { genderOverrides, people: visiblePeople }, index } = useLibrary();
+  const peopleById = useMemo(() => people === visiblePeople ? index.people : byId(people),
+    [people, visiblePeople, index]);
   const treeView = explorer && !demo ? preferences.treeView : "auto";
   const centerOnPerson = !!focusId || (treeView === "reference" && !!referencePersonId);
   const graph = useMemo(
@@ -302,18 +306,30 @@ function FamilyTreeCanvas({
     const right = Math.max(...points.map((p) => p.x)) + NODE_WIDTH / 2;
     return { top, bottom, left, right };
   }, [positions]);
-  const perspective = perspectiveId ? people.find(p => p.id === perspectiveId) : undefined;
+  const perspective = perspectiveId ? peopleById.get(perspectiveId) : undefined;
   const reference = perspectiveId || (demo ? "demo-elena" : referencePersonId);
   const center = focusId || reference;
   const home = center ? positions[center] : undefined;
-  const [view, setView] = useState<MapView>({ x: 0, y: 0, scale: 1 });
-  const viewRef = useRef(view);
+  const [view, setView] = useState<TreeViewport>({
+    x: 0, y: 0, scale: 1, width: 0, height: 0,
+  });
+  const viewRef = useRef<MapView>(view);
+  // Only cull cards. Paths can cross the viewport with both endpoints outside.
+  const cards = useMemo(
+    () => peopleInView(people, positions, view),
+    [people, positions, view],
+  );
   const sizeRef = useRef<Viewport>({ width: 1, height: 1 });
   const containerRef = useRef<View>(null);
   const initialized = useRef(false);
   const lastTouch = useRef<TouchInfo | null>(null);
   const lastMouseDelta = useRef<Point>({ x: 0, y: 0 });
   const dragging = useRef(false);
+
+  const openCard = useCallback((id: string) => {
+    if (!dragging.current) onOpenPerson(id);
+    dragging.current = false;
+  }, [onOpenPerson]);
 
   const apply = useCallback(
     (next: MapView) => {
@@ -325,7 +341,7 @@ function FamilyTreeCanvas({
         centerOnPerson,
       );
       viewRef.current = value;
-      setView(value);
+      setView({ ...value, ...sizeRef.current });
     },
     [mapWidth, mapHeight, centerOnPerson],
   );
@@ -704,7 +720,7 @@ function FamilyTreeCanvas({
           {graph.inconsistentPeople
             .map(
               (id) =>
-                people.find((person) => person.id === id)?.name || "Persona",
+                peopleById.get(id)?.name || "Persona",
             )
             .join(", ")}
           . Sus recuerdos y citas se conservan.
@@ -748,10 +764,10 @@ function FamilyTreeCanvas({
         }}
       >
         <TreePaper
-          width={sizeRef.current.width}
-          height={sizeRef.current.height}
-          offsetX={view.x + (mapWidth * view.scale - sizeRef.current.width) / 2}
-          offsetY={view.y + (mapHeight * view.scale - sizeRef.current.height) / 2}
+          width={view.width}
+          height={view.height}
+          offsetX={view.x + (mapWidth * view.scale - view.width) / 2}
+          offsetY={view.y + (mapHeight * view.scale - view.height) / 2}
         />
         <View
           style={{
@@ -780,9 +796,8 @@ function FamilyTreeCanvas({
               height={mapHeight}
             />
           </View>
-          {people.map((person) => {
+          {cards.map((person) => {
             const point = positions[person.id];
-            if (!point) return null;
             return (
               <MapPerson
                 key={person.id}
@@ -800,10 +815,7 @@ function FamilyTreeCanvas({
                       ? person.aliases[0]?.replace(" de Elena", "")
                       : demo || preferences.kinshipLabels ? kinship.get(person.id) : undefined
                 }
-                onPress={() => {
-                  if (!dragging.current) onOpenPerson(person.id);
-                  dragging.current = false;
-                }}
+                onPress={openCard}
               />
             );
           })}
@@ -841,7 +853,7 @@ function FamilyTreeCanvas({
               color: colors.primary,
             }}
           >
-            {Math.round(view.scale * 100)}%
+            {view.scale < 0.01 ? "<1" : Math.round(view.scale * 100)}%
           </Copy>
           <MapControl label="Acercar" icon="plus" onPress={() => zoom(1.4)} />
         </View>

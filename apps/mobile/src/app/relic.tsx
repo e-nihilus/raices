@@ -1,4 +1,10 @@
 import { useDevice } from "../state/DevicePreferences";
+import {
+  documentFileError,
+  documentFormats,
+  documentKinds,
+  documentMime,
+} from "@raices/shared";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -15,12 +21,19 @@ import * as DocumentPicker from "expo-document-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { uploadDocument } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
+import { SavedUpdate } from "../components/SavedUpdate";
+
+function fileTitle(name: string) {
+  return name.replace(/\.[^.]+$/, "");
+}
 
 export default function Relic() {
   const { palette } = useDevice();
   const lib = useLibrary();
   const params = useLocalSearchParams<{ kind?: string; subject?: string }>();
-  const [kind, setKind] = useState(params.kind ?? "Documento familiar");
+  const [kind, setKind] = useState(
+    documentKinds.find((item) => item === params.kind) ?? "Documento familiar",
+  );
   const [author, setAuthor] = useState(""),
     [perspective, select] = useState(""),
     [query, search] = useState("");
@@ -30,30 +43,36 @@ export default function Relic() {
   const [title, setTitle] = useState("");
   const [prevent, setPrevent] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string>();
+  const video = kind === "Vídeo";
+  const photo = kind === "Fotografía antigua";
+  const fileError = file
+    ? documentFileError(
+        kind,
+        documentMime(file.name, file.file?.type || file.mimeType),
+        file.file?.size ?? file.size,
+      )
+    : null;
   const choose = async () => {
     const result = await DocumentPicker.getDocumentAsync({
-      type:
-        kind === "Vídeo"
-          ? "video/mp4"
-          : kind === "Fotografía antigua"
-            ? "image/*"
-            : "*/*",
+      type: video
+        ? "video/mp4"
+        : photo
+          ? ["image/jpeg", "image/png", "image/webp"]
+          : "*/*",
       copyToCacheDirectory: true,
     });
     if (!result.canceled) {
-      setFile(result.assets[0]);
-      if (!title.trim())
-        setTitle(result.assets[0].name.replace(/\.[^.]+$/, ""));
+      const selected = result.assets[0];
+      setFile(selected);
+      if (!title.trim() || (file && title === fileTitle(file.name)))
+        setTitle(fileTitle(selected.name));
     }
   };
   const save = async () => {
-    if (!file || saving) return;
+    if (!file || fileError || saving || savedId) return;
     if (!lib.user) {
       lib.setError("Inicia sesión para guardar documentos privados");
-      return;
-    }
-    if ((file.size || 0) > 20 * 1024 * 1024) {
-      lib.setError("El documento debe ocupar menos de 20 MB");
       return;
     }
     setSaving(true);
@@ -67,16 +86,26 @@ export default function Relic() {
           perspective,
           prevent,
         );
-        await lib.refresh();
-        router.replace({
-          pathname: "/document/[id]",
-          params: { id: result.id, subject: params.subject },
-        } as never);
+        setSavedId(result.id);
       });
     } finally {
       setSaving(false);
     }
   };
+  if (savedId)
+    return (
+      <Screen back title="Documento familiar">
+        <SavedUpdate
+          save={{ kind: "document", id: savedId }}
+          onReady={() =>
+            router.replace({
+              pathname: "/document/[id]",
+              params: { id: savedId, subject: params.subject },
+            })
+          }
+        />
+      </Screen>
+    );
   return (
     <Screen back title="Documento familiar">
       <Copy kind="title">Añadir al archivo familiar</Copy>
@@ -87,18 +116,12 @@ export default function Relic() {
       <View style={{ gap: 12 }}>
         <Copy kind="label">Tipo de archivo</Copy>
         <View style={[styles.row, { flexWrap: "wrap" }]}>
-          {[
-            "Documento familiar",
-            "Fotografía antigua",
-            "Documento oficial",
-            "Carta",
-            "Objeto familiar",
-            "Vídeo",
-          ].map((item) => (
+          {documentKinds.map((item) => (
             <Pressable
               key={item}
               accessibilityRole="button"
               accessibilityState={{ selected: kind === item }}
+              disabled={saving}
               onPress={() => setKind(item)}
               style={{
                 backgroundColor: kind === item ? colors.primary : palette.soft,
@@ -127,20 +150,49 @@ export default function Relic() {
           <View
             style={[styles.logo, { width: 64, height: 64, borderRadius: 32 }]}
           >
-            <Icon name={file ? "check" : "camera"} size={30} />
+            <Icon
+              name={
+                fileError
+                  ? "alert-circle"
+                  : file
+                    ? "check"
+                    : video
+                      ? "video"
+                      : photo
+                        ? "camera"
+                        : "file-text"
+              }
+              size={30}
+            />
           </View>
           <Copy kind="heading" style={{ textAlign: "center" }}>
             {file?.name || "Tu documento"}
           </Copy>
           <Copy kind="small" style={{ textAlign: "center" }}>
-            PDF, TXT, Markdown, GEDCOM en UTF-8, DOCX, JPG, PNG, WebP o MP4 ·
-            hasta 20 MB · original privado
+            {documentFormats(kind)} · hasta 20 MB · original privado
           </Copy>
+          {!video && !photo && (
+            <Copy kind="small" style={{ textAlign: "center" }}>
+              TXT, Markdown y GEDCOM en UTF-8. Hasta 300 000 caracteres de
+              texto, también en DOCX.
+            </Copy>
+          )}
+          {fileError && (
+            <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <Copy
+                kind="small"
+                style={{ color: palette.error, textAlign: "center" }}
+              >
+                {fileError}
+              </Copy>
+            </View>
+          )}
           <Button
             secondary
             label={file ? "Cambiar archivo" : "Elegir archivo"}
             icon="upload"
-            onPress={() => void choose()}
+            disabled={saving}
+            onPress={() => void lib.run(choose)}
           />
         </Card>
       </View>
@@ -218,9 +270,11 @@ export default function Relic() {
         onPress={() => setPrevent(!prevent)}
       />
       <Button
-        label={saving ? "Guardando…" : "Guardar y analizar"}
+        label={
+          saving ? "Guardando…" : video ? "Guardar vídeo" : "Guardar y analizar"
+        }
         icon="bookmark"
-        disabled={!file || !title.trim() || saving}
+        disabled={!file || !!fileError || !title.trim() || saving}
         onPress={() => void save()}
       />
       {!!lib.error && (

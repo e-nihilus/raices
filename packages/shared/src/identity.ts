@@ -30,18 +30,44 @@ const variants = [
   ["carmen", "carmela"],
   ["alex", "alejandro", "alejandra"],
 ];
+const firstName = (name: string) => plain(name).split(" ")[0];
+const alternatives = new Map<string, Set<string>>();
+for (const [short, ...names] of variants) {
+  alternatives.set(short, new Set(names));
+  for (const name of names) {
+    const shorts = alternatives.get(name) ?? new Set<string>();
+    shorts.add(short);
+    alternatives.set(name, shorts);
+  }
+}
 export function nickname(a: string, b: string) {
-  const x = plain(a).split(" ")[0],
-    y = plain(b).split(" ")[0];
-  return (
-    x !== y &&
-    variants.some(
-      (group) =>
-        group.includes(x) &&
-        group.includes(y) &&
-        (x === group[0] || y === group[0]),
-    )
-  );
+  return alternatives.get(firstName(a))?.has(firstName(b)) ?? false;
+}
+
+// Only index visible people from this snapshot. Keep the original ranking
+// order even when a candidate is both explicit and a nickname match.
+export function indexIdentityChoices(people: Person[]) {
+  const positions = new Map<string, number>();
+  const byName = new Map<string, number[]>();
+  people.forEach((person, i) => {
+    positions.set(person.id, i);
+    const name = firstName(person.name);
+    if (!alternatives.has(name)) return;
+    const group = byName.get(name) ?? [];
+    group.push(i);
+    byName.set(name, group);
+  });
+  return (person: Person) => {
+    const matches = new Set<number>();
+    for (const id of person.candidateIds) {
+      const index = positions.get(id);
+      if (index !== undefined) matches.add(index);
+    }
+    for (const name of alternatives.get(firstName(person.name)) ?? []) {
+      for (const index of byName.get(name) ?? []) matches.add(index);
+    }
+    return [...matches].sort((a, b) => a - b).map((i) => people[i]);
+  };
 }
 export function identityIndex(data: Library) {
   type Context = {

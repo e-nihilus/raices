@@ -1,4 +1,6 @@
-import { requiresAiConsent } from "@raices/shared";
+import { createLibrarySync } from "./library-sync.ts";
+import { processingStatuses, withProcessingRevisions } from "./processing-status.ts";
+import { syncRequest, statusRequest, documentFileError, documentMime, maxDocumentBytes, requiresAiConsent } from "@raices/shared";
 import { hasAiConsent } from "./consent.ts";
 import {withQuota,requestId,quotaError,liveQuota} from "./quota.ts";
 import {readMarks,writeMarks} from "@raices/shared";
@@ -42,7 +44,6 @@ import {
   deleteDocumentFile,
   readDocumentFile,
   saveDocumentFile,
-  supportedDocuments,
   validDocumentFile,
 } from "./documents.ts";
 import {
@@ -70,7 +71,7 @@ const upload = multer({
 });
 const documentUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 6 },
+  limits: { fileSize: maxDocumentBytes, files: 1, fields: 6 },
 });
 const interviewTurnUpload = multer({
   storage: multer.memoryStorage(),
@@ -530,8 +531,19 @@ export function createApp(db: Sql) {
     res.json({ ok: true });
   });
   rebuildRoutes(app,db);
+  const syncLibrary = createLibrarySync();
+  app.post("/library/sync", async (req, res) => {
+    const input = syncRequest.parse(req.body);
+    const {familyId, userId} = res.locals;
+    const data = withProcessingRevisions(await library(db, familyId, userId));
+    const reply = syncLibrary(familyId, userId, data, input);
+    res.status(reply.type === "expired" ? 409 : 200).json(reply);
+  });
+  app.post("/library/status", async (req, res) =>
+    res.json(await processingStatuses(db, res.locals.familyId, statusRequest.parse(req.body))),
+  );
   app.get("/library", async (_req, res) =>
-    res.json(await library(db, res.locals.familyId, res.locals.userId)),
+    res.json(withProcessingRevisions(await library(db, res.locals.familyId, res.locals.userId))),
   );
   app.post("/family/voice/live-token", rateLimit({windowMs:60_000,limit:5}), async (_req,res)=>{
     res.setHeader("Cache-Control","private, no-store");
@@ -913,16 +925,6 @@ export function createApp(db: Sql) {
         return res
           .status(400)
           .json({ error: "Selecciona un archivo" });
-      const ext=req.file.originalname.toLowerCase().split(".").pop()??"";
-      const types:Record<string,string>={txt:"text/plain",md:"text/markdown",markdown:"text/markdown",ged:"text/vnd.familysearch.gedcom",gedcom:"text/vnd.familysearch.gedcom"};
-      const mime = Object.hasOwn(types,ext)?types[ext]:req.file.mimetype;
-      if (
-        !supportedDocuments.includes(mime) ||
-        !validDocumentFile(req.file.buffer, mime)
-      )
-        return res
-          .status(400)
-          .json({ error: "Revisa el formato. Para TXT, Markdown y GEDCOM usa UTF-8 y hasta 300 000 caracteres." });
       const title = z.string().trim().min(1).max(180).parse(req.body.title);
       const kind = z
         .string()
@@ -930,6 +932,13 @@ export function createApp(db: Sql) {
         .min(1)
         .max(80)
         .parse(req.body.kind || "Documento familiar");
+      const mime = documentMime(req.file.originalname, req.file.mimetype);
+      const error = documentFileError(kind, mime, req.file.size);
+      if (error) return res.status(400).json({ error });
+      if (!validDocumentFile(req.file.buffer, mime))
+        return res.status(400).json({
+          error: "Revisa el formato. Para TXT, Markdown y GEDCOM usa UTF-8 y hasta 300 000 caracteres.",
+        });
       const id = randomUUID();
       const family = res.locals.familyId;
       const path = `${family}/${id}`;
@@ -1592,10 +1601,10 @@ export function createApp(db: Sql) {
         res.set("Retry-After",String(Math.max(1,Math.ceil((denied.retryAt-Date.now())/1000))));
         return res.status(denied.duplicate?409:429).json({code:denied.duplicate?"AI_DUPLICATE":"AI_QUOTA",error:denied.message,retryAt:new Date(denied.retryAt).toISOString()});
       }
-      if (_req.path === "/library") {
+      if (_req.path === "/library" || (_req.path === "/library/sync" && !(error instanceof z.ZodError || error instanceof SyntaxError))) {
         const code = error instanceof Error && "code" in error ? String(error.code) : "";
         const schema = code === "42P01" || code === "42703";
-        console.error("GET /library", schema ? code : "INTERNAL");
+        console.error(_req.method + " " + _req.path, schema ? code : "INTERNAL");
         if (schema) return res.status(503).json({
           code: "SCHEMA_MISSING",
           error: "El servidor necesita una actualización de la base de datos.",

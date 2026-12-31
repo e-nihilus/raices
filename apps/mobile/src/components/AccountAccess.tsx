@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { PrivacyNotice } from "./AiConsent";
 import {revocations} from "../lib/revocations";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -91,6 +92,12 @@ export function AccountAccess() {
             ? "Crear cuenta"
             : "Recuperar acceso"}
       </Copy>
+      {Platform.OS === "web" && mode !== "recover" && (
+        <Copy kind="small">
+          ¿Navegador compartido? Cerrar la pestaña puede dejar tu sesión abierta.
+          Al terminar, usa «Borrar copia y cerrar sesión» en Ajustes.
+        </Copy>
+      )}
       <Card>
         {google && mode !== "recover" && !sent && (
           <>

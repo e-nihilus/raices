@@ -15,7 +15,7 @@ import { router } from "expo-router";
 import { useLibrary } from "../../state/LibraryProvider";
 
 import { answerQuestions } from "../../lib/archive-answer";
-import { formatTime } from "@raices/shared";
+import { formatTime, type Person, type FamilyDocument } from "@raices/shared";
 
 export default function Archive() {
   const { palette } = useDevice();
@@ -23,11 +23,24 @@ export default function Archive() {
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const hasQuery = normalizedQuery.length > 0;
-  const matches = data.people.filter((person) =>
-    `${person.name} ${person.aliases.join(" ")}`
-      .toLowerCase()
-      .includes(normalizedQuery),
-  );
+  const rows = useMemo(() => {
+    const items: ArchiveItem[] = [];
+    if (normalizedQuery) {
+      for (const person of data.people) {
+        if (
+          `${person.name} ${person.aliases.join(" ")}`
+            .toLowerCase()
+            .includes(normalizedQuery)
+        )
+          items.push({ key: "person:" + person.id, person });
+      }
+    }
+    const matches = items.length;
+    items.push({ key: "add", hasDocuments: !!data.documents?.length });
+    for (const doc of data.documents ?? [])
+      items.push({ key: "document:" + doc.id, doc });
+    return { items, matches };
+  }, [data.people, data.documents, normalizedQuery]);
   const [question, setQuestion] = useState("");
   const [draft, setDraft] = useState("");
   const [picked, setPicked] = useState<Record<number, string>>({});
@@ -44,7 +57,7 @@ export default function Archive() {
     setQuestion(value.trim());
   };
   return (
-    <Screen>
+    <Screen list={{ data: rows.items, renderItem: renderArchiveItem }}>
       <View style={{ gap: 8 }}>
         <Copy kind="title">Archivo IA</Copy>
         <Copy style={{ color: colors.muted }}>
@@ -298,49 +311,119 @@ export default function Archive() {
         onChangeText={setQuery}
         style={styles.input}
       />
-      {hasQuery &&
-        matches.map((person) => (
-          <Pressable
-            key={person.id}
-            accessibilityRole="button"
-            onPress={() => openPerson(person.id)}
-          >
-            <Card>
-              <View style={styles.row}>
-                <View
-                  style={{
-                    width: 54,
-                    height: 54,
-                    borderRadius: 28,
-                    backgroundColor: palette.mint,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Copy kind="heading" style={{ color: colors.primary }}>
-                    {initials(person.name)}
-                  </Copy>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Copy kind="heading">{person.name}</Copy>
-                  <Copy kind="small">
-                    {person.aliases.join(" · ") ||
-                      "Mencionado en tus recuerdos"}
-                  </Copy>
-                </View>
-                <Icon name="chevron-right" />
-              </View>
-              {person.candidateIds.length > 0 && (
-                <Badge warm>Identidad pendiente de revisar</Badge>
-              )}
-            </Card>
-          </Pressable>
-        ))}
-      {hasQuery && !matches.length && (
+
+      {hasQuery && !rows.matches && (
         <Copy style={{ color: colors.muted }}>
           No encontramos a nadie con ese nombre o parentesco.
         </Copy>
       )}
+      {hasQuery && rows.matches > 0 && (
+        <Copy kind="small" accessibilityLiveRegion="polite">
+          {rows.matches === 1 ? "1 persona" : rows.matches + " personas"}
+        </Copy>
+      )}
+    </Screen>
+  );
+}
+
+function openPerson(id: string) {
+  router.push({ pathname: "/person/[id]", params: { id } });
+}
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("");
+}
+
+type ArchiveItem =
+  | { key: string; person: Person }
+  | { key: string; doc: FamilyDocument }
+  | { key: "add"; hasDocuments: boolean };
+
+function renderArchiveItem({ item }: { item: ArchiveItem }) {
+  return <ArchiveRow item={item} />;
+}
+
+function ArchiveRow({ item }: { item: ArchiveItem }) {
+  const { palette } = useDevice();
+  if ("person" in item) {
+    const { person } = item;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => openPerson(person.id)}
+      >
+        <Card>
+          <View style={styles.row}>
+            <View
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: 28,
+                backgroundColor: palette.mint,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Copy kind="heading" style={{ color: colors.primary }}>
+                {initials(person.name)}
+              </Copy>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Copy kind="heading">{person.name}</Copy>
+              <Copy kind="small">
+                {person.aliases.join(" · ") || "Mencionado en tus recuerdos"}
+              </Copy>
+            </View>
+            <Icon name="chevron-right" />
+          </View>
+          {person.candidateIds.length > 0 && (
+            <Badge warm>Identidad pendiente de revisar</Badge>
+          )}
+        </Card>
+      </Pressable>
+    );
+  }
+  if ("doc" in item) {
+    const { doc } = item;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          router.push({
+            pathname: "/document/[id]",
+            params: { id: doc.id },
+          } as never)
+        }
+      >
+        <Card style={{ gap: 4 }}>
+          <View
+            style={[
+              styles.row,
+              { flexWrap: "wrap", justifyContent: "space-between" },
+            ]}
+          >
+            <Copy kind="heading">{doc.title}</Copy>
+            <Copy kind="small">
+              {new Date(doc.createdAt).toLocaleDateString("es-ES")}
+            </Copy>
+          </View>
+          <Copy kind="small">
+            {doc.status === "ready"
+              ? `${doc.personIds.length} personas · ${doc.relationships.length} relaciones`
+              : doc.status === "failed"
+                ? "Análisis fallido · toca para reintentar"
+                : "Procesando documento…"}
+          </Copy>
+        </Card>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={{ gap: 24 }}>
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push("/relic" as never)}
@@ -361,49 +444,7 @@ export default function Archive() {
           <Icon name="chevron-right" />
         </View>
       </Pressable>
-      {!!data.documents?.length && (
-        <View style={{ gap: 8 }}>
-          <Copy kind="heading">Documentos familiares</Copy>
-          {data.documents.map((doc) => (
-            <Pressable
-              accessibilityRole="button"
-              key={doc.id}
-              onPress={() =>
-                router.push({
-                  pathname: "/document/[id]",
-                  params: { id: doc.id },
-                } as never)
-              }
-            >
-              <Card>
-                <Copy kind="small">
-                  {new Date(doc.createdAt).toLocaleDateString("es-ES")}
-                </Copy>
-                <Copy kind="heading">{doc.title}</Copy>
-                <Copy kind="small">
-                  {doc.status === "ready"
-                    ? `${doc.personIds.length} personas · ${doc.relationships.length} relaciones`
-                    : doc.status === "failed"
-                      ? "Análisis fallido · toca para reintentar"
-                      : "Procesando documento…"}
-                </Copy>
-              </Card>
-            </Pressable>
-          ))}
-        </View>
-      )}
-    </Screen>
+      {item.hasDocuments && <Copy kind="heading">Documentos familiares</Copy>}
+    </View>
   );
-}
-
-function openPerson(id: string) {
-  router.push({ pathname: "/person/[id]", params: { id } });
-}
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("");
 }

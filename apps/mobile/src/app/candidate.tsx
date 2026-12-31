@@ -6,8 +6,8 @@ import { useLibrary } from "../state/LibraryProvider";
 export default function Candidate() {
   const { personId, candidateId } = useLocalSearchParams<{ personId: string; candidateId: string }>();
   const lib = useLibrary();
-  const person = lib.data.people.find((item) => item.id === personId);
-  const candidate = lib.data.people.find((item) => item.id === candidateId);
+  const person = lib.index.people.get(personId);
+  const candidate = lib.index.people.get(candidateId);
   if (!person || !candidate) return <Screen back><Copy>No se encuentra esta posible coincidencia.</Copy></Screen>;
   const match=person.matches?.find(m=>m.id===candidateId);
   return (
@@ -31,8 +31,16 @@ export default function Candidate() {
         <Copy>• Padres, pareja o hermanos</Copy>
       </Card>
       <Button label="Dejar pendiente" icon="bookmark" onPress={() => router.back()} />
-      <Button secondary label="Crear pregunta para la próxima charla" icon="message-circle" onPress={() => router.replace("/conversation-mode" as never)} />
-
+      {lib.recording ? (
+        <Copy kind="small">Termina la grabación en curso antes de empezar otra.</Copy>
+      ) : (
+        <Button
+          secondary
+          label="Elegir modo de grabación"
+          icon="mic"
+          onPress={() => router.push("/conversation-mode")}
+        />
+      )}
     </Screen>
   );
 }

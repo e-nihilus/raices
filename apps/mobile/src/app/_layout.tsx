@@ -1,3 +1,4 @@
+import { AudioSavePanel } from "../components/AudioSavePanel";
 import { ConsentPrompt } from "../components/AiConsent";
 import { TreePerspectiveProvider } from "../state/TreePerspective";
 import {revocations} from "../lib/revocations";
@@ -95,6 +96,7 @@ function Shell() {
               options={{ gestureEnabled: false }}
             />
           </Stack>
+          <AudioSavePanel />
           {user && <ConsentPrompt key={user} user={user} />}
           {user && <DeviceNotices />}
         </TreePerspectiveProvider>

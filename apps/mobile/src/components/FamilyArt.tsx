@@ -170,7 +170,7 @@ function monogram(name: string) {
     "es",
   );
 }
-export function MapPerson({
+export const MapPerson = memo(function MapPerson({
   person,
   point,
   reference,
@@ -189,7 +189,7 @@ export function MapPerson({
   inferredName?: string;
   proposed?: boolean;
   linked?: boolean;
-  onPress: () => void;
+  onPress: (id: string) => void;
 }) {
   const { palette, prefs } = useDevice();
   const labelSize = Math.min(17, 14 * prefs.scale);
@@ -223,7 +223,7 @@ export function MapPerson({
       ]
         .filter(Boolean)
         .join(", ")}
-      onPress={onPress}
+      onPress={() => onPress(person.id)}
       style={({ pressed }) => ({
         position: "absolute",
         left: point.x - NODE_WIDTH / 2,
@@ -323,4 +323,4 @@ export function MapPerson({
       )}
     </Pressable>
   );
-}
+});

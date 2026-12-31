@@ -35,9 +35,9 @@ Si corriges una transcripción, revisa las propuestas que quieras conservar ante
 ## Antes de cambiar de teléfono
 
 1. Termina las entrevistas abiertas. Los borradores quedan fuera de la copia.
-2. En **Ajustes → Archivo y copias**, revisa los audios pendientes. **Sincronizar ahora** actualiza la biblioteca sin enviarlos. Puedes enviarlos individualmente o incluirlos en el ZIP desde ese dispositivo.
-3. Elige **Copia completa en ZIP** para conservar los originales permitidos. El JSON por separado solo contiene datos. En iOS y Android puedes proteger el ZIP con una frase de al menos 16 caracteres. Guarda la contraseña por separado.
-4. Guarda la copia fuera de la aplicación y ábrela antes de desinstalar. Si está cifrada, extrae primero `Origins.zip` con un lector ZIP AES. Comprueba `inventario.json` y reproduce una grabación. La exportación permite consultar los archivos, sin reimportación automática.
+2. En **Ajustes → Archivo y copias → Sincronización**, revisa la cantidad y duración de los audios pendientes. Puedes escuchar cada uno y seleccionar cuáles enviar para procesar con IA. **Sincronizar ahora** actualiza la biblioteca sin enviarlos. Si se interrumpe un lote, revisa los pendientes antes de reintentar.
+3. Pulsa **Crear copia cifrada** y escribe dos veces una frase de al menos 16 caracteres. Guarda la contraseña por separado. El ZIP incluye todos los audios pendientes de este dispositivo y la biblioteca permitida, independientemente de la selección de envío. El JSON por separado solo contiene datos.
+4. Guarda la copia fuera de la aplicación y ábrela antes de desinstalar. Si cancelaste la descarga o cerraste el diálogo sin guardar, repite la exportación. Si está cifrada, extrae primero `Origins.zip` con un lector ZIP AES. Comprueba `inventario.json` y reproduce una grabación. La exportación permite consultar los archivos, sin reimportación automática.
 
 Consulta [qué se recupera al reinstalar](SEGURIDAD-FASE-2.md) y cómo [verificar un legado familiar](CONFIGURACION.md).
 

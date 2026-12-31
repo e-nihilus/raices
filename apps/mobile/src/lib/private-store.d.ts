@@ -5,5 +5,8 @@ export function writePrivate(
   key: string,
   value: string,
 ): Promise<void>;
-export function migratePrivate(user: string): Promise<void>;
+export function migratePrivate(
+  user: string,
+  verify?: (ref: string, duration: number) => Promise<number>,
+): Promise<void>;
 export function eraseVault(user: string): Promise<void>;

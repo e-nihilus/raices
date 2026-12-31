@@ -1,3 +1,4 @@
+import { RecordingNotice } from "./RecordingNotice";
 import { MediaAccess } from "./MediaAccess";
 import { effectiveVoice, voiceMap } from "../lib/speaker-review";
 import { useEffect, useState } from "react";
@@ -130,6 +131,7 @@ export function Multimedia({ person }: { person: string }) {
           onPress={() => void lib.run(() => lib.importAudio(person))}
         />
       </View>
+        <RecordingNotice />
       <Button
         secondary
         disabled={lib.busy || !!lib.recording}

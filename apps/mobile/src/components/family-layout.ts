@@ -62,7 +62,9 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
   const rows = new Map<number, Person[]>();
   for (const person of people) {
     const rank = ranks.get(groupOf.get(person.id)!) || 0;
-    rows.set(rank, [...(rows.get(rank) || []), person]);
+    const row = rows.get(rank);
+    if (row) row.push(person);
+    else rows.set(rank, [person]);
   }
   // Keep siblings in one block; put partners from adjacent blocks at their shared edge.
   for (const [rank, row] of rows) {
@@ -96,18 +98,22 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
     }
     rows.set(rank, blocks.flat());
   }
+  const childrenByParent = new Map<string, string[]>();
+  for (const [child, parents] of graph.parentsByChild) {
+    for (const parent of parents) {
+      const group = childrenByParent.get(parent);
+      if (group) group.push(child);
+      else childrenByParent.set(parent, [child]);
+    }
+  }
   // Align each parent group over its children, working from younger generations up.
   // Otherwise two correctly grouped sibling branches can still cross and overlap.
+  const childPositions = new Map<string, number>();
   for (const rank of [...rows.keys()].sort((a, b) => b - a)) {
     const row = rows.get(rank)!;
-    const positions = new Map<string, number>();
-    for (const [otherRank, otherRow] of rows) {
-      if (otherRank <= rank) continue;
-      otherRow.forEach((person, index) => positions.set(person.id, (index + 1) / (otherRow.length + 1)));
-    }
     const original = new Map(row.map((person, index) => [person.id, (index + 1) / (row.length + 1)]));
     const scores = new Map(row.map((person) => {
-      const children = [...graph.parentsByChild].filter(([, parents]) => parents.has(person.id)).map(([child]) => positions.get(child)).filter((value): value is number => value !== undefined);
+      const children = (childrenByParent.get(person.id) ?? []).map(child => childPositions.get(child)).filter((value): value is number => value !== undefined);
       return [person.id, children.length ? children.reduce((a, b) => a + b, 0) / children.length : original.get(person.id)!];
     }));
     const blocks = new Map<string, Person[]>();
@@ -119,7 +125,16 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
     const ordered = [...blocks.values()];
     const score = (block: Person[]) => block.reduce((sum, person) => sum + scores.get(person.id)!, 0) / block.length;
     ordered.sort((a, b) => score(a) - score(b));
-    rows.set(rank, ordered.flat());
+    const sorted = ordered.flat();
+    rows.set(rank, sorted);
+    sorted.forEach((person, i) => childPositions.set(person.id, (i + 1) / (sorted.length + 1)));
+  }
+  const active=new Set(graph.partners.map(pair=>[...pair].sort().join("|")));
+  const neighbours=new Map<string,Set<string>>();
+  for(const [a,b] of pairs){
+    if(!neighbours.has(a))neighbours.set(a,new Set());
+    if(!neighbours.has(b))neighbours.set(b,new Set());
+    neighbours.get(a)!.add(b);neighbours.get(b)!.add(a);
   }
   // Alignment can change which side a partner is on. Reorient sibling blocks
   // after sorting so a sibling cannot end up between the parents of a child.
@@ -133,13 +148,6 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
     const ordered = [...blocks.values()];
     // Compact connected blocks after centering. Keep unrelated names outside
     // a couple and put the shared parent in the middle of a blended family.
-    const active=new Set(graph.partners.map(pair=>[...pair].sort().join("|")));
-    const neighbours=new Map<string,Set<string>>();
-    for(const [a,b] of pairs){
-      if(!neighbours.has(a))neighbours.set(a,new Set());
-      if(!neighbours.has(b))neighbours.set(b,new Set());
-      neighbours.get(a)!.add(b);neighbours.get(b)!.add(a);
-    }
     const hubs=ordered.filter(block=>block.length===1&&neighbours.has(block[0].id))
       .sort((a,b)=>neighbours.get(b[0].id)!.size-neighbours.get(a[0].id)!.size);
     const placed=new Set<string>();
@@ -156,9 +164,13 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
       for(const block of near){placed.add(block[0].id);ordered.splice(ordered.indexOf(block),1)}
       ordered.splice(index,0,...near);
     }
+    const blockOf = new Map<string, number>();
+    if (pairs.length) ordered.forEach((block, i) => {
+      for (const person of block) blockOf.set(person.id, i);
+    });
     for (const [a, b] of pairs) {
-      const ai = ordered.findIndex((block) => block.some((person) => person.id === a));
-      const bi = ordered.findIndex((block) => block.some((person) => person.id === b));
+      const ai = blockOf.get(a) ?? -1;
+      const bi = blockOf.get(b) ?? -1;
       if (ai < 0 || bi < 0 || Math.abs(ai - bi) !== 1) continue;
       const move = (block: Person[], id: string, last: boolean) => {
         const [person] = block.splice(block.findIndex((item) => item.id === id), 1);

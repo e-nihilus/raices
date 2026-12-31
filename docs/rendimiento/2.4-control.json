@@ -1,0 +1,179 @@
+{
+  "samples": 4,
+  "order": [
+    "old/new",
+    "new/old",
+    "old/new",
+    "new/old"
+  ],
+  "results": [
+    {
+      "profile": "small",
+      "cache": "cold",
+      "version": "old",
+      "median": {
+        "queries": 98.0,
+        "bytes": 61677.0,
+        "httpMs": 30.9005,
+        "sqlMs": 2.666,
+        "webReadyMs": 290.0,
+        "webSearchMs": 13.0
+      },
+      "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6"
+    },
+    {
+      "profile": "small",
+      "cache": "cold",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 61677.0,
+        "httpMs": 33.391,
+        "sqlMs": 1.659,
+        "webReadyMs": 290.5,
+        "webSearchMs": 14.0
+      },
+      "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6"
+    },
+    {
+      "profile": "small",
+      "cache": "warm",
+      "version": "old",
+      "median": {
+        "queries": 98.0,
+        "bytes": 61677.0,
+        "httpMs": 5.2795,
+        "sqlMs": 2.476,
+        "webReadyMs": 137.0,
+        "webSearchMs": 5.5
+      },
+      "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6"
+    },
+    {
+      "profile": "small",
+      "cache": "warm",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 61677.0,
+        "httpMs": 4.1095,
+        "sqlMs": 1.3485,
+        "webReadyMs": 139.0,
+        "webSearchMs": 6.0
+      },
+      "digest": "f5596807e75969e0b5718ed2a04a2aa98ce8d8501960d22573d34e0aca235ef6"
+    },
+    {
+      "profile": "medium",
+      "cache": "cold",
+      "version": "old",
+      "median": {
+        "queries": 800.0,
+        "bytes": 370011.0,
+        "httpMs": 84.6255,
+        "sqlMs": 18.3495,
+        "webReadyMs": 379.5,
+        "webSearchMs": 19.0
+      },
+      "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7"
+    },
+    {
+      "profile": "medium",
+      "cache": "cold",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 370011.0,
+        "httpMs": 38.8305,
+        "sqlMs": 3.438,
+        "webReadyMs": 284.5,
+        "webSearchMs": 19.5
+      },
+      "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7"
+    },
+    {
+      "profile": "medium",
+      "cache": "warm",
+      "version": "old",
+      "median": {
+        "queries": 800.0,
+        "bytes": 370011.0,
+        "httpMs": 51.4315,
+        "sqlMs": 17.1125,
+        "webReadyMs": 244.0,
+        "webSearchMs": 16.0
+      },
+      "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7"
+    },
+    {
+      "profile": "medium",
+      "cache": "warm",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 370011.0,
+        "httpMs": 11.9565,
+        "sqlMs": 3.213,
+        "webReadyMs": 196.0,
+        "webSearchMs": 18.5
+      },
+      "digest": "77d2741f28d3d427e961aa28c235a0f1b654dea4e2cc42b2a5f2136d601a6ea7"
+    },
+    {
+      "profile": "large",
+      "cache": "cold",
+      "version": "old",
+      "median": {
+        "queries": 3920.0,
+        "bytes": 1855915.0,
+        "httpMs": 685.1885,
+        "sqlMs": 78.7185,
+        "webReadyMs": 1088.0,
+        "webSearchMs": 50.5
+      },
+      "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f"
+    },
+    {
+      "profile": "large",
+      "cache": "cold",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 1855915.0,
+        "httpMs": 88.3845,
+        "sqlMs": 14.8545,
+        "webReadyMs": 471.0,
+        "webSearchMs": 49.5
+      },
+      "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f"
+    },
+    {
+      "profile": "large",
+      "cache": "warm",
+      "version": "old",
+      "median": {
+        "queries": 3920.0,
+        "bytes": 1855915.0,
+        "httpMs": 646.1635,
+        "sqlMs": 75.024,
+        "webReadyMs": 1124.5,
+        "webSearchMs": 45.0
+      },
+      "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f"
+    },
+    {
+      "profile": "large",
+      "cache": "warm",
+      "version": "new",
+      "median": {
+        "queries": 31.0,
+        "bytes": 1855915.0,
+        "httpMs": 56.507,
+        "sqlMs": 13.575,
+        "webReadyMs": 504.0,
+        "webSearchMs": 46.0
+      },
+      "digest": "303b8ed0926ddee6b54560a4d2a61efd35fa198bd2097946b460f1cdb12de83f"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ export async function persistAudio(
   _id: string,
   mime: string,
   user: string,
+  plan?: (ref: string) => Promise<void>,
 ) {
   const extension = mime.includes("webm")
     ? "webm"
@@ -23,7 +24,7 @@ export async function persistAudio(
       : mime.includes("wav")
         ? "wav"
         : "m4a";
-  return protectAudio(user, uri, extension);
+  return protectAudio(user, uri, extension, plan);
 }
 const tempAudio = /^origins-play-[a-f0-9-]{36}\.(?:m4a|mp3|wav|webm)$/i;
 export function releaseAudio(uri: string) {
@@ -65,15 +66,42 @@ export async function removeAudio(uri: string) {
   const file = new File(uri);
   if (file.exists) file.delete();
 }
+// Only app-owned recorder and picker inputs can be recovered after restart.
+export function recoverySource(uri: string) {
+  const relative = uri.split("/Documents/").at(-1);
+  if (
+    uri.startsWith("file:") &&
+    uri.includes("/Documents/") &&
+    relative &&
+    isManagedAudio(relative)
+  )
+    return new File(Paths.document, relative).uri;
+  const root = Paths.document.uri.replace(/\/?$/, "/");
+  if (uri.startsWith(root) && isManagedAudio(uri.slice(root.length)))
+    return uri;
+  const cache = Paths.cache.uri.replace(/\/?$/, "/");
+  if (
+    uri.startsWith(cache) &&
+    /^(?:[a-f0-9-]{36}\.(?:m4a|webm)|DocumentPicker\/(?!\.{1,2}$)[^/]+)$/i.test(
+      uri.slice(cache.length),
+    )
+  )
+    return uri;
+  return "";
+}
+// Only retire the local input of a recording or a picker cache copy.
+export async function retireOriginal(uri: string) {
+  const cache = Paths.cache.uri.replace(/\/?$/, "/");
+  if (uri.startsWith(cache)) return removeAudio(uri);
+  return removeManagedAudio(uri);
+}
 export async function removeManagedAudio(uri: string) {
   if (audioRef(uri)) return deleteProtected(uri);
-  const root = Paths.document.uri.replace(/\/?$/, "/");
-  if (!uri.startsWith(root) || !isManagedAudio(uri.slice(root.length))) {
-    throw Error(
-      "No se pudo identificar la grabación. Se ha conservado para revisión.",
-    );
-  }
-  await removeAudio(uri);
+  const managed = recoverySource(uri);
+  if (managed) return removeAudio(managed);
+  throw Error(
+    "No se pudo identificar la grabación. Se ha conservado para revisión.",
+  );
 }
 export function cleanExports() {
   let failed = false;

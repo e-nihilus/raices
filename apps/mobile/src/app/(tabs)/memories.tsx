@@ -1,5 +1,6 @@
+import type { Conversation } from "@raices/shared";
 import { useDevice } from "../../state/DevicePreferences";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Field as TextInput,
@@ -12,28 +13,54 @@ import {
   styles,
 } from "../../components/ui";
 import { MemoryCard } from "../../components/MemoryCard";
+import {
+  groupMemories,
+  memoryResults,
+  type MemoryFilter,
+} from "../../lib/memory-filters";
 import { router } from "expo-router";
 import { useLibrary } from "../../state/LibraryProvider";
+function renderMemory({ item }: { item: Conversation }) {
+  return <MemoryCard memory={item} />;
+}
 export default function Memories() {
   const { palette } = useDevice();
   const lib = useLibrary();
   const [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all");
-  const pending = lib.data.conversations
-    .flatMap((c) => c.claims)
-    .filter((claim) => claim.certainty !== "confirmed").length;
-  const list = lib.data.conversations.filter(
-    (c) =>
-      (filter === "all" ||
-        (filter === "ready"
-          ? ["ready", "local"].includes(c.status)
-          : !["ready", "local"].includes(c.status))) &&
-      `${c.title} ${c.summary} ${c.segments.map((s) => s.text).join(" ")}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+    [filter, setFilter] = useState<MemoryFilter>("all");
+  const { groups, filters } = useMemo(
+    () => groupMemories(lib.data.conversations),
+    [lib.data.conversations],
+  );
+  // El último trabajo del grupo puede terminar durante la sincronización.
+  if (filter !== "all" && !groups[filter].length) setFilter("all");
+  const pending = useMemo(() => {
+    let count = 0;
+    for (const memory of groups.all)
+      for (const claim of memory.claims)
+        if (claim.certainty !== "confirmed") count++;
+    return count;
+  }, [groups]);
+  const { list, state } = useMemo(
+    () => memoryResults(groups, filter, query, lib.index.matchesMemory),
+    [groups, filter, query, lib.index],
   );
   return (
-    <Screen>
+    <Screen
+      list={{
+        data: list,
+        keyExtractor: (memory) => memory.id,
+        renderItem: renderMemory,
+        ListFooterComponent: lib.demo ? null : (
+          <Button
+            secondary
+            label="Actualizar recuerdos"
+            icon="refresh-cw"
+            onPress={() => void lib.run(lib.refresh)}
+          />
+        ),
+      }}
+    >
       <View style={{ gap: 12 }}>
         <View style={[styles.row, { justifyContent: "space-between" }]}>
           <Copy kind="title">Tus recuerdos</Copy>
@@ -61,11 +88,7 @@ export default function Memories() {
           placeholderTextColor={colors.muted}
         />
         <View style={[styles.row, { gap: 8, flexWrap: "wrap" }]}>
-          {[
-            ["all", "Todos"],
-            ["ready", "Guardados"],
-            ["processing", "Procesando"],
-          ].map(([key, label]) => (
+          {filters.map(([key, label]) => (
             <Pressable
               key={key}
               accessibilityRole="button"
@@ -87,25 +110,50 @@ export default function Memories() {
                   color: filter === key ? "white" : colors.primary,
                 }}
               >
-                {label}
+                {label} ({groups[key].length})
               </Copy>
             </Pressable>
           ))}
         </View>
       </View>
-      {list.map((c) => (
-        <MemoryCard key={c.id} memory={c} />
-      ))}
-      {!list.length && (
+      {state === "noFailures" && (
+        <Copy kind="small">No hay recuerdos con errores de análisis.</Copy>
+      )}
+      {!!query.trim() && list.length > 0 && (
+        <Copy kind="small" accessibilityLiveRegion="polite">
+          {list.length === 1 ? "1 resultado" : list.length + " resultados"}
+        </Copy>
+      )}
+      {state === "noMatch" && (
         <Empty
-          title={
-            query ? "No encontramos ese recuerdo" : "Cada voz merece quedarse"
+          title="No encontramos ese recuerdo"
+          text="Prueba con otra palabra o borra la búsqueda."
+          action={
+            <Button
+              label="Borrar búsqueda"
+              icon="x"
+              onPress={() => setQuery("")}
+            />
           }
-          text={
-            query
-              ? "Prueba con otra palabra."
-              : "Empieza con una charla sencilla. Los recuerdos aparecerán aquí."
+        />
+      )}
+      {state === "filtered" && (
+        <Empty
+          title="No hay coincidencias con este filtro"
+          text="Hay recuerdos que coinciden con tu búsqueda en otros grupos."
+          action={
+            <Button
+              label="Quitar filtro"
+              icon="x"
+              onPress={() => setFilter("all")}
+            />
           }
+        />
+      )}
+      {state === "empty" && (
+        <Empty
+          title="Todavía no tienes recuerdos"
+          text="Empieza con una charla sencilla. Los recuerdos aparecerán aquí."
           action={
             <Button
               label="Grabar una conversación"
@@ -113,14 +161,6 @@ export default function Memories() {
               onPress={() => void lib.run(lib.start)}
             />
           }
-        />
-      )}
-      {!lib.demo && (
-        <Button
-          secondary
-          label="Actualizar recuerdos"
-          icon="refresh-cw"
-          onPress={() => void lib.run(lib.refresh)}
         />
       )}
     </Screen>

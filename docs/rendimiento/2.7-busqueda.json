@@ -1,0 +1,152 @@
+{
+  "samples": 20,
+  "warmup": 4,
+  "keystrokes": 11,
+  "unit": "ms",
+  "node": "v26.12.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "results": [
+    {
+      "profile": "small",
+      "volume": {
+        "memories": 10,
+        "people": 20,
+        "links": 19,
+        "events": 10,
+        "longAudio": 1,
+        "seconds": 2340,
+        "audioBytes": 37440440,
+        "segments": 234,
+        "documents": 2,
+        "documentBytes": 36,
+        "corrections": 2,
+        "excluded": 1
+      },
+      "metrics": {
+        "warmTyping": {
+          "median": 0.012417,
+          "p95": 0.017834
+        },
+        "indexedTyping": {
+          "median": 0.059624,
+          "p95": 0.069125
+        },
+        "scanTyping": {
+          "median": 0.097563,
+          "p95": 0.205167
+        },
+        "repeat": {
+          "median": 0.001646,
+          "p95": 0.003292
+        },
+        "first": {
+          "median": 0.047041,
+          "p95": 0.055083
+        },
+        "scan": {
+          "median": 0.007916,
+          "p95": 0.01225
+        },
+        "empty": {
+          "median": 0.000542,
+          "p95": 0.001084
+        }
+      }
+    },
+    {
+      "profile": "medium",
+      "volume": {
+        "memories": 100,
+        "people": 200,
+        "links": 199,
+        "events": 100,
+        "longAudio": 2,
+        "seconds": 9480,
+        "audioBytes": 151684400,
+        "segments": 948,
+        "documents": 20,
+        "documentBytes": 378,
+        "corrections": 20,
+        "excluded": 10
+      },
+      "metrics": {
+        "warmTyping": {
+          "median": 0.097875,
+          "p95": 0.373708
+        },
+        "indexedTyping": {
+          "median": 0.293042,
+          "p95": 0.380458
+        },
+        "scanTyping": {
+          "median": 0.385916,
+          "p95": 0.632708
+        },
+        "repeat": {
+          "median": 0.009666,
+          "p95": 0.012959
+        },
+        "first": {
+          "median": 0.196563,
+          "p95": 0.253333
+        },
+        "scan": {
+          "median": 0.035042,
+          "p95": 0.052209
+        },
+        "empty": {
+          "median": 0.000396,
+          "p95": 0.00075
+        }
+      }
+    },
+    {
+      "profile": "large",
+      "volume": {
+        "memories": 500,
+        "people": 1000,
+        "links": 999,
+        "events": 500,
+        "longAudio": 10,
+        "seconds": 47400,
+        "audioBytes": 758422000,
+        "segments": 4740,
+        "documents": 100,
+        "documentBytes": 1978,
+        "corrections": 100,
+        "excluded": 50
+      },
+      "metrics": {
+        "warmTyping": {
+          "median": 0.433312,
+          "p95": 0.447166
+        },
+        "indexedTyping": {
+          "median": 1.351417,
+          "p95": 1.775666
+        },
+        "scanTyping": {
+          "median": 1.745979,
+          "p95": 2.265583
+        },
+        "repeat": {
+          "median": 0.048146,
+          "p95": 0.060333
+        },
+        "first": {
+          "median": 0.946292,
+          "p95": 1.339167
+        },
+        "scan": {
+          "median": 0.157166,
+          "p95": 0.177625
+        },
+        "empty": {
+          "median": 0.00048,
+          "p95": 0.0015
+        }
+      }
+    }
+  ]
+}

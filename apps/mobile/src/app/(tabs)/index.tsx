@@ -1,3 +1,4 @@
+import { RecordingNotice } from "../../components/RecordingNotice";
 import { assistantName, followSeconds } from "../../lib/voice-dialogue";
 import { wakePhrase } from "../../lib/wake-phrase";
 import { useState } from "react";
@@ -55,6 +56,7 @@ export default function Home() {
     return (
       <Screen title="Consultas por voz">
         <Copy kind="heading">¿Usar también esta conversación?</Copy>
+        <RecordingNotice />
         <Copy>
           Si todos están de acuerdo, Origins puede recordar lo que vayáis
           contando. Para hacerlo, enviará partes de la charla a ElevenLabs para
@@ -62,8 +64,8 @@ export default function Home() {
           cuota de IA.
         </Copy>
         <Copy kind="small">
-          Al terminar, Origins borra ese texto. La grabación se guarda según tus
-          ajustes.
+          Al terminar se borra el texto temporal de la charla. Las preguntas y
+          respuestas que se oigan pueden quedar en la grabación.
         </Copy>
         <Copy kind="small">
           Elijas lo que elijas, ElevenLabs recibe el audio de las preguntas y el
@@ -224,6 +226,7 @@ export default function Home() {
             )}
           </>
         )}
+        <RecordingNotice />
         <View
           style={{
             alignSelf: "center",
@@ -286,7 +289,7 @@ export default function Home() {
         </Pressable>
         {!lib.demo && mode === "listen" && !lib.preferences.autoSend && (
           <Copy kind="small">
-            El audio se guardará aquí hasta que decidas enviarlo.
+            La grabación completa se queda aquí hasta que la envíes. Las consultas de voz usan conexión mientras estén activas.
           </Copy>
         )}
         {!lib.demo && mode === "interview" && (

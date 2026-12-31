@@ -99,7 +99,7 @@ export function FamilyExplorer({
 }: ExplorerProps & { graph: FamilyGraph; demo: boolean }) {
   const { palette } = useDevice();
   const [mode, setMode] = useState<Mode>();
-  const { user } = useLibrary();
+  const { user, index } = useLibrary();
   const { reduced } = useDevice();
   const wide = useWindowDimensions().width >= 640;
   const inferred = graph.childrenWithInferredParents ?? [];
@@ -110,17 +110,15 @@ export function FamilyExplorer({
   const [target, setTarget] = useState("");
   const [limit, setLimit] = useState(6);
   const route = useMemo(
-    () => (target ? familyRoute(data, start, target) : []),
-    [start, target, data],
+    () => (target ? familyRoute(data, start, target, index) : []),
+    [start, target, data, index],
   );
-  const name = (id: string) => data.people.find((p) => p.id === id)?.name;
-  const list = data.people.filter(
-    (p) =>
-      (mode !== "route" || p.id !== start) &&
-      normalizeName([p.name, ...p.aliases].join(" ")).includes(
-        normalizeName(query),
-      ),
-  );
+  const name = (id: string) => index.people.get(id)?.name;
+  const term = normalizeName(query);
+  const list = mode === "route" && !target
+    ? data.people.filter(p => p.id !== start &&
+        (!term || normalizeName([p.name, ...p.aliases].join(" ")).includes(term)))
+    : [];
   const open = (m: typeof mode) => {
     setMode(m);
     setLimit(6);
@@ -341,10 +339,7 @@ export function FamilyExplorer({
                         key={p.id}
                         label={
                           [p.name, ...p.aliases].join(" · ") +
-                          (data.people.some(
-                            (other) =>
-                              other.id !== p.id && other.name === p.name,
-                          )
+                          (index.duplicateNames.has(p.name)
                             ? " · " + p.id.slice(-6)
                             : "")
                         }
