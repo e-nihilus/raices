@@ -215,8 +215,12 @@ test("el cruce rechaza citas inventadas, una sola conversación y propuestas sin
 
 test("el cliente de IA cruza las conversaciones y verifica sin dar por buena la primera respuesta", async (t) => {
   const { db } = await fixture(t);
-  await db.all("INSERT INTO app_users VALUES('f','fixture','fixture','test','2026')");
-  await db.all("INSERT INTO account_preferences(user_id,ai_consent) VALUES('f','v1')");
+  await db.all(
+    "INSERT INTO app_users VALUES('f','fixture','fixture','test','2026')",
+  );
+  await db.all(
+    "INSERT INTO account_preferences(user_id,ai_consent) VALUES('f','v1')",
+  );
   const original = globalThis.fetch,
     key = process.env.OPENAI_API_KEY;
   t.after(() => {
@@ -266,4 +270,28 @@ test("el cliente de IA cruza las conversaciones y verifica sin dar por buena la 
   await processRebuild(db);
   assert.deepEqual(requests, ["family_connections", "verified_connections"]);
   assert.equal((await reviewTree(db, "f")).proposals.length, 1);
+});
+
+test("una reconstrucción con plazo vencido se recupera sin publicar dos veces", async (t) => {
+  const { db, run } = await fixture(t);
+  await db.all(
+    "UPDATE tree_rebuilds SET status='running',lease_until='2999-01-01T00:00:00.000Z'",
+  );
+  assert.equal(
+    await processRebuild(db, undefined, async () => [link], verify),
+    false,
+  );
+  await db.all(
+    "UPDATE tree_rebuilds SET lease_until='2000-01-01T00:00:00.000Z'",
+  );
+  const result = await run();
+  assert.equal(result.pending, 0);
+  assert.equal(result.failed, 0);
+  assert.equal(result.proposals.length, 1);
+  assert.equal(
+    await processRebuild(db, undefined, async () => [link], verify),
+    false,
+  );
+  assert.deepEqual((await reviewTree(db, "f")).proposals, result.proposals);
+  assert.deepEqual(await db.all("SELECT id FROM claims"), []);
 });

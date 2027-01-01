@@ -1,6 +1,7 @@
+import { useDevice } from "../state/DevicePreferences";
 import { useState } from "react";
 import { View } from "react-native";
-import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
+import { Field as TextInput , Button, Card, Copy } from "./ui";
 import { profilePieces } from "@raices/shared";
 import { request, exportLegacy } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
@@ -20,6 +21,7 @@ type LegacyData = {
 };
 export function Legacy({ person }: { person: string }) {
   const lib = useLibrary();
+  const { palette } = useDevice();
   const [state, set] = useState<LegacyData>();
   const [today] = useState(Date.now);
   const [busy, working] = useState(false);
@@ -163,7 +165,7 @@ export function Legacy({ person }: { person: string }) {
                 autoCapitalize="none"
                 style={{
                   minHeight: 46,
-                  borderColor: colors.primary,
+                  borderColor: palette.primary,
                   borderWidth: 1,
                   padding: 10,
                   borderRadius: 10,

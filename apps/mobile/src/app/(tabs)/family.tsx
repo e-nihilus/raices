@@ -1,9 +1,10 @@
 import { useTreePerspective } from "../../state/TreePerspective";
-import {preference} from "../../lib/preferences";
-import {useState} from "react";
-import { View, useWindowDimensions } from "react-native";
-import { router, type Href } from "expo-router";
-import { Button, Copy, Empty, Screen } from "../../components/ui";
+import { preference } from "../../lib/preferences";
+import { useState } from "react";
+import { useWindowDimensions } from "react-native";
+import { router } from "expo-router";
+import { Button, Copy, Empty, Screen, colors } from "../../components/ui";
+import { FamilyQuickActions } from "../../components/FamilyActions";
 import { FamilyTreeMap } from "../../components/FamilyTreeMap";
 import { ReferencePerson } from "../../components/ManualFamily";
 import { useLibrary } from "../../state/LibraryProvider";
@@ -14,68 +15,62 @@ function openPerson(id: string) {
 
 export default function Family() {
   const compact = useWindowDimensions().width < 560;
-  const { data, index, preferences, demo,user, recording, syncState, refresh } = useLibrary();
+  const { data, index, preferences, demo, user, syncState, refresh } =
+    useLibrary();
   const [retrying, setRetrying] = useState(false);
 
   const { center, setCenter, perspectiveId } = useTreePerspective();
   const focus = index.people.has(center) ? center : "";
   const start =
-    focus || perspectiveId ||
+    focus ||
+    perspectiveId ||
     (demo ? "demo-elena" : data.referencePersonId) ||
     data.people[0]?.id;
   return (
     <Screen wide={data.people.length > 0}>
-      <View
+      <Copy
+        kind="title"
         style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 8,
+          color: colors.primary,
+          fontSize: compact ? 26 : 34,
+          lineHeight: compact ? 34 : 41,
         }}
       >
-        <Copy
-          kind="title"
-          style={{
-            color: "#244938",
-            fontSize: compact ? 26 : 34,
-            lineHeight: compact ? 34 : 41,
-          }}
-        >
-          Árbol familiar
-        </Copy>
-        {!demo && data.people.length > 0 && (
-          <Button
-            label={compact ? "Editar con voz" : "Editar árbol con voz"}
-            icon="mic"
-            disabled={recording}
-            style={{
-              minHeight: 48,
-              paddingVertical: 9,
-              paddingHorizontal: compact ? 13 : 22,
-            }}
-            onPress={() => router.push("/voice-tree" as Href)}
-          />
-        )}
-      </View>
-      {!demo && !!user && data.conversations.filter(c=>c.status==="ready"&&c.segments.length).length>1 && (
-        <Button secondary label="Revisar parentescos entre conversaciones" icon="git-branch" onPress={()=>router.push(preference("tree"))}/>
+        Árbol familiar
+      </Copy>
+      {!demo && data.people.length > 0 && <FamilyQuickActions />}
+      {!demo && syncState === "pending" && (
+        <Copy>Actualizando el árbol y tu ficha…</Copy>
       )}
-      {!demo && syncState === "pending" && <Copy>Actualizando el árbol y tu ficha…</Copy>}
       {!demo && syncState === "failed" && (
         <>
-          <Copy>Falta comprobar tu ficha y los parentescos con el servidor.</Copy>
-          <Button secondary disabled={retrying} label={retrying ? "Actualizando…" : "Reintentar sincronización"}
+          <Copy>No se han podido actualizar tu ficha y los parentescos.</Copy>
+          <Button
+            secondary
+            disabled={retrying}
+            label={retrying ? "Actualizando…" : "Volver a actualizar"}
             onPress={() => {
               setRetrying(true);
-              void refresh().catch(() => {}).finally(() => setRetrying(false));
-            }} />
+              void refresh()
+                .catch(() => {})
+                .finally(() => setRetrying(false));
+            }}
+          />
         </>
       )}
-      {!demo && syncState === "ready" && !data.people.length && <ReferencePerson />}
-      {!demo && syncState === "ready" && data.people.length > 0 && !data.referencePersonId && (
-        <Button secondary label="Elegir mi ficha de referencia" onPress={()=>router.push(preference("reference"))}/>
+      {!demo && syncState === "ready" && !data.people.length && (
+        <ReferencePerson />
       )}
+      {!demo &&
+        syncState === "ready" &&
+        data.people.length > 0 &&
+        !data.referencePersonId && (
+          <Button
+            secondary
+            label="Mi lugar en el árbol"
+            onPress={() => router.push(preference("reference"))}
+          />
+        )}
       {data.people.length > 0 && (
         <FamilyTreeMap
           key={JSON.stringify([preferences.treeView, data.referencePersonId])}
@@ -95,7 +90,14 @@ export default function Family() {
           conversaciones o documentos.
         </Copy>
       )}
-      {!!user&&!demo&&!data.people.length&&<Button secondary icon="users" label="Familia y conexiones" onPress={()=>router.push(preference("connections"))}/>}
+      {!!user && !demo && !data.people.length && (
+        <Button
+          secondary
+          icon="users"
+          label="Familia y conexiones"
+          onPress={() => router.push(preference("connections"))}
+        />
+      )}
       {!data.people.length && (
         <Empty
           title="Las historias nos conectan"

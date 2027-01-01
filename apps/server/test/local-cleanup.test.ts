@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   localCleanup,
+  deferralsKey,
+  questionsKey,
+  archiveHistoryKey,
+  decisionsKey,
+  mapKey,
+  chapterPrefix,
+  planPrefix,
   draftKey,
   takeKey,
   libraryKey,
@@ -30,7 +37,15 @@ function fixture() {
       JSON.stringify({ id: user, clips, history: ["prueba"] }),
     );
     values.set("origins-favorites-v1/" + user, '["recuerdo"]');
+    values.set(questionsKey(user), "[]");
+    values.set(archiveHistoryKey(user), "[]");
+    values.set(decisionsKey(user), "[]");
+    values.set(mapKey(user), "{}");
+    values.set(chapterPrefix(user) + "test", "{}");
+    values.set(planPrefix(user) + "test", "{}");
+    values.set(deferralsKey(user), '["dato"]');
     values.set("origins-skipped-v1/" + user, "[]");
+    values.set("origins-playback-v1/" + user + "/r/mix", "12");
     values.set("origins-history-pilot-v1/" + user + "/1", "{}");
     values.set(watchPrefix + user, "receipt-" + user);
   }
@@ -77,7 +92,23 @@ test("baja interrumpida y reanudada sin sesión, sin borrar otra cuenta", async 
     ["B/answer1", "B/answer2", "B/answer3", "B/ready", "B/local"],
   );
   assert.deepEqual([...locks], ["B"]);
-  assert.equal(values.size, 7);
+  assert.equal(values.size, 15);
+  assert(values.has(archiveHistoryKey("B")));
+  assert(values.has(mapKey("B")));
+  assert(!values.has(mapKey("A")));
+  assert(values.has(decisionsKey("B")));
+  assert(!values.has(archiveHistoryKey("A")));
+  assert(!values.has(decisionsKey("A")));
+  assert(values.has(chapterPrefix("B") + "test"));
+  assert(values.has(planPrefix("B") + "test"));
+  assert(!values.has(chapterPrefix("A") + "test"));
+  assert(!values.has(planPrefix("A") + "test"));
+  assert(values.has(questionsKey("B")));
+  assert(!values.has(questionsKey("A")));
+  assert(values.has(deferralsKey("B")));
+  assert(!values.has(deferralsKey("A")));
+  assert(values.has("origins-playback-v1/B/r/mix"));
+  assert(!values.has("origins-playback-v1/A/r/mix"));
   assert(values.has("origins-favorites-v1/B"));
   assert(!values.has("origins-favorites-v1/A"));
   assert(values.has(draftKey("B")) && values.has("origins-device-v1"));
@@ -120,6 +151,7 @@ test("tres respuestas, limpieza interrumpida y nuevo borrador independiente", as
 test("la limpieza de caché reconoce solo nombres de exportación propios", () => {
   for (const name of [
     "origins-recuerdos.json",
+    "origins-6ab5a552-e126-4bbd-904d-297599113d71.html",
     "origins-legado-123.tar",
     "origins-source-456",
     "origins-123.zip",
@@ -325,8 +357,16 @@ test("borrar la copia web de A cierra la sesión sin dar de baja la cuenta ni to
     takeKey("A"),
     watchPrefix + "A",
     "origins-favorites-v1/A",
+    deferralsKey("A"),
+    questionsKey("A"),
+    archiveHistoryKey("A"),
+    decisionsKey("A"),
+    mapKey("A"),
+    chapterPrefix("A") + "test",
+    planPrefix("A") + "test",
     "origins-skipped-v1/A",
     "origins-history-pilot-v1/A/1",
+    "origins-playback-v1/A/r/mix",
   ])
     assert(!values.has(key));
   assert(values.has("origins-device-v1"));

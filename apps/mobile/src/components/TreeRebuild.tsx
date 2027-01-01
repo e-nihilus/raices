@@ -58,7 +58,7 @@ export function TreeRebuild() {
   return (
     <>
       <Card>
-        <Copy kind="heading">Reconstruir el árbol</Copy>
+        <Copy kind="heading">Revisar vínculos familiares</Copy>
         <Copy>
           Cada nueva grabación procesada se compara con las transcripciones
           anteriores de tu familia. Revisa las citas antes de añadir un

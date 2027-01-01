@@ -19,13 +19,20 @@ import {
 } from "./ui";
 import { preference } from "../lib/preferences";
 import { useLibrary } from "../state/LibraryProvider";
+import { FamilyEditPicker } from "./FamilyActions";
 import { FamilyDetails } from "./FamilyDetails";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { normalizeName, type Library, type FamilyGraph } from "@raices/shared";
 import { familyRoute } from "../lib/family-route";
 
+import { TreeViewOptions } from "./TreeViewOptions";
+import type { TreeFilter } from "../lib/tree-views";
+
 const titles = {
+  personal: "Editar ficha",
+  matches: "Fusionar fichas",
+  views: "Vistas del árbol",
   tools: "Herramientas del árbol",
   route: "Recorrido entre personas",
   details: "Vínculos y filiaciones",
@@ -50,7 +57,7 @@ export function Tool({
   label: string;
   onPress: () => void;
   count?: number;
-  showLabel?: boolean;
+  showLabel?: boolean | string;
 }) {
   const { palette } = useDevice();
   return (
@@ -68,7 +75,7 @@ export function Tool({
           paddingHorizontal: showLabel ? 12 : 8,
           borderRadius: 10,
           borderWidth: 1,
-          borderColor: count ? "#efd6b8" : palette.line,
+          borderColor: count ? palette.warning : palette.line,
           backgroundColor: count ? palette.warm : palette.card,
           opacity: pressed ? 0.65 : 1,
         },
@@ -77,14 +84,18 @@ export function Tool({
       <Icon
         name={icon}
         size={18}
-        color={count ? colors.terra : colors.primary}
+        color={count ? colors.warning : colors.primary}
       />
       {count !== undefined && (
-        <Copy kind="label" style={{ color: colors.terra }}>
+        <Copy kind="label" style={{ color: colors.warning }}>
           {count}
         </Copy>
       )}
-      {showLabel && <Copy kind="small">{label}</Copy>}
+      {showLabel && (
+        <Copy kind="small">
+          {typeof showLabel === "string" ? showLabel : label}
+        </Copy>
+      )}
     </Pressable>
   );
 }
@@ -95,8 +106,10 @@ export function FamilyExplorer({
   focus,
   change,
   graph,
+  filter,
+  show,
   demo,
-}: ExplorerProps & { graph: FamilyGraph; demo: boolean }) {
+}: ExplorerProps & { graph: FamilyGraph; demo: boolean; filter: TreeFilter; show: (value: TreeFilter | string) => void }) {
   const { palette } = useDevice();
   const [mode, setMode] = useState<Mode>();
   const { user, index } = useLibrary();
@@ -110,14 +123,14 @@ export function FamilyExplorer({
   const [target, setTarget] = useState("");
   const [limit, setLimit] = useState(6);
   const route = useMemo(
-    () => (target ? familyRoute(data, start, target, index) : []),
-    [start, target, data, index],
+    () => (target ? familyRoute(data, start, target, demo ? undefined : index) : []),
+    [start, target, data, index, demo],
   );
-  const name = (id: string) => index.people.get(id)?.name;
+  const name = index.personName;
   const term = normalizeName(query);
   const list = mode === "route" && !target
     ? data.people.filter(p => p.id !== start &&
-        (!term || normalizeName([p.name, ...p.aliases].join(" ")).includes(term)))
+        (!term || normalizeName([p.name, ...p.aliases].join(" ")).includes(term) || normalizeName(index.personOption(p.id)).includes(term)))
     : [];
   const open = (m: typeof mode) => {
     setMode(m);
@@ -145,14 +158,11 @@ export function FamilyExplorer({
           onPress={() => open("reviews")}
         />
       )}
-      {((user && !demo) ||
-        data.people.length > 1 ||
-        focus ||
-        !!data.relationships?.length) && (
+      {(!demo || data.people.length > 1 || !!focus || !!data.relationships?.length) && (
         <Tool
           icon="sliders"
           label="Herramientas"
-          showLabel={wide}
+          showLabel={wide || !demo}
           onPress={() => open("tools")}
         />
       )}
@@ -191,7 +201,7 @@ export function FamilyExplorer({
               }}
             >
               <View style={styles.row}>
-                {(mode === "route" || mode === "details") && (
+                {(mode !== "tools" && mode !== "reviews") && (
                   <Tool
                     icon="arrow-left"
                     label="Volver a herramientas"
@@ -208,9 +218,30 @@ export function FamilyExplorer({
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ gap: 10, paddingBottom: 4 }}
               >
+                {mode === "views" && (
+                  <TreeViewOptions people={data.people} graph={graph} start={start} filter={filter}
+                    apply={value => {close();show(value);}} />
+                )}
+                {!demo && (mode === "personal" || mode === "matches") && (
+                  <FamilyEditPicker section={mode} close={close} />
+                )}
                 {mode === "tools" && (
                   <>
-                    <Copy kind="small">Explorar desde {name(start)}</Copy>
+                    {!demo && (
+                      <>
+                        <Copy kind="label">Editar el árbol</Copy>
+                        <Button secondary icon="edit-3" label="Editar ficha" onPress={() => open("personal")} />
+                        <Button secondary icon="git-merge" label="Fusionar fichas" onPress={() => open("matches")} />
+                        {!!user && (
+                          <Button secondary icon="git-branch" label="Revisar vínculos familiares" onPress={() => {
+                            close();
+                            router.push(preference("tree"));
+                          }} />
+                        )}
+                      </>
+                    )}
+                    <Copy kind="label">Explorar desde {name(start)}</Copy>
+                    <Button secondary icon="layers" label="Vistas del árbol" onPress={() => open("views")} />
                     {data.people.length > 1 && (
                       <Button
                         secondary
@@ -227,8 +258,17 @@ export function FamilyExplorer({
                         onPress={() => open("details")}
                       />
                     )}
+                    {!!focus && (
+                      <Button
+                        secondary
+                        icon="crosshair"
+                        label="Restaurar vista inicial"
+                        onPress={() => center("")}
+                      />
+                    )}
                     {!!user && !demo && (
                       <>
+                        <Copy kind="label">Familia y conexiones</Copy>
                         <Button
                           secondary
                           icon="inbox"
@@ -258,19 +298,12 @@ export function FamilyExplorer({
                         />
                       </>
                     )}
-                    {!!focus && (
-                      <Button
-                        secondary
-                        icon="crosshair"
-                        label="Restaurar vista inicial"
-                        onPress={() => center("")}
-                      />
-                    )}
                   </>
                 )}
                 {mode === "details" && (
                   <FamilyDetails
                     embedded
+                    personName={name}
                     people={data.people}
                     links={data.relationships ?? []}
                   />
@@ -322,7 +355,7 @@ export function FamilyExplorer({
                       placeholder="Nombre o alias"
                       style={{
                         minHeight: 46,
-                        borderColor: colors.primary,
+                        borderColor: palette.primary,
                         borderWidth: 1,
                         padding: 10,
                         borderRadius: 10,
@@ -337,12 +370,7 @@ export function FamilyExplorer({
                       <Button
                         secondary
                         key={p.id}
-                        label={
-                          [p.name, ...p.aliases].join(" · ") +
-                          (index.duplicateNames.has(p.name)
-                            ? " · " + p.id.slice(-6)
-                            : "")
-                        }
+                        label={index.personOption(p.id)}
                         onPress={() => setTarget(p.id)}
                       />
                     ))}
@@ -378,6 +406,9 @@ export function FamilyExplorer({
                         La ruta pasa por una pareja. Puede haber afinidad. Este
                         recorrido no demuestra ascendencia común.
                       </Copy>
+                    )}
+                    {!!route.length && (
+                      <Button icon="share-2" label="Mostrar solo este recorrido" onPress={() => {close();show(target);}} />
                     )}
                     {route.map((s, i) => (
                       <View key={s.to} style={{ gap: 6 }}>

@@ -63,6 +63,8 @@ export function createDatabase(file = resolve(dataDir, "raices.sqlite")): Sql {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
   db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  if (!db.prepare("PRAGMA table_info(document_context)").all().some(row => row.name === "approximate_date"))
+    db.exec("ALTER TABLE document_context ADD COLUMN approximate_date TEXT");
   for (const table of ["account_preferences", "conversations"]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === "keep_audio"))
       db.exec(`ALTER TABLE ${table} ADD COLUMN keep_audio INTEGER NOT NULL DEFAULT 1 CHECK (keep_audio IN (0,1))`);

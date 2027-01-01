@@ -28,6 +28,8 @@ export async function restart(browser, script, os, scenario) {
     if (scenario === "interview") {
       await boot("a", "cut");
       await page.evaluate(() => lib.setParticipantIds(["person"]));
+      await page.waitForFunction(() => lib.participantIds.length === 1);
+      await page.evaluate(() => lib.start("interview"));
       await click("Entrevista por turnos");
       await click("Interrumpir y responder");
       await click("Terminar y guardar entrevista");
@@ -35,6 +37,7 @@ export async function restart(browser, script, os, scenario) {
       await boot("b");
       assert.equal(await page.evaluate(() => lib.error), "");
       await boot("a");
+      await page.evaluate(() => lib.start("interview"));
       await click("Recuperar entrevista por turnos");
       await page.waitForFunction(() =>
         document.body.innerText.includes("1 respuesta grabada"),

@@ -1,4 +1,4 @@
-// macOS acoustic smoke test. Synthetic voices only. No account or network.
+// Portable detector checks and macOS acoustic smoke test. Synthetic voices only. No account or network.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,9 +8,28 @@ import {
   wakeDetector,
   wakePhrase,
 } from "../apps/mobile/src/lib/wake-phrase.ts";
-const { spectrum, listenForPhrase } = new Function(
-  wakeDetector + ";return {spectrum,listenForPhrase}",
+const { spectrum, listenForPhrase, profiles } = new Function(
+  wakeDetector + ";return {spectrum,listenForPhrase,profiles}",
 )();
+if (process.argv.includes("--synthetic")) {
+  // Regression only: these are the detector's own reference sequences.
+  const sequences = profiles.flat();
+  assert.ok(sequences.length > 0);
+  for (const sequence of sequences) {
+    assert.ok([...sequence, ...Array(10).fill(null)].some(listenForPhrase()));
+  }
+  for (const hz of [0, 440, 1000]) {
+    const scan = listenForPhrase();
+    const pcm = Float32Array.from(
+      { length: 160 },
+      (_, i) => 0.1 * Math.sin((2 * Math.PI * hz * i) / 8000),
+    );
+    for (let i = 0; i < 300; i++) assert.equal(scan(spectrum(pcm)), 0);
+  }
+  console.log(sequences.length, "referencias, silencio y tonos OK");
+  process.exit(0);
+}
+
 const voices = process.env.WAKE_UNSEEN
   ? [
       "Sandy (Español (España))",

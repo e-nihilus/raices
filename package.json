@@ -22,16 +22,20 @@
     "security:voice:mac": "cd apps/server && sh test-voice-macos.sh",
     "build:web": "npm run build:web -w @raices/mobile && node scripts/privacy-pages.cjs",
     "setup:local": "node scripts/setup-local.mjs",
-    "format": "prettier --write apps/mobile/src apps/server/src apps/server/test packages/shared/src docs README.md"
+    "format": "prettier --write apps/mobile/src apps/server/src apps/server/test packages/shared/src docs README.md",
+    "pretypecheck": "cd apps/mobile && EXPO_NO_DOTENV=1 EXPO_OFFLINE=1 expo customize tsconfig.json && test -s .expo/types/router.d.ts",
+    "test:web": "node scripts/test-web.mjs",
+    "test:wake": "node --import tsx scripts/check-wake-phrase.mts --synthetic",
+    "test:wake:mac": "node --import tsx scripts/check-wake-phrase.mts",
+    "format:check": "node scripts/check-format.mjs apps/mobile/src apps/server/src apps/server/test packages/shared/src scripts .github",
+    "format:check:all": "prettier --check apps/mobile/src apps/server/src apps/server/test packages/shared/src scripts .github"
   },
   "devDependencies": {
+    "playwright-core": "1.61.1",
     "prettier": "^3.9.10"
   },
   "overrides": {
     "react-native-reanimated": "4.5.1",
     "react-native-worklets": "0.10.1"
-  },
-  "dependencies": {
-    "@supabase/server": "^1.9.1"
   }
 }

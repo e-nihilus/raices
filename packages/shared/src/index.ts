@@ -69,7 +69,9 @@ export const extractionSchema = z.object({
 });
 export type Extraction = z.infer<typeof extractionSchema>;
 export * from "./identity.ts";
+export * from "./aliases.ts";
 export type Person = {
+  aliasInfo?: import("./aliases.ts").AliasInfo[];
   matches?:import("./identity.ts").IdentityMatch[];
   id: string;
   name: string;
@@ -128,7 +130,7 @@ export type Conversation = {
   events: FamilyEvent[];
   bookmarks: number[];
   recordingNotes?: import("./recording-marks.ts").RecordingNote[];
-  highlights?: {start:number; title:string; marked:boolean}[];
+  highlights?: {start:number; title:string; marked:boolean; markedAt?:number}[];
   assistantRanges?: import("./recording-marks.ts").AssistantRange[];
   demo?: boolean;
   pendingPeople?: Person[];
@@ -215,7 +217,7 @@ export function createsAncestryCycle(parentsByChild: Map<string, Set<string>>, p
 }
 export type FamilyDocument = {
   processingRevision?: string;
-  author?:string; perspectiveId?:string; approvedIds?:string[];
+  approximateDate?: string; author?:string; perspectiveId?:string; approvedIds?:string[];
   media?: import("./media.ts").MediaSettings;
   identicalFiles?: string[];
   exclusions?:{kind:"person"|"relation";ordinal:number;label:string;reason:string}[];
@@ -384,3 +386,4 @@ export type TreeReview = {
     citations?:{conversationId:string;segmentId:string;title:string;start:number;speaker:string|null;quote:string}[];
   }[];
 };
+export * from "./person-book.ts";

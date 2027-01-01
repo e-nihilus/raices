@@ -1,7 +1,9 @@
+import { moments } from "./chapters";
 import type { Conversation, Library, Person } from "@raices/shared";
 import { displayDate, timeline, type TimelineEntry } from "./timeline";
 import type { libraryIndex } from "./library-index";
 
+export { moments };
 export type Order = "recorded" | "historical";
 export type Group = "none" | "period" | "person";
 export type Selection = {
@@ -15,16 +17,6 @@ export const unrestricted: Selection = {
   highlightsOnly: false,
 };
 
-export function moments(c: Conversation) {
-  return c.highlights?.length
-    ? c.highlights
-    : c.bookmarks.map((start) => ({
-        start,
-        title: "Momento marcado",
-        marked: true,
-      }));
-}
-
 export function selectMemories(
   list: readonly Conversation[],
   selection: Selection,
@@ -36,12 +28,12 @@ export function selectMemories(
     (c) =>
       (!person || c.participantIds?.includes(person)) &&
       (!favoritesOnly || favorites.has(c.id)) &&
-      (!highlightsOnly || !!(c.highlights?.length || c.bookmarks.length)),
+      (!highlightsOnly || moments(c).length > 0),
   );
 }
 
 export function interviewees(
-  list: readonly Conversation[],
+  list: readonly Pick<Conversation, "participantIds">[],
   people: ReadonlyMap<string, Person>,
 ) {
   const ids = new Set(list.flatMap((c) => c.participantIds ?? []));
@@ -57,8 +49,8 @@ export function historicalDates(
 ) {
   const dates = new Map<string, TimelineEntry>();
   for (const entry of timeline(data, undefined, index)) {
-    if (!entry.document && entry.year && !dates.has(entry.source))
-      dates.set(entry.source, entry);
+    const key = entry.document ? "document:" + entry.source : entry.source;
+    if (entry.year && !dates.has(key)) dates.set(key, entry);
   }
   return dates;
 }
@@ -74,33 +66,40 @@ function historyLabel(date?: TimelineEntry) {
   return displayDate(date) + caution;
 }
 
-type Row = {
+type Row<T> = {
   key: string;
-  memory: Conversation;
+  memory: T;
   heading?: string;
   date?: string;
 };
-export function organize(
-  list: readonly Conversation[],
+export function organize<
+  T extends Pick<Conversation, "id" | "participantIds" | "createdAt"> & {
+    approximateDate?: string;
+  },
+>(
+  list: readonly T[],
   group: Group,
   people: ReadonlyMap<string, Person>,
   person: string,
   dates?: ReadonlyMap<string, TimelineEntry>,
-): Row[] {
-  const sections = new Map<string, { label: string; rows: Row[] }>();
+): Row<T>[] {
+  const sections = new Map<string, { label: string; rows: Row<T>[] }>();
   const ordered = list.map((memory) => ({
     memory,
     recorded: Date.parse(memory.createdAt),
     date: dates?.get(memory.id),
+    approximateYear:
+      dates && memory.approximateDate?.match(/\b[12]\d{3}\b/)?.[0],
   }));
   ordered.sort(
     (a, b) =>
-      (a.date?.year ?? Infinity) - (b.date?.year ?? Infinity) ||
+      (a.date?.year ?? (Number(a.approximateYear) || Infinity)) -
+        (b.date?.year ?? (Number(b.approximateYear) || Infinity)) ||
       (a.date?.month ?? 13) - (b.date?.month ?? 13) ||
       (a.date?.day ?? 32) - (b.date?.day ?? 32) ||
       b.recorded - a.recorded,
   );
-  for (const { memory, date, recorded } of ordered) {
+  for (const { memory, date, recorded, approximateYear } of ordered) {
     const add = (id: string, label: string) => {
       let section = sections.get(id);
       if (!section) {
@@ -110,7 +109,11 @@ export function organize(
       section.rows.push({
         key: JSON.stringify([id, memory.id]),
         memory,
-        date: dates ? historyLabel(date) : undefined,
+        date: dates
+          ? !date && memory.approximateDate
+            ? "Fecha aproximada · " + memory.approximateDate
+            : historyLabel(date)
+          : undefined,
         heading: section.rows.length ? undefined : label,
       });
     };
@@ -123,9 +126,10 @@ export function organize(
       if (!ids.size) add("", "Sin participante identificado");
       for (const id of ids) add(id, people.get(id)!.name);
     } else if (group === "period") {
+      const year = date?.year ?? Number(approximateYear);
       const label = dates
-        ? date?.year
-          ? "Década de " + Math.floor(date.year / 10) * 10
+        ? year
+          ? "Década de " + Math.floor(year / 10) * 10
           : "Sin fecha histórica"
         : new Date(recorded).toLocaleDateString("es-ES", {
             month: "long",

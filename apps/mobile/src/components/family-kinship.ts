@@ -334,3 +334,11 @@ export function kinshipLabels(
     if (values.size === 1) labels.set(id, [...values][0]);
   return labels;
 }
+
+// Recognise complete kinship queries without treating "mi casa" as a relative.
+export function requestedKinship(term: string) {
+  const role = term.replace(/^mi /, "");
+  const base = role.replace(/ (materna|paterna|materno|paterno)$/, "");
+  if (explicit.has(base) || ["pareja", "conyuge", "expareja"].includes(role))
+    return role;
+}

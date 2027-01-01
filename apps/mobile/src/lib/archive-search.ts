@@ -46,7 +46,31 @@ export function candidatesFor(
   return more ? candidates : candidates.slice(0, 3);
 }
 
+type Reviewable = { certainty: string; evidence?: EvidenceInfo };
+function reviewFlags(claims: Reviewable[]) {
+  return {
+    ...(claims.some(
+      (c) =>
+        c.certainty === "pending" ||
+        (c.evidence?.annotated && c.evidence.review === "pending"),
+    ) && { pending: true }),
+    ...(claims.some(
+      (c) => c.certainty === "inferred" || c.evidence?.reasoning === "inferred",
+    ) && { inferred: true }),
+    ...(claims.some((c) => c.evidence?.reasoning === "hypothesis") && {
+      hypothesis: true,
+    }),
+    ...(claims.some((c) => c.certainty === "approximate") && {
+      approximate: true,
+    }),
+  };
+}
+
 export type Source = {
+  pending?: boolean;
+  inferred?: boolean;
+  hypothesis?: boolean;
+  approximate?: boolean;
   continuation?: Source;
   citation?: string;
   revised?: boolean;
@@ -82,7 +106,8 @@ export function searchArchive(data: Library, question: string) {
   const pending = q === "que historias siguen sin comprobar";
   const general = q === "que sabemos de nuestra familia";
   const intent = parseQuestion(q);
-  const branch = intent?.role === "rama" || /\b(rama|patern[ao]|matern[ao])\b/.test(q);
+  const branch =
+    intent?.role === "rama" || /\b(rama|patern[ao]|matern[ao])\b/.test(q);
   const role =
     branch || intent?.role === "event"
       ? undefined
@@ -203,16 +228,26 @@ export function searchArchive(data: Library, question: string) {
           !(next.voiceOverride?.inherit === false && !voice) &&
           next.start >= s.end &&
           next.start - s.end <= 2 &&
-          ((branch && /por parte de mi (?:padre|madre)[, ]*$/i.test(original) &&
-            /^(?:est[áa] |estaba |es )?mi (?:t[ií][oa]|prim[oa]|abuel[oa]) /i.test(tail)) ||
-           (intent?.role==="event" && /(?:nació|nacio|murió|murio|falleció|fallecio|se casó|se caso)(?: en)?\s*$/iu.test(original) &&
-             /^(?:en )?\d{4}(?:[.,!]|$| en )/u.test(tail)) ||
-           (role && / (?:es|era) (?:la |el )?(?:madre|padre|hij[oa]) de\s*$/iu.test(original) &&
-             /^\p{Lu}\p{L}+(?: \p{Lu}\p{L}+){0,3}[.]?$/u.test(tail))) &&
+          ((branch &&
+            /por parte de mi (?:padre|madre)[, ]*$/i.test(original) &&
+            /^(?:est[áa] |estaba |es )?mi (?:t[ií][oa]|prim[oa]|abuel[oa]) /i.test(
+              tail,
+            )) ||
+            (intent?.role === "event" &&
+              /(?:nació|nacio|murió|murio|falleció|fallecio|se casó|se caso)(?: en)?\s*$/iu.test(
+                original,
+              ) &&
+              /^(?:en )?\d{4}(?:[.,!]|$| en )/u.test(tail)) ||
+            (role &&
+              / (?:es|era) (?:la |el )?(?:madre|padre|hij[oa]) de\s*$/iu.test(
+                original,
+              ) &&
+              /^\p{Lu}\p{L}+(?: \p{Lu}\p{L}+){0,3}[.]?$/u.test(tail))) &&
           matches(original + " " + tail, false)
         ) {
           sources.push({
             ...base,
+            ...reviewFlags(claims),
             quote: original,
             segment: s.id,
             start: s.start,
@@ -230,6 +265,9 @@ export function searchArchive(data: Library, question: string) {
             ),
             continuation: {
               ...base,
+              ...reviewFlags(
+                item.claims.filter((c) => c.segmentId === next.id),
+              ),
               quote: tail,
               segment: next.id,
               start: next.start,
@@ -253,9 +291,13 @@ export function searchArchive(data: Library, question: string) {
         )
           sources.push({
             ...base,
+            ...reviewFlags(claims),
             quote: original,
             ...(s.origin === "baseline" && { baseline: true }),
-            ...(s.originalText != null && { revised: true, correctedQuote: s.text }),
+            ...(s.originalText != null && {
+              revised: true,
+              correctedQuote: s.text,
+            }),
             ...(claims.some(qualified) && { qualified: true }),
             ...(claims.some(disputed) && {
               disputed: true,
@@ -296,13 +338,17 @@ export function searchArchive(data: Library, question: string) {
           sources.push({
             ...base,
             document: true,
+            ...reviewFlags([c]),
             citation: c.id,
             quote: c.originalQuote ?? c.quote,
-            revised: c.originalQuote != null || c.originalStatement != null ||
+            revised:
+              c.originalQuote != null ||
+              c.originalStatement != null ||
               (item.originalText != null && !item.text.includes(c.quote)),
-            ...(c.originalQuote != null && item.text.includes(c.quote) && {
-              correctedQuote: c.quote,
-            }),
+            ...(c.originalQuote != null &&
+              item.text.includes(c.quote) && {
+                correctedQuote: c.quote,
+              }),
             disputed: disputed(c),
             qualified: qualified(c),
             confirmed: c.certainty === "confirmed",

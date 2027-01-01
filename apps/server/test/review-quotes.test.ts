@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { Library } from "@raices/shared";
-import { reviewQuotes } from "../../mobile/src/lib/review-quotes.ts";
+import {
+  reviewQuotes,
+  verifiedQuotes,
+} from "../../mobile/src/lib/review-quotes.ts";
 import { createDatabase } from "../src/db.ts";
 import { createApp } from "./legacy-fixture.ts";
 
@@ -47,6 +50,44 @@ test("sin procedencia, una biblioteca antigua distingue la cita disponible de un
       { label: "Cita corregida", text: corrected },
     ],
   );
+});
+
+test("una interpretación sin fuente literal nunca se publica como cita", () => {
+  const claim = { quote: "Conclusión", statement: "Conclusión" };
+  for (const source of [undefined, { text: "Otro relato" }, { text: "" }]) {
+    const result = verifiedQuotes(claim, source);
+    assert.deepEqual(result.quotes, []);
+    assert.ok(result.warning);
+  }
+  assert.deepEqual(verifiedQuotes({ quote: "  " }, { text: "  " }).quotes, []);
+});
+test("cada versión de la cita se contrasta con su propio texto", () => {
+  const claim = {
+    quote: corrected,
+    originalQuote: original,
+    quoteOrigin: "capture" as const,
+  };
+  const source = { text: corrected, originalText: original };
+  assert.deepEqual(verifiedQuotes(claim, source).quotes, reviewQuotes(claim));
+  const partial = verifiedQuotes(claim, { ...source, text: original });
+  assert.deepEqual(partial.quotes, [
+    { label: "Cita original", text: original },
+  ]);
+  assert.ok(partial.warning);
+  assert.deepEqual(
+    verifiedQuotes(claim, { text: original, originalText: corrected }).quotes,
+    [],
+  );
+});
+test("una cita documental migrada conserva su procedencia sin duplicarla", () => {
+  const result = verifiedQuotes(
+    { quote: original },
+    { text: "Acta. " + original, origin: "baseline" },
+  );
+  assert.deepEqual(result.quotes, [
+    { label: "Cita conservada al migrar el archivo", text: original },
+  ]);
+  assert.equal(result.warning, undefined);
 });
 
 test("la API de revisión cambia la afirmación sin sobrescribir las dos citas ni la transcripción", async () => {

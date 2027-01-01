@@ -289,17 +289,17 @@ export function ProfileEditor() {
     </>
   );
 }
-export function PersonPicker(props:
+export function PersonPicker(props: {people?: Person[]; showKinship?: boolean} & (
   | { select: (p: Person) => void }
   | { renderResult: (person: Person, label: string) => React.ReactNode }
-) {
-  const { data } = useLibrary();
+)) {
+  const { data, index } = useLibrary();
   const [query, search] = useState(""),
     [limit, more] = useState(8);
-  const list = data.people.filter((p) =>
-    normalizeName([p.name, ...p.aliases].join(" ")).includes(
-      normalizeName(query),
-    ),
+  const term = normalizeName(query);
+  const list = (props.people ?? data.people).filter((p) =>
+    !term || normalizeName([p.name, ...p.aliases].join(" ")).includes(term) ||
+    normalizeName(index.personOption(p.id, props.showKinship)).includes(term),
   );
   return (
     <>
@@ -314,13 +314,7 @@ export function PersonPicker(props:
         }}
       />
       {list.slice(0, limit).map((p) => {
-        const label = [
-          p.name,
-          ...p.aliases,
-          list.some((o) => o.id !== p.id && o.name === p.name)
-            ? p.id.slice(-6)
-            : "",
-        ].filter(Boolean).join(" · ");
+        const label = index.personOption(p.id, props.showKinship);
         return "renderResult" in props ? (
           <View key={p.id}>{props.renderResult(p, label)}</View>
         ) : (
@@ -360,7 +354,7 @@ export function ReferenceSettings() {
         body: JSON.stringify({ personId: selected.id }),
       });
       select(undefined);
-      setMessage("Ficha de referencia guardada.");
+      setMessage("Tu ficha se ha guardado.");
       await refresh().catch(() =>
         setMessage("Ficha guardada. Falta sincronizar el árbol."),
       );
@@ -377,8 +371,8 @@ export function ReferenceSettings() {
       <Card>
         <Copy kind="heading">{current?.name ?? "Elige tu ficha"}</Copy>
         <Copy kind="small">
-          Origins calcula los parentescos desde esta persona. Centrar la vista
-          en otro familiar no cambia esta selección.
+          Elige la ficha que te representa. Así podrás ver qué parentesco tiene
+          cada persona contigo. Ver el árbol desde otro familiar no cambia tu ficha.
         </Copy>
         {!!current && (
           <Button

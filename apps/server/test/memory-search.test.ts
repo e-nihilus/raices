@@ -216,6 +216,7 @@ test("selecciones de organización se cruzan con cada estado sin modificar los r
     busy = record("c", "Jaén");
   bad.status = "failed";
   busy.status = "extracting";
+  good.duration = 5;
   good.bookmarks = [4];
   bad.highlights = [{ title: "Inicio", marked: false, start: 0 }];
   const { groups } = groupMemories([good, bad, busy]);

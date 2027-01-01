@@ -47,7 +47,7 @@ type SearchableMemory = Pick<
 
 // Fold accents without rewriting every space in long transcripts. Keep
 // substring matching, including phrases spanning consecutive segments.
-function searchText(text: string) {
+export function searchText(text: string) {
   return text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

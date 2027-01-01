@@ -11,7 +11,8 @@ export function shareJson(text: string): Promise<void>;
 export function shareAudio(uri: string): Promise<void>;
 export function shareCopy(
   content: string,
-  kind: "clip" | "story",
+  kind: "clip" | "story" | "answer" | "book",
+  check?: () => void,
 ): Promise<void>;
 export function downloadLegacy(
   url: string,

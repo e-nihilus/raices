@@ -16,7 +16,7 @@ import {
 } from "../lib/device-preferences";
 import { scheduleReminder } from "../lib/reminders";
 
-import {light,night} from "../components/theme";
+import { light, paletteFor } from "../components/theme";
 const context = createContext({
   prefs: defaults,
   palette: light,
@@ -79,17 +79,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   }, []);
   const dark =
     prefs.theme === "dark" || (prefs.theme === "system" && system === "dark");
-  const base = dark ? night : light;
-  const palette = prefs.contrast
-    ? {
-        ...base,
-        ink: dark ? "#ffffff" : "#000000",
-        muted: dark ? "#fafffa" : "#15231a",
-        line: dark ? "#b8cdbf" : "#34483c",
-        primary: dark ? "#ccffdc" : "#103423",
-        terra: dark ? "#ffe3bd" : "#662b0c",
-      }
-    : base;
+  const palette = paletteFor(dark, prefs.contrast);
   async function save(patch: Partial<DevicePreferences>) {
     if (!loaded || lock.current) return;
     lock.current = true;

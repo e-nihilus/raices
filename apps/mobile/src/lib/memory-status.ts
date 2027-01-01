@@ -34,6 +34,49 @@ export function memoryStatus(c: Memory, uploadingIds: ReadonlySet<string>) {
   return { label, audio, action, uploading };
 }
 
+const recordingDate = new Intl.DateTimeFormat("es-ES", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+function spokenDuration(duration: number) {
+  if (!Number.isFinite(duration) || duration <= 0)
+    return "Duración desconocida";
+  if (duration < 1) return "Menos de un segundo";
+  const seconds = Math.floor(duration);
+  const unit = (value: number, name: string) =>
+    value ? value + " " + name + (value === 1 ? "" : "s") : "";
+  return [
+    unit(Math.floor(seconds / 3600), "hora"),
+    unit(Math.floor(seconds / 60) % 60, "minuto"),
+    unit(seconds % 60, "segundo"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export function memoryDescription(
+  memory: Pick<Conversation, "title" | "createdAt" | "duration">,
+  { label, audio }: ReturnType<typeof memoryStatus>,
+) {
+  const date = new Date(memory.createdAt);
+  return [
+    memory.title,
+    label,
+    Number.isFinite(date.getTime())
+      ? recordingDate.format(date)
+      : "Fecha desconocida",
+    spokenDuration(memory.duration),
+    audio,
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
 export function processingMessage(c: Memory, aiConfigured?: boolean) {
   switch (c.status) {
     case "local":

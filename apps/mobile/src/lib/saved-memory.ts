@@ -1,5 +1,7 @@
+import { audioReview } from "./audio-review";
 import {
   certaintyLabels,
+  normalizeName,
   type Conversation,
   type Person,
 } from "@raices/shared";
@@ -38,7 +40,7 @@ export function saveReceipt(
   };
 }
 
-export function savedResults(
+export function mentionedPeople(
   c: Conversation,
   byId: ReadonlyMap<string, Person>,
 ) {
@@ -49,27 +51,86 @@ export function savedResults(
     ids.add(link.fromId);
     ids.add(link.toId);
   }
-  const people = [...ids].flatMap((id) => byId.get(id) ?? []);
-  const doubts = new Set<string>();
-  for (const person of c.pendingPeople ?? [])
-    doubts.add("Persona por identificar · " + person.name);
+  return [...ids].flatMap((id) => byId.get(id) ?? []);
+}
+
+type Doubt = { label: string; section: "people" | "facts"; segment?: string };
+// The same uncertainty may appear both as a claim and as the event it supports.
+export function openDoubts(c: Conversation) {
+  const doubts = new Map<string, Doubt>();
+  if (c.status !== "ready") return [];
+  for (const p of c.pendingPeople ?? [])
+    doubts.set("person/" + p.id, {
+      section: "people",
+      label: "Persona por identificar · " + p.name,
+    });
+  const { reasons, voiceSegments } = audioReview(c);
+  const knownClaims = new Set(c.claims.map((claim) => claim.id));
+  for (const s of c.segments)
+    if (voiceSegments.has(s.id)) {
+      const label = s.speaker ?? "Voz";
+      doubts.set(
+        "voice/" + (s.voiceOverride && !s.voiceOverride.inherit ? s.id : label),
+        {
+          section: "people",
+          label: "Identificar a quien habla · " + label,
+          segment: s.id,
+        },
+      );
+    }
   for (const claim of c.claims) {
     const certainty =
       claim.evidence?.review === "contradictory"
         ? "contradictory"
         : claim.certainty;
-    if (certainty !== "confirmed")
-      doubts.add(certaintyLabels[certainty] + " · " + claim.statement);
+    const reason = reasons.get(claim.id);
+    if (!reason) continue;
+    const key = JSON.stringify([
+      "claim",
+      claim.personId,
+      normalizeName(claim.statement),
+    ]);
+    doubts.set(key, {
+      section: "facts",
+      label:
+        (certainty === "pending" ? reason : certaintyLabels[certainty]) +
+        " · " +
+        claim.statement,
+      segment: claim.segmentId,
+    });
   }
   for (const event of c.events) {
-    if (event.certainty !== "confirmed")
-      doubts.add(certaintyLabels[event.certainty] + " · " + event.description);
+    if (
+      event.certainty === "confirmed" ||
+      event.claimIds.some((id) => knownClaims.has(id))
+    )
+      continue;
+    const key = JSON.stringify([
+      "event",
+      [...event.personIds].sort(),
+      normalizeName(event.description),
+      event.year,
+      event.place,
+    ]);
+    doubts.set(key, {
+      section: "facts",
+      label: certaintyLabels[event.certainty] + " · " + event.description,
+    });
   }
+  return [...doubts.values()];
+}
+
+export function savedResults(
+  c: Conversation,
+  byId: ReadonlyMap<string, Person>,
+) {
+  const people = mentionedPeople(c, byId);
+  const doubts = openDoubts(c).map((row) => row.label);
   const questions = questionPool({ people, conversations: [c] }, 0)
     .filter((prompt) => prompt.id !== "childhood")
     .map((prompt) => prompt.text);
   if (!questions.length) {
-    if (doubts.size)
+    if (doubts.length)
       questions.push("¿Quién podría ayudarnos a contrastar estos datos?");
     else if (people.length)
       questions.push(`¿Qué otra historia recuerdas sobre ${people[0].name}?`);
@@ -79,5 +140,5 @@ export function savedResults(
   const moments = c.highlights?.length
     ? c.highlights
     : c.bookmarks.map((start) => ({ start, title: "Momento marcado" }));
-  return { people, doubts: [...doubts], questions, moments };
+  return { people, doubts, questions, moments };
 }

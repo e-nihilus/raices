@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Field as TextInput , Button, Card, Copy, colors } from "./ui";
+import { Field as TextInput , Button, Card, Copy } from "./ui";
 import {
   compareManuscript,
   reviewSavings,
@@ -9,7 +9,6 @@ import {
 const input = {
   minHeight: 46,
   borderWidth: 1,
-  borderColor: colors.primary,
   borderRadius: 10,
   padding: 10,
   fontSize: 16,

@@ -2,6 +2,19 @@
 // Never infer deletion from a missing session or an unsuccessful HTTP request.
 export const takePrefix = "origins-take-v1/";
 export const takeKey = (user: string) => takePrefix + user;
+export const chapterPrefix = (user: string) =>
+  "origins-chapters-v1/" + encodeURIComponent(user) + "/";
+export const chapterTitlesKey = (user: string, id: string) =>
+  chapterPrefix(user) + encodeURIComponent(id);
+export const planPrefix = (user: string) =>
+  "origins-plan-v1/" + encodeURIComponent(user) + "/";
+export const archiveHistoryKey = (user: string) =>
+  "origins-archive-history-v1/" + user;
+export const mapKey = (user: string) => "origins-map-v1/" + user;
+export const decisionsKey = (user: string) => "origins-decisions-v1/" + user;
+export const questionsKey = (user: string) => "origins-questions-v1/" + user;
+export const deferralsKey = (user: string) =>
+  "origins-deferred-claims-v1/" + user;
 export const favoritesKey = (user: string) => "origins-favorites-v1/" + user;
 export const draftKey = (user: string) => "origins-interview-v1/" + user;
 export const libraryKey = (user: string) => "raices-library-" + user + "-v1";
@@ -12,7 +25,7 @@ export const isManagedAudio = (relative: string) =>
     relative,
   );
 export const isExport = (name: string) =>
-  /^(?:origins-recuerdos\.json|origins-(?:legado-\d+\.tar|source-\d+|\d+\.(?:zip|mp3|txt)|[a-f0-9-]{36}\.(?:json|zip|tar|mp3|txt|part)))$/.test(
+  /^(?:origins-recuerdos\.json|origins-(?:legado-\d+\.tar|source-\d+|\d+\.(?:zip|mp3|txt)|[a-f0-9-]{36}\.(?:json|zip|tar|mp3|txt|html|part)))$/.test(
     name,
   );
 
@@ -60,9 +73,18 @@ export function localCleanup(
       draftKey(user),
       takeKey(user),
       favoritesKey(user),
+      deferralsKey(user),
+      questionsKey(user),
+      archiveHistoryKey(user),
+      decisionsKey(user),
+      mapKey(user),
       "origins-skipped-v1/" + user,
-      ...(await store.getAllKeys()).filter((k) =>
-        k.startsWith("origins-history-pilot-v1/" + user + "/"),
+      ...(await store.getAllKeys()).filter(
+        (k) =>
+          k.startsWith(chapterPrefix(user)) ||
+          k.startsWith(planPrefix(user)) ||
+          k.startsWith("origins-history-pilot-v1/" + user + "/") ||
+          k.startsWith("origins-playback-v1/" + encodeURIComponent(user) + "/"),
       ),
     ];
     const library = JSON.parse(

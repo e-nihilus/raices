@@ -1,3 +1,4 @@
+import { saveAliasInfo } from "./alias-info.ts";
 import type { Sql } from "./db.ts";
 
 // Replace complete words only: Pardo must never turn Pardos into Pardoss.
@@ -67,10 +68,12 @@ export async function correctFamilyWord(
   for (const person of people) {
     const aliases: string[] = JSON.parse(person.aliases);
     const updated = aliases.map(replace);
-    if (updated.some((alias, i) => alias !== aliases[i]))
+    if (updated.some((alias, i) => alias !== aliases[i])) {
       await tx.all("UPDATE people SET aliases=? WHERE id=?", [
         JSON.stringify(updated),
         person.id,
       ]);
+      await saveAliasInfo(tx, person.id, updated, "manual", aliases);
+    }
   }
 }

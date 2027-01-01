@@ -75,14 +75,20 @@ type Version = {
   segment?: string;
   approximate: boolean;
 };
-export function conflictingDates(data: Library, conversationId: string) {
+export function conflictingDates(data: Library, conversationId?: string) {
   const groups = new Map<
     string,
-    { name: string; fact: string; versions: Version[] }
+    { personId: string; name: string; fact: string; versions: Version[] }
   >();
+  const seen = new Set<string>();
   const names = new Map(data.people.map((p) => [p.id, p.name]));
   for (const item of [...data.conversations, ...(data.documents ?? [])]) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || !item.events.length) continue;
+    const claims = new Map(item.claims.map((c) => [c.id, c] as const));
+    const segments =
+      "segments" in item
+        ? new Map(item.segments.map((s) => [s.id, s]))
+        : undefined;
     for (const e of item.events) {
       if (e.personIds.length !== 1 || !e.year) continue;
       const name = names.get(e.personIds[0]);
@@ -95,12 +101,12 @@ export function conflictingDates(data: Library, conversationId: string) {
       if (!name || !fact) continue;
       const key = JSON.stringify([e.personIds[0], fact]);
       for (const id of e.claimIds) {
-        const c = item.claims.find((x) => x.id === id);
+        const c = claims.get(id);
         if (!c || (c.personId && c.personId !== e.personIds[0])) continue;
         const quote = c.originalQuote ?? c.quote;
         const seg =
           "segments" in item && "segmentId" in c
-            ? item.segments.find((x) => x.id === c.segmentId)
+            ? segments?.get(c.segmentId)
             : undefined;
         const text =
           "segments" in item
@@ -112,7 +118,17 @@ export function conflictingDates(data: Library, conversationId: string) {
           !clean(quote).split(" ").includes(String(e.year))
         )
           continue;
+        const identity = JSON.stringify([
+          key,
+          "segments" in item,
+          item.id,
+          id,
+          e.year,
+        ]);
+        if (seen.has(identity)) continue;
+        seen.add(identity);
         const group = groups.get(key) ?? {
+          personId: e.personIds[0],
           name,
           fact,
           versions: [] as Version[],
@@ -133,7 +149,8 @@ export function conflictingDates(data: Library, conversationId: string) {
   }
   return [...groups.values()].filter(
     (g) =>
-      g.versions.some((v) => !v.document && v.source === conversationId) &&
+      (conversationId === undefined ||
+        g.versions.some((v) => !v.document && v.source === conversationId)) &&
       new Set(g.versions.map((v) => v.year)).size > 1,
   );
 }

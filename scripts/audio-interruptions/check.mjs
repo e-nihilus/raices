@@ -49,6 +49,8 @@ async function run(os, flow, fault) {
     await wait(() => window.lib?.loaded);
     await page.evaluate(() => lib.setParticipantIds(["person"]));
     await wait(() => lib.participantIds.length === 1);
+    if (flow === "turns" || flow === "live")
+      await page.evaluate(() => lib.start("interview"));
     if (flow === "turns") {
       await click("Entrevista por turnos");
       await click("Interrumpir y responder");

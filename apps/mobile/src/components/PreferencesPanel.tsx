@@ -84,7 +84,7 @@ const panels = {
       key: "kinshipLabels",
       title: "Parentescos en las tarjetas",
       description:
-        "Muestra la relación de cada persona contigo a partir de tu ficha de referencia.",
+        "Muestra qué parentesco tiene cada persona contigo.",
       options: [
         [true, "Mostrar parentescos"],
         [false, "Ocultar parentescos"],

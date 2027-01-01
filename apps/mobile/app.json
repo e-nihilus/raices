@@ -28,6 +28,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Origins usa la cámara cuando decides fotografiar o escanear un documento.",
+          "photosPermission": "Elige las imágenes que quieras añadir al archivo familiar.",
+          "microphonePermission": "Origins necesita el micrófono para conservar tus conversaciones familiares."
+        }
+      ],
+      [
         "expo-audio",
         {
           "microphonePermission": "Origins necesita el micrófono para conservar tus conversaciones familiares.",

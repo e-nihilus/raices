@@ -52,7 +52,7 @@ export function NoteEditor() {
               },
             ]}
           >
-            <Icon name="plus" color="white" />
+            <Icon name="plus" color={palette.onAccent} />
           </Pressable>
         </View>
       ) : (

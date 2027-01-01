@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTreePerspective } from "../state/TreePerspective";
 import { useDevice } from "../state/DevicePreferences";
@@ -9,7 +15,7 @@ import { Button, Copy, Icon, styles } from "./ui";
 
 import { Tool } from "./FamilyExplorer";
 
-export function PerspectiveBar({ name }: { name: string }) {
+export function PerspectiveBar({ name }: { name?: string }) {
   const { ownId, viewFrom } = useTreePerspective();
   const { demo, preferences } = useLibrary();
   const { palette } = useDevice();
@@ -29,7 +35,9 @@ export function PerspectiveBar({ name }: { name: string }) {
           style={{ flexGrow: 1, flexBasis: 140 }}
           accessibilityLiveRegion="polite"
         >
-          Viendo el árbol desde {name}
+          {name
+            ? "Viendo el árbol desde " + name
+            : "Vista centrada en una ficha"}
         </Copy>
         <Button
           style={{
@@ -42,7 +50,7 @@ export function PerspectiveBar({ name }: { name: string }) {
           onPress={() => viewFrom()}
         />
       </View>
-      {!demo && !preferences.kinshipLabels && (
+      {name && !demo && !preferences.kinshipLabels && (
         <Copy kind="small">
           Las etiquetas de parentesco están desactivadas en tus preferencias.
         </Copy>
@@ -52,14 +60,17 @@ export function PerspectiveBar({ name }: { name: string }) {
 }
 
 export function TreeSearch({
+  onOpenPerson,
   onLocate,
   onRecenter,
 }: {
+  onOpenPerson: (id: string) => void;
   onLocate: (id: string) => void;
   onRecenter: () => void;
 }) {
   const { ownId, viewFrom, center, perspectiveId } = useTreePerspective();
   const { palette } = useDevice();
+  const { width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const actions = [
@@ -72,7 +83,7 @@ export function TreeSearch({
       },
     },
     {
-      label: "Cambiar perspectiva",
+      label: "Ver desde aquí",
       icon: "users",
       run(id: string) {
         if (!center && id === (perspectiveId || ownId)) onRecenter();
@@ -84,6 +95,7 @@ export function TreeSearch({
     <>
       <Tool
         icon="search"
+        showLabel={width >= 540 || (width >= 440 && "Buscar")}
         label="Buscar persona"
         onPress={() => setOpen(true)}
       />
@@ -110,14 +122,14 @@ export function TreeSearch({
               }}
             >
               <Copy kind="heading">Buscar persona</Copy>
-              <Copy kind="small">
-                Centrar mueve el mapa. Cambiar perspectiva muestra los
-                parentescos desde esa persona.
-              </Copy>
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ gap: 8 }}
               >
+                <Copy kind="small">
+                  «Centrar» mueve el mapa. «Ver desde aquí» muestra los
+                  parentescos desde la persona elegida.
+                </Copy>
                 <PersonPicker
                   renderResult={({ id }, label) => (
                     <View
@@ -128,8 +140,32 @@ export function TreeSearch({
                         gap: 6,
                       }}
                     >
-                      <Copy kind="label">{label}</Copy>
-                      <View style={[styles.row, { gap: 6 }]}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={"Abrir ficha, " + label}
+                        onPress={() => {
+                          close();
+                          onOpenPerson(id);
+                        }}
+                        style={[
+                          styles.row,
+                          { minHeight: 44, flexWrap: "wrap" },
+                        ]}
+                      >
+                        <Copy
+                          kind="label"
+                          style={{ flexGrow: 1, maxWidth: "100%" }}
+                        >
+                          {label}
+                        </Copy>
+                        <View style={[styles.row, { maxWidth: "100%" }]}>
+                          <Copy kind="small" style={{ flexShrink: 1 }}>
+                            Abrir ficha
+                          </Copy>
+                          <Icon name="chevron-right" size={16} />
+                        </View>
+                      </Pressable>
+                      <View style={[styles.row, { gap: 6, flexWrap: "wrap" }]}>
                         {actions.map((action) => (
                           <Pressable
                             key={action.icon}
@@ -142,7 +178,8 @@ export function TreeSearch({
                             style={({ pressed }) => [
                               styles.row,
                               {
-                                flex: action.icon === "crosshair" ? 1 : 1.75,
+                                flexGrow: 1,
+                                maxWidth: "100%",
                                 justifyContent: "center",
                                 gap: 5,
                                 paddingHorizontal: 5,
@@ -159,6 +196,7 @@ export function TreeSearch({
                             <Copy
                               kind="small"
                               style={{
+                                flexShrink: 1,
                                 fontFamily: "JakartaSemi",
                                 color: palette.primary,
                                 textAlign: "center",

@@ -50,7 +50,6 @@ const probes = [
   { mix: [1, 1, 0, 0], truth: null },
   { mix: [1, 0.04, 0, 0], truth: null },
 ] as const;
-export const probeCount = probes.length;
 // Short artificial tones, not speech embeddings. Session two varies amplitude and phase.
 function generate(mix: readonly number[], phase: number) {
   return Float32Array.from(

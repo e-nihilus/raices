@@ -1,3 +1,4 @@
+import { memoryDescription, memoryStatus } from "../lib/memory-status";
 import { useEffect, useRef, useState } from "react";
 import { Pressable } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -136,7 +137,10 @@ export function PendingRecordings({
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked, disabled }}
-                accessibilityLabel={"Seleccionar " + c.title}
+                accessibilityLabel={
+                  "Seleccionar " +
+                  memoryDescription(c, memoryStatus(c, lib.uploadingIds))
+                }
                 disabled={disabled}
                 style={[
                   styles.row,

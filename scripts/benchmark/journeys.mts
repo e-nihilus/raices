@@ -112,7 +112,14 @@ export async function interactions(page: any, origin: string) {
     return value;
   }
   await page.goto(origin + "/memories");
-  await page.getByText("Todos (500)", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Audios", exact: true }).click();
+  await page.getByText("Todos los estados · 500", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Cerrar opciones", exact: true })
+    .click();
   await begin();
   await page.evaluate(async (selector: string) => {
     let element = document.querySelector<HTMLElement>(selector);
@@ -157,7 +164,14 @@ export async function interactions(page: any, origin: string) {
     return { ...measurement, start, finish };
   }
   await page.getByText("Recuerdos", { exact: true }).last().click();
-  await page.getByText("Todos (500)", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Audios", exact: true }).click();
+  await page.getByText("Todos los estados · 500", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Cerrar opciones", exact: true })
+    .click();
   const recordingList = await measureRecording("memory", cards);
   await page.getByText("Familia", { exact: true }).last().click();
   const node = page.locator(people).first();
@@ -382,13 +396,20 @@ export async function lists(page: any, origin: string) {
   }
   const card = page.locator('[aria-label^="Abrir Recuerdo "]');
   await page.goto(origin + "/memories");
-  await page.getByText("Todos (500)", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Audios", exact: true }).click();
+  await page.getByText("Todos los estados · 500", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Cerrar opciones", exact: true })
+    .click();
   const search = page.getByLabel("Buscar recuerdos", { exact: true });
   await search.fill("ferrocarril");
-  await page.getByLabel("Abrir Recuerdo 495. Listo", { exact: true }).waitFor();
+  await page.getByLabel(/^Abrir Recuerdo 495\. Listo\./).waitFor();
   assert(await search.evaluate((e: Element) => document.activeElement === e));
   const mounted = await card.count();
-  const target = page.getByLabel("Abrir Recuerdo 485. Listo", { exact: true });
+  const target = page.getByLabel(/^Abrir Recuerdo 485\. Listo\./);
   await target.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
   const y = (await target.boundingBox()).y;
   await target.click();
@@ -403,13 +424,22 @@ export async function lists(page: any, origin: string) {
   const shift = Math.abs((await target.boundingBox()).y - y);
   assert(shift < 3, "Desplazamiento tras volver: " + shift);
   await search.fill("sincoincidencias");
+  await button("Quitar filtro").click();
   await button("Borrar búsqueda").click();
-  await page.getByText("Todos (500)", { exact: true }).waitFor();
-  await page.getByLabel("Abrir Recuerdo 499. Listo", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Audios", exact: true }).click();
+  await page.getByText("Todos los estados · 500", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Cerrar opciones", exact: true })
+    .click();
+  await page.getByLabel(/^Abrir Recuerdo 499\. Listo\./).waitFor();
+  await button("Actualizar actividad").waitFor();
   const memories = await traverse("Recuerdo", 500);
-  await button("Actualizar recuerdos").waitFor();
   await page.getByText("Archivo IA", { exact: true }).last().click();
-  const lookup = page.getByLabel("Buscar persona", { exact: true });
+  await button("Explorar").click();
+  const lookup = page.getByLabel("Búsqueda universal", { exact: true });
   await lookup.waitFor();
   const letters = page.getByText(/^Carta [0-9]+$/);
   await letters.first().waitFor();
@@ -447,7 +477,14 @@ export async function tree(page: any, origin: string) {
     await button(action + ", Persona 0750 · Alias 750").click();
   }
   await page.goto(origin + "/memories");
-  await page.getByText("Todos (500)", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Audios", exact: true }).click();
+  await page.getByText("Todos los estados · 500", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Cerrar opciones", exact: true })
+    .click();
   await page.getByText("Familia", { exact: true }).last().click();
   await root.waitFor();
   const initial = await nodes.count();
@@ -495,12 +532,12 @@ export async function tree(page: any, origin: string) {
   const overview = await nodes.count();
   await button("Volver al centro elegido").click();
   assert.equal(await nodes.count(), dense);
-  await find("Cambiar perspectiva");
+  await find("Ver desde aquí");
   await page
     .getByText("Viendo el árbol desde Persona 0750", { exact: true })
     .waitFor();
   await page
-    .getByLabel("Ver ficha de Persona 0750, Perspectiva", { exact: true })
+    .getByLabel("Ver ficha de Persona 0750, Desde aquí", { exact: true })
     .waitFor();
   await button("Abrir árbol en pantalla completa").click();
   await button("Cerrar pantalla completa").click();

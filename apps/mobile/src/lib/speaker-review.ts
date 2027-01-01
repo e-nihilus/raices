@@ -8,7 +8,7 @@ export function effectiveVoice(
   if (override && !override.inherit) return override.personId;
   return segment.speaker ? (assignments.get(segment.speaker) ?? null) : null;
 }
-export function voiceMap(c: Conversation) {
+export function voiceMap(c: Pick<Conversation, "speakers">) {
   return new Map(
     (c.speakers ?? []).flatMap((v) =>
       v.personId ? [[v.label, v.personId] as const] : [],

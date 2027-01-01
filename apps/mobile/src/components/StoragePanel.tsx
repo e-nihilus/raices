@@ -6,7 +6,7 @@ import type { StorageReport } from "@raices/shared";
 import { Button, Card, Copy, colors, Field, styles } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
 import { audioSize } from "../lib/audio-files";
-import { apiUrl, request } from "../lib/api";
+import { apiUrl } from "../lib/api";
 import { formatSize, releasable, storageReport } from "../lib/backup";
 import { preference } from "../lib/preferences";
 
@@ -297,15 +297,10 @@ export function SyncPanel() {
               disabled={blocked}
               label="Reintentar procesamiento"
               onPress={() =>
-                perform(async () => {
-                  if ("segments" in item) await lib.retry(item);
-                  else {
-                    await request("/documents/" + item.id + "/retry", {
-                      method: "POST",
-                    });
-                    await lib.refresh();
-                  }
-                }, "Reintento solicitado.")
+                perform(
+                  () => lib.retry(item),
+                  "Estado del trabajo actualizado.",
+                )
               }
             />
           )}

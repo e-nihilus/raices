@@ -311,10 +311,12 @@ try {
   await scale("memory");
   await oldAudio;
   console.log("Pregunta, cita y acceso al audio anterior OK");
+  await button("Más opciones del recuerdo").click();
   await button("Revisar permisos y perfiles").click();
   await button("Autorizar uso multimedia").click();
   await button("Vincular a Eva Pérez").click();
   await button("Guardar permisos y etiquetas").click();
+  await button("Texto").click();
   await button("Crear clip desde 00:00").click();
   await button("Añadir 1 s después").click();
   await button("Preparar escucha previa").click();
@@ -373,6 +375,7 @@ try {
     await db.all("INSERT INTO event_claims VALUES(?,?)", [event, citation]);
   }
   await page.reload();
+  await button("Datos").click();
   await button("Abrir cita de 1947").waitFor();
   await button("Abrir cita de 1948").waitFor();
   const original = page.waitForResponse(
@@ -448,8 +451,8 @@ try {
   if (await page.getByText(/No encontramos una única ficha/).count())
     throw Error("Aviso de identidad prematuro");
   await page.unroute(libraryUrl);
-  await button("Reintentar sincronización").click();
-  await button("Reintentar sincronización").waitFor({ state: "hidden" });
+  await button("Volver a actualizar").click();
+  await button("Volver a actualizar").waitFor({ state: "hidden" });
   await page
     .getByText(/Falta actualizar la base de datos/)
     .waitFor({ state: "hidden" });
@@ -490,22 +493,22 @@ try {
     [photoId, f, photoId, new Date().toISOString()],
   );
   await page.goto(web + "/document/" + photoId);
-  await button("Revisar permisos y perfiles").click();
+  await button("Etiquetar personas y revisar permisos").click();
   await button("Autorizar uso multimedia").click();
   await button("Vincular a Eva Pérez").click();
   await page.getByLabel("Etiquetas de la imagen").fill("Playa");
   await button("Guardar permisos y etiquetas").click();
   await page.getByText("Playa", { exact: true }).waitFor();
-  await button("Revisar permisos y perfiles").click();
+  await button("Etiquetar personas y revisar permisos").click();
   await page.getByLabel("Etiquetas de la imagen").fill("Cielo azul");
   await button("Guardar permisos y etiquetas").click();
   await page.getByText("Cielo azul", { exact: true }).waitFor();
   await page.goto(web + "/person/" + p);
-  await button("Perfil multimedia e historia").click();
+  await button("Perfil multimedia").click();
   await page.getByLabel("Miniatura de la fotografía").first().waitFor();
   await page.getByText("Cielo azul", { exact: true }).waitFor();
   console.log("M4 · etiqueta corregida y miniatura OK");
-  await button("Abrir borrador privado").click();
+  await button("Ver biografía").click();
   await button("Guardar borrador privado").click();
   await button("He revisado las fuentes y autorizo compartir").click();
   const textDownload = page.waitForEvent("download");
@@ -513,6 +516,7 @@ try {
   if ((await textDownload).suggestedFilename() !== "origins-historia.txt")
     throw Error("historia");
   console.log("M4 · perfil, revisión y exportación de historia OK");
+  await button("Volver").click();
   await button("Custodia del legado").click();
   await button("Añadir · Recuerdo familiar").click();
   await button("Confirmar selección y permisos").click();

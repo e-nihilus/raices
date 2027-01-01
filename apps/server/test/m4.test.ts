@@ -1,3 +1,4 @@
+import { storyDraft } from "../src/story-draft.ts";
 import { suggestPhoto } from "../src/document-ai.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,12 @@ import { createDatabase } from "../src/db.ts";
 import { createApp } from "./legacy-fixture.ts";
 import { saveAudio, readAudio, deleteAudio } from "../src/audio.ts";
 import { saveDocumentFile, deleteDocumentFile } from "../src/documents.ts";
-import { biography, profilePieces, type Library } from "@raices/shared";
+import {
+  biography,
+  profilePieces,
+  readingPhotos,
+  type Library,
+} from "@raices/shared";
 
 test("M4 · las versiones discordantes se conservan con sus citas y se retira la fuente excluida", () => {
   const data = {
@@ -82,7 +88,10 @@ test("M4 · permisos, etiquetas, revisión privada, copia de audio y revocación
     });
   const account = async (username: string) =>
     (
-      await call("", "/fixtures/legacy", { username, password: "abc-test-1234" })
+      await call("", "/fixtures/legacy", {
+        username,
+        password: "abc-test-1234",
+      })
     ).json();
   try {
     const a = await account("prueba1"),
@@ -167,6 +176,8 @@ test("M4 · permisos, etiquetas, revisión privada, copia de audio y revocación
         tags,
         subjects: [person],
       });
+    const reading = audio + "/reading";
+    assert.equal((await call(a.token, reading)).status, 404);
     const clip = { segment, before: 0.5, after: 0.5 };
     assert.equal((await call(a.token, audio + "/clip", clip)).status, 404);
     assert.equal((await call(a.token, photo + "/thumbnail")).status, 404);
@@ -181,6 +192,31 @@ test("M4 · permisos, etiquetas, revisión privada, copia de audio y revocación
     );
     const data = await (await call(a.token, "/library")).json();
     assert.equal(profilePieces(data, person).length, 2);
+    const memory = data.conversations[0],
+      picture = data.documents[0];
+    assert.deepEqual(readingPhotos(memory, data.documents), [picture]);
+    for (const changes of [
+      { status: "failed" },
+      { mimeType: "application/pdf" },
+      { media: { policy: "include", subjects: [uuid()] } },
+      { media: { ...picture.media, policy: "archive" } },
+      { media: { ...picture.media, policy: "exclude" } },
+    ]) {
+      assert.deepEqual(readingPhotos(memory, [{ ...picture, ...changes }]), []);
+    }
+    assert.deepEqual(
+      readingPhotos({ ...memory, media: undefined }, [picture]),
+      [],
+    );
+    assert.equal((await call(b.token, reading)).status, 404);
+    assert.deepEqual(await (await call(peer.token, reading)).json(), {
+      revision: 1,
+      text: "Audio reservado\n\n" + quote,
+    });
+    assert.equal(
+      (await call(a.token, photo + "/thumbnail?revision=1")).status,
+      404,
+    );
     assert.deepEqual(data.documents[0].media.tags, ["jardín"]);
     assert.match(
       (await (await call(a.token, photo + "/thumbnail")).json()).uri,
@@ -243,12 +279,51 @@ test("M4 · permisos, etiquetas, revisión privada, copia de audio y revocación
       await (await call(a.token, story, output)).text(),
       /colegio azul/,
     );
+    const personal = "La escuela estaba en la plaza.";
+    const editDraft = {
+      action: "correct",
+      stamp: draft.stamp,
+      correction: { id: claim, text: personal },
+    };
+    const corrected = await (await call(a.token, story, editDraft)).json();
+    assert.equal(corrected.reviewed, false);
+    assert.equal(corrected.paragraphs[0].correction, personal);
+    assert.equal((await call(a.token, story, output)).status, 409);
+    assert.equal(
+      (await call(a.token, story, { ...output, stamp: corrected.stamp }))
+        .status,
+      403,
+    );
+    assert.equal((await call(a.token, story, editDraft)).status, 409);
+    assert.doesNotMatch(
+      await (await call(peer.token, story, { action: "read" })).text(),
+      /escuela estaba/,
+    );
+    const approvedDraft = await (
+      await call(a.token, story, {
+        action: "review",
+        stamp: corrected.stamp,
+        selected: [claim],
+      })
+    ).json();
+    assert.equal(approvedDraft.reviewed, true);
+    const exported = await (
+      await call(a.token, story, { ...output, stamp: approvedDraft.stamp })
+    ).json();
+    assert.match(exported.text, /Corrección personal · La escuela estaba/);
+    assert.ok(exported.text.includes(quote));
+    assert.ok(exported.text.includes("Fuente · Audio reservado"));
     assert.equal((await edit(photo, 2, "exclude")).status, 200);
     assert.equal((await edit(audio, 1, "exclude")).status, 200);
     for (const token of [a.token, peer.token]) {
+      assert.doesNotMatch(
+        await (await call(token, story, { action: "read" })).text(),
+        /escuela estaba|colegio azul/,
+      );
       assert.equal((await call(token, photo + "/thumbnail")).status, 404);
       assert.equal((await call(token, audio + "/clip", clip)).status, 404);
       assert.equal((await call(token, audio + "/export")).status, 404);
+      assert.equal((await call(token, reading)).status, 404);
       assert.doesNotMatch(
         await (await call(token, "/export")).text(),
         /reservad|colegio azul|jardín/,
@@ -309,4 +384,36 @@ test("M4 · sugerencias visuales delimitadas sin enviar identidades ni aceptar n
     if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = originalKey;
   }
+});
+
+test("5.11 · una corrección sobrevive al reanálisis solo con una cita única de la misma fuente", () => {
+  const base = {
+    id: "old",
+    source: "doc",
+    title: "Registro",
+    location: "Pág. 1",
+    text: "Vivía en Jaén",
+    warning: "",
+  };
+  const draft = storyDraft(JSON.stringify(["old"]), [{ ...base }]);
+  assert(!draft.change("unknown", "otra"));
+  assert(draft.change("old", "Aclaración familiar"));
+  const raw = draft.serialize(draft.selected);
+  const updated = { ...base, id: "new", title: "Registro de 1920" };
+  const current = storyDraft(raw, [updated]);
+  assert.deepEqual(current.selected, ["new"]);
+  assert.equal(Reflect.get(updated, "correction"), "Aclaración familiar");
+  for (const rows of [
+    [{ ...base, source: "otra" }],
+    [{ ...base, text: "Se fue a Madrid" }],
+    [
+      { ...base, id: "a" },
+      { ...base, id: "b" },
+    ],
+  ]) {
+    storyDraft(raw, rows);
+    assert.ok(rows.every((p) => !("correction" in p)));
+  }
+  assert(current.change("new", ""));
+  assert.equal(current.serialize(current.selected), '["new"]');
 });

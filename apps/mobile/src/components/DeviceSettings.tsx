@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { Platform, Pressable, View, Linking } from "react-native";
 import { useDevice } from "../state/DevicePreferences";
 import { defaults, type DevicePreferences } from "../lib/device-preferences";
@@ -57,7 +58,13 @@ function Toggle({
   label,
   description,
 }: {
-  setting: "contrast" | "simpleFont" | "reduceMotion" | "ready" | "failures";
+  setting:
+    | "familyHome"
+    | "contrast"
+    | "simpleFont"
+    | "reduceMotion"
+    | "ready"
+    | "failures";
   label: string;
   description: string;
 }) {
@@ -95,7 +102,7 @@ function Toggle({
               width: 22,
               height: 22,
               borderRadius: 12,
-              backgroundColor: on ? "white" : palette.muted,
+              backgroundColor: on ? palette.onAccent : palette.muted,
             }}
           />
         </View>
@@ -111,7 +118,7 @@ function Footer({ fields }: { fields: (keyof DevicePreferences)[] }) {
       <Copy
         accessibilityLiveRegion="polite"
         kind="small"
-        style={{ color: error ? palette.terra : palette.muted }}
+        style={{ color: error ? palette.error : palette.muted }}
       >
         {error ||
           (!loaded
@@ -263,5 +270,27 @@ export function NotificationSettings() {
       </Card>
       <Footer fields={["ready", "failures", "reminder", "hour"]} />
     </>
+  );
+}
+
+export function FamilyHomeSetting() {
+  const { prefs, error, saving } = useDevice();
+  return (
+    <Card>
+      <Toggle
+        setting="familyHome"
+        label="Modo familiar"
+        description="Abre Origins con tres opciones grandes para grabar, escuchar y ver tu familia. Se aplica a este dispositivo."
+      />
+      {!!error && <Copy accessibilityLiveRegion="polite">{error}</Copy>}
+      {prefs.familyHome && (
+        <Button
+          disabled={saving}
+          label="Ir al inicio familiar"
+          icon="home"
+          onPress={() => router.navigate("/")}
+        />
+      )}
+    </Card>
   );
 }

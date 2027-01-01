@@ -13,6 +13,7 @@ type Citation = {
   revised: boolean;
 };
 export type TimelineEntry = {
+  fact?: "birth" | "death";
   id: string;
   source: string;
   title: string;
@@ -105,13 +106,21 @@ export function displayDate(
     : String(e.year);
 }
 
-export function timeline(data: Library, personId?: string, index=libraryIndex(data)) {
+export function timeline(
+  data: Library,
+  personId?: string,
+  index = libraryIndex(data),
+) {
   const entries: TimelineEntry[] = [];
   const groups = new Map<string, TimelineEntry[]>();
   const names = index.people;
   if (personId && !names.has(personId)) return [];
   for (const item of [...data.conversations, ...(data.documents ?? [])]) {
-    if (item.status !== "ready") continue;
+    if (
+      item.status !== "ready" ||
+      (personId && item.media?.policy === "exclude")
+    )
+      continue;
     const doc = !("segments" in item);
     const linked = new Set(item.events.flatMap((e) => e.claimIds));
     const dated = item.claims.flatMap((c) => {
@@ -223,6 +232,7 @@ export function timeline(data: Library, personId?: string, index=libraryIndex(da
           ? "death"
           : null;
       if (fact && event.personIds.length === 1 && event.year) {
+        entry.fact = fact;
         const key = fact + "/" + event.personIds[0],
           group = groups.get(key) ?? [];
         group.push(entry);

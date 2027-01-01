@@ -1,13 +1,13 @@
+import { OpenDocument } from "./ClaimSource";
 import { useState } from "react";
-import { Linking, View } from "react-native";
-import { Field as TextInput , Button, Copy, colors } from "./ui";
+import { View } from "react-native";
+import { Field as TextInput, Button, Copy } from "./ui";
 import type { FamilyDocument, Passage } from "@raices/shared";
-import { documentUrl, request } from "../lib/api";
+import { request } from "../lib/api";
 import { useLibrary } from "../state/LibraryProvider";
 
 const field = {
   borderWidth: 1,
-  borderColor: colors.primary,
   padding: 10,
   minHeight: 46,
   borderRadius: 10,
@@ -63,22 +63,13 @@ export function DocumentPassages({
             <Copy kind="label">
               Página {p.page} · {p.zone}
             </Copy>
-            <Copy>«{p.quote}»</Copy>
-            <Button
-              secondary
-              label={"Abrir original · página " + p.page}
-              onPress={() =>
-                void lib.run(async () => {
-                  const url = await documentUrl(doc.id);
-                  await Linking.openURL(
-                    url +
-                      (doc.mimeType === "application/pdf"
-                        ? "#page=" + p.page
-                        : ""),
-                  );
-                })
-              }
-            />
+            {p.quote.trim() &&
+            (doc.originalText ?? doc.text).includes(p.quote) ? (
+              <Copy>«{p.quote}»</Copy>
+            ) : (
+              <Copy kind="small">No se ha podido localizar el pasaje.</Copy>
+            )}
+            <OpenDocument doc={doc} page={p.page} />
           </View>
         ))}
         {!lib.demo && (

@@ -1,3 +1,4 @@
+import type { InterviewPlan } from "../lib/interview-plan";
 import { RecordingNotice } from "./RecordingNotice";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Platform } from "react-native";
@@ -21,7 +22,7 @@ const labels = {
 };
 type Phase = keyof typeof labels;
 
-export function LiveInterview({ onClassic, participants }: { onClassic: () => void; participants: string[] }) {
+export function LiveInterview({ onClassic, participants, plan, prepare }: { plan?: InterviewPlan; prepare: () => void; onClassic: () => void; participants: string[] }) {
   const lib = useLibrary();
   const [phase, setPhase] = useState<Phase>("idle");
   const [running, setRunning] = useState(false);
@@ -109,7 +110,7 @@ export function LiveInterview({ onClassic, participants }: { onClassic: () => vo
         try {
           const answer = await request<{ sdp: string }>(
             "/interview/live",
-            { method: "POST", body: JSON.stringify({ sdp: event.sdp }) },
+            { method: "POST", body: JSON.stringify({ sdp: event.sdp, questions: plan?.items.length ? plan.items.map(i => i.text) : undefined }) },
             25000,
           );
           if (attempt === generation.current)
@@ -147,6 +148,7 @@ export function LiveInterview({ onClassic, participants }: { onClassic: () => vo
             mime.current,
             participants,
             !stopping.current,
+            plan,
           );
           setPhase("idle");
         } else {
@@ -203,6 +205,15 @@ export function LiveInterview({ onClassic, participants }: { onClassic: () => vo
       {phase === "idle" && (
         <>
           <RecordingNotice />
+          {plan && <Card>
+            <Copy kind="label">{lib.index.personName(plan.personId)} · {plan.items.length === 1 ? "1 pregunta" : plan.items.length + " preguntas"}</Copy>
+            {plan.items.map((item, i) => <Copy key={i}>{i+1}. {item.text}</Copy>)}
+            {!!plan.items.length && <Copy kind="small">En directo se envía el guion a OpenAI como guía. Por turnos, ElevenLabs lee las preguntas en orden y OpenAI puede recibirlas en el historial. No se envían las fotos.</Copy>}
+          </Card>}
+          {draft && plan && (
+            <Copy kind="small">El borrador por turnos conserva su propio guion. Si lo recuperas, se usará la preparación del borrador.</Copy>
+          )}
+          <Button secondary icon="list" label={plan ? "Editar guion" : "Preparar entrevista"} onPress={prepare} />
           <Button
             label="Empezar en directo"
             icon="mic"

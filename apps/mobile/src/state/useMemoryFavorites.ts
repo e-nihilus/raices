@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { changeFavorites } from "../lib/memory-batch";
 import { cleanup } from "../lib/cleanup-device";
 import { favoritesKey } from "../lib/local-cleanup";
 import { readPrivate } from "../lib/private-store";
 
 // The parent is keyed by account so a pending load cannot cross sessions.
-export function useMemoryFavorites(owner: string) {
+export function useMemoryFavorites(
+  owner: string,
+  available: ReadonlyMap<string, unknown>,
+) {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -33,28 +37,37 @@ export function useMemoryFavorites(owner: string) {
       active = false;
     };
   }, [owner]);
-  async function toggle(id: string) {
+  async function apply(selected: readonly string[], add: boolean) {
     if (!ready || writing.current) return;
     writing.current = true;
     setReady(false);
-    const next = new Set(ids);
-    if (!next.delete(id)) next.add(id);
+    setError("");
     try {
-      await cleanup.write(
-        owner,
-        favoritesKey(owner),
-        JSON.stringify([...next]),
-      );
-      setIds(next);
-      setError("");
-    } catch {
-      setError(
-        "No se pudo guardar el cambio en favoritos. Vuelve a intentarlo.",
+      return await changeFavorites(
+        selected,
+        available,
+        ids,
+        add,
+        async (next) => {
+          await cleanup.write(
+            owner,
+            favoritesKey(owner),
+            JSON.stringify([...next]),
+          );
+          setIds(next);
+        },
       );
     } finally {
       writing.current = false;
       setReady(true);
     }
   }
-  return { ids, ready, error, toggle };
+  async function toggle(id: string) {
+    const result = await apply([id], !ids.has(id));
+    if (result && !result.get(id)?.ok)
+      setError(
+        "No se pudo guardar el cambio en favoritos. Vuelve a intentarlo.",
+      );
+  }
+  return { ids, ready, error, toggle, apply };
 }

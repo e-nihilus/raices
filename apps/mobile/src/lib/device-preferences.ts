@@ -2,6 +2,7 @@ import { z } from "zod";
 export const deviceSchema = z.object({
   theme: z.enum(["light", "dark", "system"]).catch("light"),
   scale: z.union([z.literal(1), z.literal(1.15), z.literal(1.3)]).catch(1),
+  familyHome: z.boolean().catch(false),
   contrast: z.boolean().catch(false),
   simpleFont: z.boolean().catch(false),
   reduceMotion: z.boolean().catch(false),

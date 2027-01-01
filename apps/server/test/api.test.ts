@@ -75,6 +75,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       "2026-12-12T16:18:00.000Z",
     );
     const documentForm = new FormData();
+    documentForm.append("approximateDate", " Década de 1940 ");
     documentForm.append("title", "Partida familiar");
     documentForm.append("kind", "Documento oficial");
     documentForm.append(
@@ -93,6 +94,7 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
       await fetch(`${url}/library`, { headers })
     ).json();
     assert.equal(documentLibrary.documents[0].id, documentId);
+    assert.equal(documentLibrary.documents[0].approximateDate, "Década de 1940");
     const signedDocument = await (
       await fetch(`${url}/documents/${documentId}/file-url`, { headers })
     ).json();
@@ -127,6 +129,11 @@ test("API: autenticación, upload, idempotencia, reproducción, exportación y b
     documentForm.set("preventDuplicate","true");
     const blockedCopy=await fetch(url+"/documents",{method:"POST",headers,body:documentForm});
     assert.equal(blockedCopy.status,409);
+    const conflict = await blockedCopy.json();
+    assert.equal(conflict.code, "DOCUMENT_DUPLICATE");
+    assert.equal(conflict.existingId, documentId);
+    assert.equal((await db.all("SELECT id FROM documents")).length, 1);
+    documentForm.delete("approximateDate");
     documentForm.delete("preventDuplicate");
     const duplicate = await fetch(url + "/documents", {
       method: "POST",

@@ -1,3 +1,4 @@
+import { HighlightList } from "./ChapterIndex";
 import { useState } from "react";
 import { moments } from "../lib/memory-organization";
 import { useDevice } from "../state/DevicePreferences";
@@ -5,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { formatTime, type Conversation } from "@raices/shared";
 import { Badge, Card, Copy, Icon, colors, styles } from "./ui";
-import { memoryStatus } from "../lib/memory-status";
+import { memoryDescription, memoryStatus } from "../lib/memory-status";
 import { useLibrary } from "../state/LibraryProvider";
 export function MemoryCard({
   memory,
@@ -26,7 +27,11 @@ export function MemoryCard({
   const highlights = organization ? moments(memory) : [];
   const { palette } = useDevice();
   const { uploadingIds } = useLibrary();
-  const { label, audio, action } = memoryStatus(memory, uploadingIds);
+  const status = memoryStatus(memory, uploadingIds);
+  const { label, audio, action } = status;
+  const description = memoryDescription(memory, status);
+  const highlightLabel =
+    highlights.length === 1 ? "1 destacado" : highlights.length + " destacados";
   const hint =
     memory.status === "failed"
       ? action
@@ -38,9 +43,7 @@ export function MemoryCard({
       <Pressable
         style={{ gap: 12 }}
         accessibilityRole="button"
-        accessibilityLabel={[`Abrir ${memory.title}`, label, audio]
-          .filter(Boolean)
-          .join(". ")}
+        accessibilityLabel={"Abrir " + description}
         accessibilityHint={
           [hint, organization?.date, organization?.excerpt]
             .filter(Boolean)
@@ -146,7 +149,7 @@ export function MemoryCard({
                 ? "Quitar de favoritos"
                 : "Añadir a favoritos") +
               " · " +
-              memory.title
+              description
             }
             accessibilityState={{
               selected: organization.favorite,
@@ -174,26 +177,18 @@ export function MemoryCard({
           {!!highlights.length && (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={highlightLabel + " · " + description}
               accessibilityState={{ expanded }}
               onPress={() => setExpanded(!expanded)}
               style={[styles.row, { minHeight: 48 }]}
             >
-              <Copy kind="small">
-                {highlights.length === 1
-                  ? "1 destacado"
-                  : highlights.length + " destacados"}
-              </Copy>
+              <Copy kind="small">{highlightLabel}</Copy>
               <Icon name={expanded ? "chevron-up" : "chevron-down"} size={18} />
             </Pressable>
           )}
         </View>
       )}
-      {expanded &&
-        highlights.map(({ start, title }, i) => (
-          <Copy key={i} kind="small">
-            {formatTime(start)} · {title}
-          </Copy>
-        ))}
+      {expanded && <HighlightList memory={memory} />}
     </Card>
   );
 }

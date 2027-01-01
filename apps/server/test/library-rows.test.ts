@@ -101,3 +101,45 @@ test("la biblioteca agrupa por familia, tipo y origen con consultas independient
   assert.equal(counts[0], counts[1]);
   assert(counts[1] <= 98);
 });
+
+test("una restauración incompleta revierte los registros y conserva la propuesta para reintentar", async (t) => {
+  assert(!process.env.DATABASE_URL);
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  await db.all(
+    "INSERT INTO families(id,name,created_at) VALUES('f','Familia','2026')",
+  );
+  await db.all(
+    "INSERT INTO documents(id,family_id,title,kind,file_name,mime_type,storage_path,created_at,status) VALUES('d','f','Carta','other','a.txt','text/plain','a','2026','ready')",
+  );
+  const person = { id: "p", family_id: "f", name: "Rosa" };
+  const valid = {
+    people: [person],
+    document_people: [{ document_id: "d", person_id: "p" }],
+  };
+  const broken = {
+    ...valid,
+    document_people: [{ document_id: "d", person_id: "ausente" }],
+  };
+  await db.all(
+    "INSERT INTO document_review_archives(document_id,payload) VALUES('d',?)",
+    [JSON.stringify(broken)],
+  );
+  await assert.rejects(library(db, "f"), /FOREIGN KEY/i);
+  assert.deepEqual(await db.all("SELECT id FROM people"), []);
+  assert.equal(
+    (await db.all("SELECT payload FROM document_review_archives"))[0].payload,
+    JSON.stringify(broken),
+  );
+  await db.all(
+    "UPDATE document_review_archives SET payload=? WHERE document_id='d'",
+    [JSON.stringify(valid)],
+  );
+  const restored = await library(db, "f");
+  assert.deepEqual(restored.people, []);
+  assert.equal(restored.documents?.[0].people?.[0].id, "p");
+  assert.deepEqual(
+    await db.all("SELECT document_id FROM document_review_archives"),
+    [],
+  );
+});

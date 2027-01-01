@@ -1,19 +1,34 @@
+import { useDevice } from "../state/DevicePreferences";
 import { RecordingNotice } from "./RecordingNotice";
 import { MediaAccess } from "./MediaAccess";
 import { effectiveVoice, voiceMap } from "../lib/speaker-review";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
 import { router } from "expo-router";
-import { photo, profilePieces, type Story } from "@raices/shared";
+import { photo, profilePieces, type Conversation } from "@raices/shared";
 import { request } from "../lib/api";
-import { shareCopy } from "../lib/audio-files";
 import { Button, Card, Copy, colors } from "./ui";
 import { useLibrary } from "../state/LibraryProvider";
-function Thumbnail({ id }: { id: string }) {
+export function Thumbnail({
+  id,
+  revision,
+  caption,
+  fallback,
+}: {
+  id: string;
+  revision?: number;
+  caption?: string;
+  fallback?: React.ReactNode;
+}) {
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    void request<{ uri: string }>("/media/document/" + id + "/thumbnail")
+    void request<{ uri: string }>(
+      "/media/document/" +
+        id +
+        "/thumbnail" +
+        (revision === undefined ? "" : "?revision=" + revision),
+    )
       .then((result) => {
         if (active) setUri(result.uri);
       })
@@ -23,7 +38,19 @@ function Thumbnail({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, revision]);
+  if (fallback)
+    return uri ? (
+      <Image
+        source={{ uri }}
+        accessibilityLabel={caption ?? "Fotografía vinculada"}
+        onError={() => setUri("")}
+        style={{ width: 80, height: 80, borderRadius: 18 }}
+        resizeMode="cover"
+      />
+    ) : (
+      fallback
+    );
   if (uri === null)
     return (
       <ActivityIndicator
@@ -32,59 +59,54 @@ function Thumbnail({ id }: { id: string }) {
       />
     );
   return uri ? (
-    <Image
-      source={{ uri }}
-      accessibilityLabel="Miniatura de la fotografía"
-      style={{ width: "100%", height: 220, borderRadius: 12 }}
-      resizeMode="contain"
-    />
+    <>
+      <Image
+        source={{ uri }}
+        accessibilityLabel={caption ?? "Miniatura de la fotografía"}
+        onError={() => setUri("")}
+        style={{ width: "100%", height: 220, borderRadius: 12 }}
+        resizeMode="contain"
+      />
+      {caption && (
+        <Copy kind="small" style={{ textAlign: "center" }}>
+          {caption}
+        </Copy>
+      )}
+    </>
+  ) : caption ? (
+    <Copy kind="small">Fotografía no disponible.</Copy>
   ) : null;
+}
+function narratedBy(item: Conversation, person: string) {
+  const voices = voiceMap(item);
+  return item.segments.some((s) => effectiveVoice(s, voices) === person);
 }
 export function Multimedia({ person }: { person: string }) {
   const lib = useLibrary();
+  const { palette } = useDevice();
   const [linking, link] = useState(false);
   const [open, setOpen] = useState(false);
-  const [story, setStory] = useState<Story>();
-  const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(8);
-  const pieces = profilePieces(lib.data, person);
-  const path = "/media/story/" + person;
-  const ask = (action: "save" | "review" | "read" | "export") => {
-    setBusy(true);
-    void lib
-      .run(async () => {
-        const options = {
-          method: "POST",
-          body: JSON.stringify({
-            action,
-            stamp: story?.stamp,
-            selected: story?.selected,
-          }),
-        };
-        if (action === "export") {
-          const result = await request<{ text: string }>(path, options);
-          await shareCopy(result.text, "story");
-        } else setStory(await request<Story>(path, options));
-      })
-      .finally(() => setBusy(false));
-  };
   if (!open)
     return (
       <Button
         icon="image"
-        loading={busy}
-        label="Perfil multimedia e historia"
+        secondary
+        label="Perfil multimedia"
         onPress={() => {
-          setBusy(true);
-          void lib
-            .run(async () => {
-              await lib.refresh();
-              setOpen(true);
-            })
-            .finally(() => setBusy(false));
+          setOpen(true);
+          void lib.refresh().catch(() => {
+            // The library reports sync errors and retains the last local copy.
+          });
         }}
       />
     );
+  const pieces = profilePieces(lib.data, person);
+  const linked = new Set(pieces);
+  const available = [
+    ...lib.data.conversations,
+    ...(lib.data.documents ?? []),
+  ].filter((i) => i.status === "ready" && i.media?.canEdit && !linked.has(i));
   return (
     <Card>
       <Copy kind="heading">Perfil multimedia</Copy>
@@ -122,49 +144,52 @@ export function Multimedia({ person }: { person: string }) {
             }
           />
         ))}
+        {!lib.recording && (
+          <Button
+            secondary
+            disabled={lib.busy}
+            icon="upload"
+            style={{ flexGrow: 1, flexBasis: 172 }}
+            label="Añadir audio"
+            onPress={() => void lib.run(() => lib.importAudio(person))}
+          />
+        )}
+      </View>
+      {!lib.recording && (
+        <>
+          <RecordingNotice />
+          <Button
+            secondary
+            disabled={lib.busy}
+            icon="mic"
+            label={
+              "Grabar recuerdo sobre " +
+              lib.data.people.find((p) => p.id === person)?.name
+            }
+            onPress={() =>
+              void lib.run(() => lib.start("listen", { subject: person }))
+            }
+          />
+        </>
+      )}
+      {available.length > 0 && (
         <Button
           secondary
-          disabled={lib.busy || !!lib.recording}
-          icon="upload"
-          style={{ flexGrow: 1, flexBasis: 172 }}
-          label="Añadir audio"
-          onPress={() => void lib.run(() => lib.importAudio(person))}
+          label={linking ? "Cerrar selección" : "Vincular material existente"}
+          onPress={() => link(!linking)}
         />
-      </View>
-        <RecordingNotice />
-      <Button
-        secondary
-        disabled={lib.busy || !!lib.recording}
-        icon="mic"
-        label={
-          "Grabar recuerdo sobre " +
-          lib.data.people.find((p) => p.id === person)?.name
-        }
-        onPress={() =>
-          void lib.run(() => lib.start("listen", { subject: person }))
-        }
-      />
-      <Button
-        secondary
-        label={linking ? "Cerrar selección" : "Vincular material existente"}
-        onPress={() => link(!linking)}
-      />
+      )}
       {linking &&
-        [...lib.data.conversations, ...(lib.data.documents ?? [])]
-          .filter(
-            (i) =>
-              i.status === "ready" && i.media?.canEdit && !pieces.includes(i),
-          )
-          .map((i) => (
-            <View key={i.id}>
-              <Copy>{i.title}</Copy>
-              <MediaAccess
-                key={i.id + i.media?.revision}
-                item={i}
-                subject={person}
-              />
-            </View>
-          ))}
+        available.map((i) => (
+          <View key={i.id}>
+            <Copy>{i.title}</Copy>
+            <MediaAccess
+              key={i.id + i.media?.revision}
+              item={i}
+              subject={person}
+            />
+          </View>
+        ))}
       {!pieces.length && (
         <Copy>
           Desde un recuerdo o documento, abre «Revisar permisos y perfiles»,
@@ -178,7 +203,7 @@ export function Multimedia({ person }: { person: string }) {
             gap: 10,
             paddingTop: 16,
             borderTopWidth: 1,
-            borderColor: colors.line,
+            borderColor: palette.line,
           }}
         >
           <Copy kind="small">
@@ -188,9 +213,7 @@ export function Multimedia({ person }: { person: string }) {
           </Copy>
           <Copy kind="label">
             {"segments" in item
-              ? item.segments.some(
-                  (s) => effectiveVoice(s, voiceMap(item)) === person,
-                )
+              ? narratedBy(item, person)
                 ? "Recuerdo contado por esta persona"
                 : "Recuerdo sobre esta persona"
               : item.kind === "Objeto familiar"
@@ -202,7 +225,11 @@ export function Multimedia({ person }: { person: string }) {
                     : "Documento histórico"}
           </Copy>
           {photo(item) && (
-            <Thumbnail key={item.id + item.media?.revision} id={item.id} />
+            <Thumbnail
+              key={item.id + item.media?.revision}
+              id={item.id}
+              revision={item.media?.revision}
+            />
           )}
           {!!item.media?.tags.length && (
             <Copy>{item.media.tags.join(" · ")}</Copy>
@@ -227,104 +254,12 @@ export function Multimedia({ person }: { person: string }) {
           onPress={() => setLimit((n) => n + 8)}
         />
       )}
-      {!!pieces.length && !story && (
-        <Button
-          disabled={busy}
-          label="Abrir borrador privado"
-          onPress={() => ask("read")}
-        />
-      )}
-      {story && (
-        <>
-          <Copy kind="heading">
-            Historia de {lib.data.people.find((p) => p.id === person)?.name}
-          </Copy>
-          <Copy kind="small">
-            Borrador privado construido con citas originales. Selecciona los
-            párrafos y comprueba su contexto antes de compartir. Solo tú puedes
-            ver esta selección.
-          </Copy>
-          {!story.paragraphs.length && (
-            <Copy>
-              Faltan citas vinculadas a esta persona en las piezas autorizadas.
-            </Copy>
-          )}
-          {story.paragraphs.map((p) => {
-            const checked = story.selected.includes(p.id);
-            return (
-              <View key={p.id} style={{ gap: 8 }}>
-                {!!p.warning && (
-                  <Copy style={{ color: colors.terra }}>{p.warning}</Copy>
-                )}
-                <Copy>{p.text}</Copy>
-                <Button
-                  secondary
-                  label={"Fuente · " + p.title + " · " + p.location}
-                  onPress={() =>
-                    router.push(
-                      p.segment
-                        ? {
-                            pathname: "/memory/[id]",
-                            params: { id: p.source, segment: p.segment },
-                          }
-                        : {
-                            pathname: "/document/[id]",
-                            params: { id: p.source, citation: p.claim },
-                          },
-                    )
-                  }
-                />
-                <Button
-                  secondary
-                  disabled={busy}
-                  label={checked ? "Excluir párrafo" : "Incluir párrafo"}
-                  onPress={() =>
-                    setStory({
-                      ...story,
-                      reviewed: false,
-                      selected: checked
-                        ? story.selected.filter((id) => id !== p.id)
-                        : [...story.selected, p.id],
-                    })
-                  }
-                />
-              </View>
-            );
-          })}
-          {!!story.paragraphs.length && (
-            <>
-              <Copy>{story.selected.length} párrafos seleccionados</Copy>
-              {!story.reviewed ? (
-                <>
-                  <Button
-                    secondary
-                    disabled={busy}
-                    label="Guardar borrador privado"
-                    onPress={() => ask("save")}
-                  />
-                  <Button
-                    disabled={busy || !story.selected.length}
-                    label="He revisado las fuentes y autorizo compartir"
-                    onPress={() => ask("review")}
-                  />
-                </>
-              ) : (
-                <Button
-                  disabled={busy}
-                  label="Exportar historia revisada"
-                  onPress={() => ask("export")}
-                />
-              )}
-            </>
-          )}
-        </>
-      )}
       <Button
         secondary
         label="Cerrar perfil multimedia"
         onPress={() => {
+          link(false);
           setOpen(false);
-          setStory(undefined);
         }}
       />
     </Card>

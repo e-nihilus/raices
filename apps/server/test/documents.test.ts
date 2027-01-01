@@ -577,3 +577,58 @@ test("una rama de tres generaciones solo se incorpora desde la ficha conocida y 
     await db.close();
   }
 });
+
+test("un fallo al guardar hechos revierte la extracción y reutiliza el texto al reintentar", async (t) => {
+  assert(!process.env.DATABASE_URL);
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  const family = await ensureFamily(db, "retry-user");
+  const id = await enqueue(db, family);
+  let reads = 0,
+    analyses = 0;
+  const simulated = {
+    ...providers,
+    readDocumentFile: async () => {
+      reads++;
+      return providers.readDocumentFile();
+    },
+    extractDocumentFacts: async () => {
+      analyses++;
+      return extraction;
+    },
+  };
+  await db.all(
+    "CREATE TRIGGER reject_document BEFORE INSERT ON document_events BEGIN SELECT RAISE(ABORT,'fallo al guardar'); END",
+  );
+  const document = async () =>
+    (
+      await db.all(
+        "SELECT status,extracted_text,storage_path FROM documents WHERE id=?",
+        [id],
+      )
+    )[0];
+  const original = await document();
+  assert.equal(await processNextDocument(db, simulated), true);
+  assert.deepEqual(await db.all("SELECT id FROM people"), []);
+  assert.deepEqual(await db.all("SELECT id FROM document_claims"), []);
+  const failed = await document();
+  assert.equal(failed.status, "queued");
+  assert.equal(failed.extracted_text, documentText);
+  assert.equal(failed.storage_path, original.storage_path);
+  await db.all("DROP TRIGGER reject_document");
+  await db.all(
+    "UPDATE document_processing_jobs SET available_at='2000-01-01T00:00:00.000Z' WHERE document_id=?",
+    [id],
+  );
+  assert.equal(await processNextDocument(db, simulated), true);
+  assert.equal(await processNextDocument(db, simulated), false);
+  assert.equal(reads, 1);
+  assert.equal(analyses, 2);
+  const ready = await document();
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.storage_path, original.storage_path);
+  const result = await library(db, family);
+  assert.equal(result.people.length, 0);
+  assert.equal(result.documents?.[0].claims.length, 1);
+  assert.equal(result.documents?.[0].claims[0].quote, documentText);
+});

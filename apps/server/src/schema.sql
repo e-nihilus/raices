@@ -355,6 +355,7 @@ CREATE TABLE IF NOT EXISTS account_preferences (
 CREATE TABLE IF NOT EXISTS document_context (
  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
  author TEXT NOT NULL,
+ approximate_date TEXT,
  perspective_id TEXT REFERENCES people(id) ON DELETE SET NULL
 );
 CREATE TABLE IF NOT EXISTS document_approvals (
@@ -404,3 +405,8 @@ CREATE TABLE IF NOT EXISTS ai_reservations (
 );
 CREATE INDEX IF NOT EXISTS ai_period_owner ON ai_reservations(period,owner);
 CREATE INDEX IF NOT EXISTS ai_lease ON ai_reservations(lease);
+
+CREATE TABLE IF NOT EXISTS person_alias_info (
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+  details TEXT NOT NULL
+);

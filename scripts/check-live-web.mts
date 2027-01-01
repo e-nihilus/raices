@@ -1,7 +1,7 @@
 // Run against a localhost web export. All API traffic goes to an isolated fixture.
 import { createRequire } from "node:module";
 import { resolve, join } from "node:path";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -13,11 +13,14 @@ const { chromium } = createRequire(
 if (
   process.env.DATABASE_URL ||
   process.env.SUPABASE_URL ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.OPENAI_API_KEY ||
   process.env.ELEVENLABS_API_KEY
 )
   throw Error("Solo entornos aislados");
-process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "origins-live-"));
+const dir = mkdtempSync(join(tmpdir(), "origins-live-"));
+process.env.DATA_DIR = dir;
+process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
 const web = "http://127.0.0.1:39775";
 process.env.ALLOWED_ORIGINS = web;
 const { createDatabase } = await import("../apps/server/src/db.ts");
@@ -93,7 +96,7 @@ if (wakeTest) {
   );
 }
 const browser = await chromium.launch({
-  channel: "chrome",
+  executablePath: process.env.CHROMIUM_PATH,
   headless: true,
   args: [
     "--use-fake-device-for-media-stream",
@@ -138,7 +141,8 @@ try {
           json: { error: "Sin conexión de voz" },
         });
       }
-      const offer = route.request().postDataJSON().sdp;
+      const { sdp: offer, questions } = route.request().postDataJSON();
+      assert.deepEqual(questions, ["¿Cómo era tu pueblo?"]);
       const answer = await page.evaluate(async (sdp) => {
         const peer = new RTCPeerConnection();
         window.testPeer = peer;
@@ -178,7 +182,10 @@ try {
     });
     await route.fulfill({ response });
   });
-  page.on("pageerror", (error) => console.error(error.message));
+  page.on("pageerror", (error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   if (!wakeTest && !process.env.CHECK_VOICE_UI) {
@@ -198,6 +205,12 @@ try {
     await click("Participantes (1) · Cerrar");
     await click("Entrevistar");
     await click("Empezar entrevista");
+    await click("Preparar entrevista");
+    await click("Escribir otra pregunta");
+    await page
+      .getByLabel("Pregunta 1", { exact: true })
+      .fill("¿Cómo era tu pueblo?");
+    await click("Usar este guion");
 
     await click("Empezar en directo");
     await page.getByText("Sin conexión de voz").waitFor();
@@ -209,6 +222,10 @@ try {
     await click("Terminar y guardar");
     await page.waitForURL(/saved/);
     await page.getByText("Eva Pérez", { exact: true }).waitFor();
+    await page
+      .getByText(/Guion guardado · 1/)
+      .first()
+      .waitFor();
     await click("Grabar otra conversación");
     await page
       .getByRole("button", { name: "Participantes (0) · Elegir" })
@@ -245,7 +262,8 @@ try {
       id: name,
       name,
       aliases: [],
-      candidateIds: [],
+      candidateIds:
+        process.env.CHECK_VOICE_UI && name === "Alba" ? ["Vera"] : [],
     }));
     library.conversations.push({
       id: "memory",
@@ -359,6 +377,18 @@ try {
   await toggle.waitFor();
   if (process.env.CHECK_VOICE_UI && !wakeTest) {
     await page.getByText("La casa del río").waitFor();
+    await page.getByText("Familia", { exact: true }).last().click();
+    await click("Herramientas");
+    await click("Fusionar fichas");
+    await click("Alba");
+    await page.getByText("¿Alba y Vera son la misma persona?").waitFor();
+    await page.getByRole("button", { name: "Sí, unir" }).waitFor();
+    await click("Volver");
+    await page.getByText("Familia", { exact: true }).last().click();
+    await page.getByRole("button", { name: /Ver ficha de Vera/ }).waitFor();
+    await page.goto(web + "/");
+    await toggle.waitFor();
+    console.log("Revisión de coincidencias sin confirmar la unión OK");
     const savedIds = () =>
       page.evaluate(
         (id) =>
@@ -403,6 +433,10 @@ try {
       await page
         .getByRole("heading", { name: "Árbol familiar", exact: true })
         .waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Escuchar historias" }).count(),
+        0,
+      );
       assert.ok(
         await page.getByRole("button", { name: "Editar con voz" }).isDisabled(),
       );
@@ -424,7 +458,10 @@ try {
       await tree.waitFor({ state: "hidden" });
       await click("Continuar grabación");
       await page.getByText("Recuerdos", { exact: true }).last().click();
-      await click("Abrir La casa del río. Listo");
+      await page
+        .getByRole("button", { name: /^Abrir La casa del río\. Listo\./ })
+        .first()
+        .click();
       await page
         .getByText(/Podrás escuchar el audio/)
         .filter({ visible: true })
@@ -608,24 +645,105 @@ try {
     const family = await ensureFamily(db, session.user.id, "app");
     await saveAudio("test/highlight.mp3", memoryAudio, "audio/mpeg");
     await db.all(
-      "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type,bookmarks,duration,extraction) VALUES('highlight',?,'Recuerdo destacado',?,'ready','test/highlight.mp3','audio/mpeg','[]',90,?)",
+      "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type,bookmarks,duration,extraction) VALUES('highlight',?,'Recuerdo destacado',?,'ready','test/highlight.mp3','audio/mpeg',?,90,?)",
       [
         family,
         new Date().toISOString(),
         JSON.stringify({
-          highlights: [{ segmentId: "hs", title: "Vera nació en Jaén" }],
+          version: 1,
+          bookmarks: [14, 25, 90, 98],
+          assistantRanges: [{ kind: "answer", start: 23, end: 26 }],
+        }),
+        JSON.stringify({
+          highlights: [
+            { segmentId: "hs", title: "Vera nació en Jaén" },
+            { segmentId: "asst", title: "Respuesta artificial" },
+          ],
         }),
       ],
     );
     await db.all(
       "INSERT INTO segments(id,conversation_id,start_time,end_time,text,speaker) VALUES('hs','highlight',49,50,'Vera nació en Jaén en 1940.','A')",
     );
+    await db.all(
+      "INSERT INTO segments(id,conversation_id,start_time,end_time,text,speaker) VALUES('manual','highlight',10,15,'Mi primera escuela.','A'),('asst','highlight',22,25,'Respuesta artificial','B'),('work','highlight',75,81,'Trabajaba en el taller.','A')",
+    );
     await page.goto(web + "/memory/highlight");
-    await page.getByText("Momentos destacados").waitFor();
+    await page.getByText("Capítulos y destacados").waitFor();
+    await page.getByText(/3 capítulos/).waitFor();
+    await page.getByText("Marca manual · Estudios · Hasta 00:23").waitFor();
+    await page
+      .getByText("Destacado automático · Familia · Hasta 01:15")
+      .waitFor();
+    await page
+      .getByText("Capítulo automático · Trabajo · Hasta 01:30")
+      .waitFor();
+    assert.equal(await page.getByText(/Respuesta artificial/).count(), 0);
+    await click("Editar títulos");
+    await click("Editar título de 00:49");
+    const title = page.getByLabel("Título del capítulo", { exact: true });
+    await title.fill("   ");
+    assert.ok(
+      await page
+        .getByRole("button", { name: "Guardar título", exact: true })
+        .isDisabled(),
+    );
+    await title.fill("La infancia de Vera");
+    await click("Guardar título");
+    await page
+      .getByText("00:49 · La infancia de Vera", { exact: true })
+      .waitFor();
+    await page.goto(web + "/memories");
+    await page
+      .getByRole("button", { name: /^2 destacados · Recuerdo destacado/ })
+      .click();
+    await page
+      .getByText("00:49 · La infancia de Vera · Automático", { exact: true })
+      .waitFor();
+    await page.goto(web + "/memory/highlight");
+    await click("00:49 · La infancia de Vera");
+    await page.getByText(/00:(49|50) *\//).waitFor();
+    await click("Pausar audio");
+    await click("Editar títulos");
+    await click("Editar título de 00:49");
+    await click("Restaurar título original");
+    await click("00:10 · Mi primera escuela.");
+    await page.getByText(/00:(10|11) *\//).waitFor();
+    await click("01:15 · Trabajaba en el taller.");
+    await page.getByText(/01:(15|16) *\//).waitFor();
     await click("00:49 · Vera nació en Jaén");
     await page.getByRole("button", { name: "Pausar audio" }).waitFor();
     await page.getByText(/00:(49|50) *\//).waitFor();
-    console.log("Reproducción desde un momento destacado OK");
+    await db.all(
+      "UPDATE conversations SET duration=0,title='Importado sin duración' WHERE id='highlight'",
+    );
+    await page.reload();
+    await page.getByText("Importado sin duración", { exact: true }).waitFor();
+    await page
+      .getByText("Capítulo automático · Trabajo · Hasta 01:30")
+      .waitFor();
+    await click("00:49 · Vera nació en Jaén");
+    await page.getByText(/00:(49|50) *\//).waitFor();
+    await db.all(
+      "UPDATE conversations SET duration=90,keep_audio=0,title='Solo texto de prueba' WHERE id='highlight'",
+    );
+    await page.reload();
+    await page.getByText("Solo texto de prueba", { exact: true }).waitFor();
+    await page
+      .getByText("00:49 · Vera nació en Jaén", { exact: true })
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", {
+          name: "00:49 · Vera nació en Jaén",
+          exact: true,
+        })
+        .count(),
+      0,
+    );
+    console.log(
+      "Capítulos, asistente excluido, edición, recarga, restauración y tres saltos de audio OK",
+    );
     console.log(
       "Ayuda, grabación sin consultas, pausa y reintento de guardado OK",
     );

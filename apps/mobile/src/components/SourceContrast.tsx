@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { DateVersion } from "./DateVersion";
 import { router } from "expo-router";
 import { conflictingDates, type Conversation } from "@raices/shared";
 import { useLibrary } from "../state/LibraryProvider";
 import { Button, Card, Copy } from "./ui";
 import { AudioPlayer } from "./AudioPlayer";
-import { voiceMap, speakerContext } from "../lib/speaker-review";
+import { versionKey } from "../lib/date-decisions";
 
 export function SourceContrast({
   conversation: c,
 }: {
   conversation: Conversation;
 }) {
-  const { data, recording } = useLibrary();
+  const { data, recording, demo } = useLibrary();
   const dates = useMemo(() => conflictingDates(data, c.id), [data, c.id]);
   const [position, setPosition] = useState<number>();
   const report = c.interviewComparison;
@@ -67,7 +67,7 @@ export function SourceContrast({
         </Card>
       ) : null}
       {dates.map((group) => (
-        <Card key={group.versions[0].claim + group.fact}>
+        <Card key={JSON.stringify([group.personId, group.fact])}>
           <Copy kind="heading">
             {group.fact} de {group.name}
           </Copy>
@@ -75,41 +75,21 @@ export function SourceContrast({
             Hay fechas diferentes. Compara las versiones y comprueba si alguna
             es aproximada.
           </Copy>
-          {group.versions.map((v) => {
-            const recording = data.conversations.find((x) => x.id === v.source);
-            const segment = recording?.segments.find((s) => s.id === v.segment);
-            return (
-              <View style={{ gap: 8 }} key={v.claim + v.year}>
-                <Copy kind="label">
-                  {v.year}
-                  {v.approximate ? " aprox." : ""} · {v.title}
-                </Copy>
-                <Copy>«{v.quote}»</Copy>
-                {recording && segment && (
-                  <Copy kind="small">
-                    {speakerContext(segment, voiceMap(recording), data.people)}
-                  </Copy>
-                )}
-                <Button
-                  secondary
-                  label={"Abrir cita de " + v.year}
-                  onPress={() =>
-                    router.push(
-                      v.document
-                        ? {
-                            pathname: "/document/[id]",
-                            params: { id: v.source, citation: v.claim },
-                          }
-                        : {
-                            pathname: "/memory/[id]",
-                            params: { id: v.source, segment: v.segment },
-                          },
-                    )
-                  }
-                />
-              </View>
-            );
-          })}
+          {!demo && (
+            <Button
+              label="Comparar versiones"
+              icon="list"
+              onPress={() =>
+                router.push({
+                  pathname: "/contrast",
+                  params: { personId: group.personId, fact: group.fact },
+                })
+              }
+            />
+          )}
+          {group.versions.map((v) => (
+            <DateVersion key={versionKey(v)} version={v} />
+          ))}
         </Card>
       ))}
     </>

@@ -13,7 +13,7 @@ export function SavedResults({
   play?: (time: number) => void;
 }) {
   const { index } = useLibrary();
-  const { people, doubts, questions, moments } = useMemo(
+  const { questions, moments, doubts } = useMemo(
     () => savedResults(c, index.people),
     [c, index],
   );
@@ -30,6 +30,12 @@ export function SavedResults({
               : "No se obtuvo una transcripción."}
           </Copy>
         )}
+        {!!c.claims.length && !doubts.length && (
+          <Copy kind="small">
+            Testimonios guardados. No hace falta revisar los datos de este
+            audio.
+          </Copy>
+        )}
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           <Badge>
             {c.segments.length}{" "}
@@ -44,18 +50,6 @@ export function SavedResults({
             {c.events.length === 1 ? "acontecimiento" : "acontecimientos"}
           </Badge>
         </View>
-        {!!people.length && (
-          <>
-            <Copy kind="label">Personas mencionadas</Copy>
-            <Copy>
-              {people
-                .slice(0, 6)
-                .map((p) => p.name)
-                .join(", ")}
-              {people.length > 6 ? " y " + (people.length - 6) + " más" : ""}
-            </Copy>
-          </>
-        )}
       </Card>
       {!!moments.length && (
         <Card>
@@ -83,25 +77,18 @@ export function SavedResults({
             <View key={event.id} style={{ gap: 4 }}>
               <Copy kind="label">{event.description}</Copy>
               <Copy kind="small">
-                {[event.year, event.place, certaintyLabels[event.certainty]]
+                {[
+                  event.year,
+                  event.place,
+                  event.certainty === "pending"
+                    ? undefined
+                    : certaintyLabels[event.certainty],
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </Copy>
             </View>
           ))}
-        </Card>
-      )}
-      {!!doubts.length && (
-        <Card>
-          <Copy kind="heading">Dudas por resolver</Copy>
-          {doubts.slice(0, 3).map((text) => (
-            <Copy key={text}>{text}</Copy>
-          ))}
-          {doubts.length > 3 && (
-            <Copy kind="small">
-              Hay {doubts.length - 3} más en el recuerdo.
-            </Copy>
-          )}
         </Card>
       )}
       {!!questions.length && (

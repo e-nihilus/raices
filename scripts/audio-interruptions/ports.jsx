@@ -6,6 +6,7 @@ import {
 // for block writes and reopening the actual encrypted store.
 import * as webAudio from "../../apps/mobile/src/lib/audio-files.web";
 const [os, flow, fault] = location.search.slice(1).split("/");
+export const Paths = { availableDiskSpace: 1024 ** 3 };
 export const Platform = { OS: os },
   web = os === "web";
 export const randomUUID = () => crypto.randomUUID();
@@ -107,6 +108,8 @@ window.useWebM = async () => {
   await context.close();
 };
 export const recorder = {
+  getStatus: () => ({ durationMillis: 2000, isRecording: true }),
+  getCurrentInput: async () => ({ uid: "Default" }),
   prepareToRecordAsync: async () => {},
   record() {},
   async stop() {
@@ -147,7 +150,9 @@ export function end() {
 export const AppState = { addEventListener: player.addListener },
   BackHandler = AppState;
 export const router = {
-  push() {},
+  push(route) {
+    if (route === "/interview") window.openInterview();
+  },
   replace(target) {
     if (target === "/") return;
     check("navigation");
@@ -242,6 +247,7 @@ export const apiUrl = "",
   requireAccount = () => {},
   monitorInterruption = () => () => {};
 export async function request(path, options) {
+  if (path === "/health") return { interviewConfigured: true };
   if (path === "/interview/finish") {
     log.upload = true;
     log.uploads.push([

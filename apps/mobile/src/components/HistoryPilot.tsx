@@ -100,7 +100,7 @@ function Investigation({ account, id }: { account: string; id: CaseId }) {
           {person.born}. {person.clue}
         </Copy>
         <Copy kind="small">{fonds}</Copy>
-        {!!error && <Copy style={{ color: colors.terra }}>{error}</Copy>}
+        {!!error && <Copy style={{ color: colors.error }}>{error}</Copy>}
         {!trial ? (
           <>
             <Copy>

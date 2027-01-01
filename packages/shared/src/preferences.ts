@@ -39,6 +39,7 @@ export function requiresAiConsent(method: string, url: string) {
       "/family/voice/speech",
       "/archive/voice/question",
       "/archive/voice/read",
+      "/media/person-book",
       "/interview/live",
       "/interview/question",
       "/interview/turn",

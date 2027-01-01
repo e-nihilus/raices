@@ -132,22 +132,12 @@ export async function logout() {
     if(queued)void revocations.flush();
   }
 }
-export async function usernameAvailable(username: string) {
-  if (!apiUrl) throw new Error("Configura la dirección del servidor");
-  const response = await fetch(
-    `${apiUrl}/auth/username-available?username=${encodeURIComponent(username)}`,
-  );
-  const result = await response.json();
-  if (!response.ok)
-    throw new Error(result.error || "No se pudo comprobar el nombre");
-  return Boolean(result.available);
-}
 async function token() {
   if (activeSession) return activeSession.token;
   return "";
 }
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly existingId?: string) {
     super(message);
   }
 }
@@ -193,14 +183,16 @@ export async function request<T>(
       }
       let message = "No se pudo conectar con el servidor";
       let code: string | undefined;
+      let existingId: string | undefined;
       try {
         const body = await response.json();
         message = body.error || message;
         code = body.code;
+        if (code === "DOCUMENT_DUPLICATE" && typeof body.existingId === "string") existingId = body.existingId;
         if(code==="AI_QUOTA" && Number.isFinite(Date.parse(body.retryAt)))
           message="Límite de IA alcanzado. Vuelve a intentarlo a partir de "+new Date(body.retryAt).toLocaleString()+".";
       } catch {}
-      throw new ApiError(message, response.status, code);
+      throw new ApiError(message, response.status, code, existingId);
     }
     return (await response.json()) as T;
   } finally {
@@ -208,8 +200,8 @@ export async function request<T>(
     clearTimeout(timer);
   }
 }
-export function requireAccount(user:string){
-  if(activeSession?.user.id!==user) throw Error("La sesión ha cambiado. Vuelve a abrir la entrevista.");
+export function requireAccount(user:string, action="Vuelve a abrir la entrevista."){
+  if(activeSession?.user.id!==user) throw Error("La sesión ha cambiado. "+action);
 }
 export async function uploadConversation(c: Conversation) {
   if (!c.audioUri) throw new Error("No se encuentra el audio original");
@@ -256,9 +248,10 @@ export async function audioUrl(c: Pick<Conversation, "id" | "audioUri" | "demo">
 export async function uploadDocument(
   asset: DocumentPickerAsset,
   title: string,
-  kind: string, author="",perspective="",preventDuplicate=true,
+  kind: string, author="",perspective="",preventDuplicate=true, approximateDate="",
 ) {
   const data = new FormData();
+  if (approximateDate.trim()) data.append("approximateDate", approximateDate.trim());
   data.append("preventDuplicate",String(preventDuplicate));data.append("author",author);data.append("perspective",perspective);
   data.append("title", title);
   data.append("kind", kind);

@@ -128,9 +128,54 @@ test("no inventa parentescos ni encadena apellidos ya deducidos", () => {
 });
 
 test("con un solo padre compartido no propone los dos apellidos del hermano", () => {
-  const people = [person("a", "Carmen Gil Rubio"), person("b", "Ana"), person("p", "Ramón"), person("m", "Luisa")];
+  const people = [
+    person("a", "Carmen Gil Rubio"),
+    person("b", "Ana"),
+    person("p", "Ramón"),
+    person("m", "Luisa"),
+  ];
   const names = inferFamilySurnames(people, [
-    rel("p", "a", "padre"), rel("m", "a", "madre"), rel("m", "b", "madre"), rel("b", "a", "hermana"),
+    rel("p", "a", "padre"),
+    rel("m", "a", "madre"),
+    rel("m", "b", "madre"),
+    rel("b", "a", "hermana"),
   ]);
   assert.equal(names.has("b"), false);
+});
+
+test("completa el segundo apellido por hermano o progenitores sin alterar la ficha", () => {
+  const people = [
+    person("d", "Daniel Pardo"),
+    person("h", "Javier Pardo Gil"),
+    person("f", "José Pardo López"),
+    person("m", "Eva Gil Pérez"),
+  ];
+  const sibling = rel("h", "d", "hermano");
+  const parents = [rel("m", "d", "madre"), rel("f", "d", "padre")];
+  for (const links of [[sibling], parents, [sibling, ...parents]]) {
+    assert.equal(
+      inferFamilySurnames(people, links).get("d"),
+      "Daniel Pardo Gil",
+    );
+  }
+  assert.equal(people[0].name, "Daniel Pardo");
+  assert(
+    !inferFamilySurnames(people, [rel("h", "d", "medio hermano")]).has("d"),
+  );
+  assert(!inferFamilySurnames(people, [rel("h", "d", "sobrino")]).has("d"));
+  people[1].name = "Javier Pardo Díaz";
+  assert(!inferFamilySurnames(people, [sibling, ...parents]).has("d"));
+  people[1].name = "Javier Díaz Martín";
+  assert(!inferFamilySurnames(people, [sibling]).has("d"));
+});
+test("no presupone el orden de los progenitores genéricos sin un apellido conocido", () => {
+  const people = [
+    person("d", "Daniel"),
+    person("f", "José Pardo"),
+    person("m", "Eva Gil"),
+  ];
+  const links = [rel("d", "f", "hijo"), rel("d", "m", "hijo")];
+  assert(!inferFamilySurnames(people, links).has("d"));
+  people[0].name = "Daniel Gil";
+  assert.equal(inferFamilySurnames(people, links).get("d"), "Daniel Gil Pardo");
 });

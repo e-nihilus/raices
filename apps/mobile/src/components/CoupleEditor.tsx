@@ -66,7 +66,7 @@ export function CoupleEditor({ personId }: { personId: string }) {
               {status ? (
                 <CoupleIcon icon={iconFor(status)} size={34} />
               ) : (
-                <Icon name="users" color={colors.sage} size={28} />
+                <Icon name="users" color={palette.primary} size={28} />
               )}
               <View style={{ flex: 1 }}>
                 <Copy style={{ fontWeight: "600" }}>{names.get(id)}</Copy>
@@ -119,7 +119,7 @@ export function CoupleEditor({ personId }: { personId: string }) {
                             paddingHorizontal: 9,
                             borderRadius: 14,
                             borderWidth: 1,
-                            borderColor: selected ? colors.sage : palette.line,
+                            borderColor: selected ? palette.primary : palette.line,
                             backgroundColor: selected
                               ? palette.mint
                               : pressed
@@ -142,7 +142,7 @@ export function CoupleEditor({ personId }: { personId: string }) {
                 {!!error && (
                   <Copy
                     accessibilityRole="alert"
-                    style={{ color: colors.terra }}
+                    style={{ color: colors.error }}
                   >
                     {error}
                   </Copy>

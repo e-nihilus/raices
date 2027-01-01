@@ -142,18 +142,30 @@ export async function shareAudio(uri: string) {
   }
 }
 
-export async function shareCopy(content: string, kind: "clip" | "story") {
+export async function shareCopy(
+  content: string,
+  kind: "clip" | "story" | "answer" | "book",
+  check?: () => void,
+) {
   if (!(await Sharing.isAvailableAsync()))
     throw Error("No se puede compartir en este dispositivo");
   const file = new File(
     Paths.cache,
-    "origins-" + randomUUID() + (kind === "clip" ? ".mp3" : ".txt"),
+    "origins-" +
+      randomUUID() +
+      (kind === "clip" ? ".mp3" : kind === "book" ? ".html" : ".txt"),
   );
   try {
     if (kind === "clip") file.write(content, { encoding: "base64" });
     else file.write(content);
+    check?.();
     await Sharing.shareAsync(file.uri, {
-      mimeType: kind === "clip" ? "audio/mpeg" : "text/plain",
+      mimeType:
+        kind === "clip"
+          ? "audio/mpeg"
+          : kind === "book"
+            ? "text/html"
+            : "text/plain",
     });
   } finally {
     if (file.exists) file.delete();

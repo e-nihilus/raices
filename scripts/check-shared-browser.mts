@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import express from "express";
@@ -22,7 +22,9 @@ for (const name of [
   "ELEVENLABS_API_KEY",
 ])
   if (process.env[name]) throw Error("Solo entornos aislados");
-process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "origins-browser-"));
+const dir = mkdtempSync(join(tmpdir(), "origins-browser-"));
+process.env.DATA_DIR = dir;
+process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
 process.env.ALLOWED_ORIGINS = origin;
 const { createDatabase } = await import("../apps/server/src/db.ts");
 const { createApp } = await import("../apps/server/src/app.ts");
@@ -178,7 +180,695 @@ try {
   await page.goto(origin + "/settings");
   await login(a);
   const pendingTest = process.argv.includes("--pending");
-  if (process.argv.includes("--sync")) {
+  const testingMap = process.argv.includes("--family-map");
+  const testingBook = process.argv.includes("--book");
+  if (process.argv.includes("--aliases")) {
+    const [{ family_id: f }] = await db.all(
+      "SELECT family_id FROM app_family_members WHERE user_id=?",
+      [a.id],
+    );
+    const id = randomUUID(),
+      sibling = randomUUID();
+    await db.all(
+      "INSERT INTO people(id,name,family_id,aliases) VALUES(?,?,?,?),(?,?,?,?)",
+      [
+        id,
+        "Daniel Pardo",
+        f,
+        JSON.stringify(["Ágata"]),
+        sibling,
+        "Javier Pardo Gil",
+        f,
+        "[]",
+      ],
+    );
+    await db.all("INSERT INTO manual_relationships VALUES(?,?,?,?,?)", [
+      randomUUID(),
+      f,
+      sibling,
+      id,
+      "hermano",
+    ]);
+    await page.goto(origin + "/person/" + id);
+    const aliases = page.getByRole("button", { name: /^Alias,/ });
+    await button("Alias, Ágata · 1 por revisar").click();
+    await page.getByText("Origen desconocido", { exact: true }).waitFor();
+    await button("Confirmar alias · Ágata").click();
+    await button("Sí, es su alias").click();
+    await page
+      .getByText("Origen desconocido · Confirmado", { exact: true })
+      .waitFor();
+    await button("Editar · Ágata").click();
+    await page.getByLabel("Texto del alias").fill("Dani");
+    await button("Guardar alias").click();
+    await button("Alias, Dani").click();
+    await page.getByText("Edición manual", { exact: true }).waitFor();
+    await button("Eliminar · Dani").click();
+    await button("Cancelar").click();
+    await button("Eliminar · Dani").click();
+    await button("Eliminar alias").click();
+    await button("Alias, Añadir alias").click();
+    await button("Añadir alias").click();
+    await page.getByLabel("Texto del alias").fill("Dani");
+    await button("Guardar alias").click();
+    await button("Alias, Dani").waitFor();
+    await page.reload();
+    await aliases.waitFor();
+    await button("Dudas por resolver, Apellidos").click();
+    await page
+      .getByText("Posible nombre: Daniel Pardo Gil", { exact: true })
+      .waitFor();
+    await button("Confirmar este nombre").click();
+    await page.getByText("Daniel Pardo Gil", { exact: true }).first().waitFor();
+    await aliases.click();
+    await page.getByText("Nombre anterior", { exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      "OK · revisión, edición, borrado, alta, recarga y segundo apellido confirmado",
+    );
+  } else if (
+    testingBook ||
+    testingMap ||
+    process.argv.includes("--biography")
+  ) {
+    const { execFileSync } = await import("node:child_process");
+    const { saveAudio } = await import("../apps/server/src/audio.ts");
+    const { saveDocumentFile } =
+      await import("../apps/server/src/documents.ts");
+    const [{ family_id: f }] = await db.all(
+      "SELECT family_id FROM app_family_members WHERE user_id=?",
+      [a.id],
+    );
+    const p = randomUUID(),
+      id = randomUUID(),
+      segment = randomUUID(),
+      doc = randomUUID();
+    await db.all(
+      "INSERT INTO people(id,name,family_id) VALUES(?,'Eva Pérez',?)",
+      [p, f],
+    );
+    await saveAudio(
+      "test/" + id,
+      execFileSync("ffmpeg", [
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=16000:cl=mono",
+        "-t",
+        "6",
+        "-f",
+        "mp3",
+        "pipe:1",
+      ]),
+      "audio/mpeg",
+    );
+    await saveDocumentFile(
+      "test/" + doc,
+      execFileSync("ffmpeg", [
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=tan:s=600x400",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+      ]),
+      "image/jpeg",
+    );
+    for (const year of [1952, 1953]) {
+      const audio = year === 1952,
+        source = audio ? id : doc,
+        claim = randomUUID(),
+        event = randomUUID(),
+        quote = "Eva nació en Jaén en " + year + ".";
+      const prefix = audio ? "" : "document_";
+      if (audio) {
+        await db.all(
+          "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type) VALUES(?,?,'Entrevista','2026','ready',?,'audio/mpeg')",
+          [id, f, "test/" + id],
+        );
+        await db.all("INSERT INTO segments VALUES (?,?,0,5,?,'Voz')", [
+          segment,
+          id,
+          quote,
+        ]);
+        await db.all(
+          "INSERT INTO conversation_speakers VALUES(?,'Voz',?,1,?)",
+          [id, p, a.id],
+        );
+        await db.all("INSERT INTO claims VALUES(?,?,?,?,?,?,'confirmed')", [
+          claim,
+          id,
+          p,
+          segment,
+          quote,
+          quote,
+        ]);
+      } else {
+        await db.all(
+          "INSERT INTO documents(id,family_id,title,kind,file_name,mime_type,storage_path,created_at,status,extracted_text) VALUES (?,?,'Retrato','foto','a.jpg','image/jpeg',?,'2026','ready',?)",
+          [doc, f, "test/" + doc, quote],
+        );
+        await db.all(
+          "INSERT INTO document_claims VALUES(?,?,?,?,?,'confirmed')",
+          [claim, doc, p, quote, quote],
+        );
+      }
+      await db.all(
+        "INSERT INTO media_permissions(id," +
+          (audio ? "conversation" : "document") +
+          "_id,manager,policy,subjects) VALUES(?,?,?,'include',?)",
+        [
+          (audio ? "audio:" : "document:") + source,
+          source,
+          a.id,
+          JSON.stringify([p]),
+        ],
+      );
+      await db.all(
+        "INSERT INTO " +
+          prefix +
+          "events VALUES(?,?,?,'birth',?,NULL,'pending')",
+        [event, source, quote, year],
+      );
+      await db.all("INSERT INTO " + prefix + "event_people VALUES(?,?)", [
+        event,
+        p,
+      ]);
+      await db.all("INSERT INTO " + prefix + "event_claims VALUES(?,?)", [
+        event,
+        claim,
+      ]);
+    }
+    if (testingBook) {
+      const { readFileSync } = await import("node:fs");
+      for (const [title, policy] of [
+        ["Carta", "include"],
+        ["Reservado", "exclude"],
+        ["Archivo privado", "archive"],
+        ["Otro documento", "include"],
+      ]) {
+        const source = randomUUID();
+        await db.all(
+          "INSERT INTO documents(id,family_id,title,kind,file_name,mime_type,storage_path,created_at,status,extracted_text) VALUES (?, ?,?,'other','a.txt','text/plain','a','2026','ready',?)",
+          [source, f, title, title + " · Texto & <em>memoria</em>"],
+        );
+        await db.all(
+          "INSERT INTO media_permissions(id,document_id,manager,policy,subjects) VALUES(?,?,?,?,?)",
+          ["document:" + source, source, a.id, policy, JSON.stringify([p])],
+        );
+      }
+      await db.all(
+        "INSERT INTO account_preferences(user_id,ai_consent) VALUES(?,'v1') ON CONFLICT(user_id) DO UPDATE SET ai_consent='v1'",
+        [a.id],
+      );
+      const archivePair = () =>
+        db.all(
+          "UPDATE media_permissions SET policy='archive',revision=revision+1 WHERE conversation_id=? OR document_id=?",
+          [id, doc],
+        );
+      await archivePair();
+      await page.goto(origin + "/book");
+      await button("Crear con IA").click();
+      await button("Elegir · Eva Pérez").click();
+      await button("Elegir recuerdos para autorizar").click();
+      await button("Seleccionar todos (3)").click();
+      await button("Quitar · Archivo privado").click();
+      await button("Autorizar uso multimedia (2)").click();
+      await page
+        .getByText("Se autorizaron 2 piezas.", { exact: true })
+        .waitFor();
+      const previousFetch = globalThis.fetch;
+      let writes = 0;
+      process.env.OPENAI_API_KEY = "isolated-test";
+      globalThis.fetch = async (url, options) => {
+        assert.equal(String(url), "https://api.openai.com/v1/responses");
+        const payload = JSON.parse(String(options?.body));
+        assert.equal(payload.store, false);
+        assert.doesNotMatch(payload.input, /Reservado|Archivo privado/);
+        const { fuentes } = JSON.parse(payload.input);
+        assert.equal(fuentes.length, 4);
+        writes++;
+        const chapters = [
+          {
+            title: "Los recuerdos de Jaén",
+            paragraphs: [
+              {
+                text: "La familia recuerda dos años distintos para el nacimiento de Eva.",
+                citations: fuentes.map(({ source, text }) => ({
+                  source,
+                  quote: text,
+                })),
+              },
+            ],
+          },
+        ];
+        return Response.json({
+          id: "resp_test",
+          object: "response",
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              id: "msg_test",
+              status: "completed",
+              content: [
+                {
+                  type: "output_text",
+                  text: JSON.stringify({ chapters }),
+                  annotations: [],
+                },
+              ],
+            },
+          ],
+        });
+      };
+      try {
+        await button("Generar biografía").click();
+        await page
+          .getByText("Los recuerdos de Jaén", { exact: true })
+          .waitFor();
+        await button("He revisado el libro").click();
+        const ready = page.waitForEvent("download");
+        await button("Descargar libro HTML").click();
+        const bio = readFileSync(await (await ready).path(), "utf8");
+        assert.match(bio, /La vida de Eva Pérez/);
+        assert.match(bio, /href="#chapter-0"/);
+        assert.match(bio, /Fuente 4/);
+        assert.doesNotMatch(bio, /Reservado|Archivo privado|<em>/);
+        assert.equal(writes, 1);
+        await db.all(
+          "UPDATE media_permissions SET revision=revision+1 WHERE document_id=?",
+          [doc],
+        );
+        await button("Descargar libro HTML").click();
+        await page
+          .getByText(/El contenido o los permisos han cambiado/)
+          .first()
+          .waitFor();
+        assert.equal(writes, 1);
+        console.log(
+          "OK · biografía automática con cuatro fuentes y respuesta simulada",
+        );
+      } finally {
+        globalThis.fetch = previousFetch;
+        delete process.env.OPENAI_API_KEY;
+      }
+      await archivePair();
+      let downloads = 0;
+      page.on("download", () => downloads++);
+      await page.goto(origin + "/memories");
+      await button("Libro de recuerdos").click();
+      const preview = button("Vista previa del libro");
+      assert(await preview.isDisabled());
+      await page.getByLabel("Título del libro").fill("El álbum de Eva & Rosa");
+      await button("Añadir · Entrevista").click();
+      await button("Fotografías · 1").click();
+      await button("Añadir · Retrato").click();
+      await button("Documentos · 3").click();
+      assert.equal(await button("Añadir · Reservado").count(), 0);
+      await button("Seleccionar todos (3)").click();
+      await button("Quitar todos (3)").click();
+      await button("Añadir · Carta").click();
+      await button("Personas · 1").click();
+      await button("Añadir · Eva Pérez").click();
+      await button("Revisar permisos (2)").click();
+      await button("Volver sin cambios").click();
+      const pair = () =>
+        db.all(
+          "SELECT policy FROM media_permissions WHERE conversation_id=? OR document_id=?",
+          [id, doc],
+        );
+      assert((await pair()).every((r) => r.policy === "archive"));
+      await button("Revisar permisos (2)").click();
+      await button("Autorizar uso multimedia (2)").click();
+      await page
+        .getByText("Se autorizaron 2 piezas.", { exact: true })
+        .waitFor();
+      assert((await pair()).every((r) => r.policy === "include"));
+      await preview.click();
+      const approve = button("He revisado el libro");
+      await page.getByText("Cronología", { exact: true }).first().waitFor();
+      await button("Editar selección").click();
+      await preview.click();
+      await approve.click();
+      assert.equal(downloads, 0);
+      const download = page.waitForEvent("download");
+      const save = button("Descargar libro HTML");
+      await save.click();
+      const file = await download;
+      assert.equal(file.suggestedFilename(), "origins-libro.html");
+      const html = readFileSync(await file.path(), "utf8");
+      assert.doesNotMatch(
+        html,
+        /Reservado|Archivo privado|Otro documento|https?:|<em>|data:audio/,
+      );
+      const copy = await context.newPage();
+      await copy.setViewportSize({ width: 320, height: 710 });
+      await copy.setContent(html);
+      await copy
+        .getByText("Carta · Texto & <em>memoria</em>", { exact: true })
+        .waitFor();
+      const text = await copy.locator("body").innerText();
+      for (const phrase of [
+        "El álbum de Eva & Rosa",
+        "Eva Pérez",
+        "Versiones diferentes",
+        "Audio · 00:00",
+        "1952",
+        "1953",
+      ])
+        assert(text.includes(phrase), phrase);
+      assert(
+        await copy.evaluate(
+          () =>
+            document.images.length === 1 &&
+            document.images[0].naturalWidth > 0 &&
+            document.body.scrollWidth <= innerWidth &&
+            Array.from(document.links).every(
+              (a) => !!document.getElementById(a.hash.slice(1)),
+            ),
+        ),
+      );
+      if (process.env.MOBILE_SHOTS)
+        await copy.screenshot({
+          path: process.env.MOBILE_SHOTS + "/book.png",
+          fullPage: true,
+        });
+      await copy.emulateMedia({ media: "print" });
+      assert((await copy.pdf({ format: "A4" })).length > 1000);
+      await copy.close();
+      await db.all(
+        "UPDATE media_permissions SET policy='exclude',revision=revision+1 WHERE document_id=?",
+        [doc],
+      );
+      await save.click();
+      await button("Quitar elementos no disponibles").click();
+      assert.equal(downloads, 1);
+      await preview.click();
+      await approve.click();
+      await page.route("**/api/library/sync", (route) => route.abort(), {
+        times: 1,
+      });
+      await save.click();
+      await page
+        .getByText(/^No se pudo preparar el libro/)
+        .first()
+        .waitFor();
+      assert.equal(downloads, 1);
+      assert.deepEqual(errors, []);
+      console.log(
+        "OK · libro, cronología, citas, foto, lectura a 320 px, impresión, permisos y corte de red",
+      );
+    } else if (testingMap) {
+      await db.all("UPDATE events SET place='Jaén' WHERE conversation_id=?", [
+        id,
+      ]);
+      await db.all(
+        "UPDATE document_events SET type='migration',place='Calle Privada 42' WHERE document_id=?",
+        [doc],
+      );
+      await page.goto(origin + "/timeline?personId=" + p);
+      await button("Mapa familiar").click();
+      const text = (s: string) =>
+        page.getByText(s, { exact: true }).filter({ visible: true }).first();
+      await text("0 localidades · 4 entradas").waitFor();
+      const city = "Jaén · Andalucía · España",
+        other = "Jaén · Cajamarca · Perú";
+      const requests: string[] = [];
+      const recordRequest = (req: {
+        url(): string;
+        postData(): string | null;
+      }) => requests.push(req.url() + " " + (req.postData() ?? ""));
+      page.on("request", recordRequest);
+      await button("Nacimiento").click();
+      await button("Revisar lugar").click();
+      await button(city).waitFor();
+      await button(other).waitFor();
+      assert(await button("Confirmar localidad").isDisabled());
+      await button("Cancelar").click();
+      await text("0 localidades · 1 entrada").waitFor();
+      await button("Revisar lugar").click();
+      await button(city).click();
+      await button("Confirmar localidad").click();
+      await text("1 localidad · 1 entrada").waitFor();
+      await button("Migración").click();
+      await button("Revisar lugar").click();
+      assert.equal(
+        await page
+          .getByLabel("Localidad de destino", { exact: true })
+          .inputValue(),
+        "",
+      );
+      await page
+        .getByLabel("Localidad de destino", { exact: true })
+        .fill("Madrid");
+      await button("Madrid · Comunidad de Madrid · España").click();
+      await page.getByLabel("Origen (opcional)", { exact: true }).fill("Jaen");
+      await button(city).click();
+      await button("Confirmar localidad").click();
+      await text("2 localidades · 1 entrada").waitFor();
+      page.off("request", recordRequest);
+      assert(requests.every((url) => url.startsWith(origin + "/")));
+      assert.doesNotMatch(
+        requests.join(" "),
+        /Jaén|Madrid|1159133781|1159151503|Calle Privada/i,
+      );
+      const stored = await page.evaluate(
+        (key) => localStorage.getItem(key),
+        "origins-map-v1/" + a.id,
+      );
+      assert.ok(stored);
+      assert.doesNotMatch(stored, /Jaén|Madrid|Calle Privada/i);
+      for (const kind of ["Fotografía", "Historia"]) {
+        await button(kind).click();
+        await button("Revisar lugar").click();
+        await page.getByLabel("Localidad", { exact: true }).fill("Jaen");
+        await button(city).click();
+        await button("Confirmar localidad").click();
+        await text("1 localidad · 1 entrada").waitFor();
+        await button("Quitar del mapa").click();
+        await text("0 localidades · 1 entrada").waitFor();
+      }
+      await button("Todo").click();
+      await page.reload();
+      await text("2 localidades · 4 entradas").waitFor();
+      assert(
+        !(await page.locator("body").innerText()).includes("Calle Privada"),
+      );
+      await page.setViewportSize({ width: 320, height: 710 });
+      await page.evaluate(() => document.fonts.ready);
+      assert(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      );
+      if (process.env.MOBILE_SHOTS)
+        await page.screenshot({ path: process.env.MOBILE_SHOTS + "/map.png" });
+      await button("Acercar").click();
+      await button("Ver conjunto").click();
+      await button("Solo lista").click();
+      await text(
+        "1 · " + city + " → 2 · Madrid · Comunidad de Madrid · España",
+      ).waitFor();
+      await button("Abrir cita").click();
+      await page
+        .getByText(/^Fragmento original ·/)
+        .first()
+        .waitFor();
+      await button("Volver").click();
+      await button("Nacimiento").click();
+      await button("Quitar del mapa").click();
+      await text("0 localidades · 1 entrada").waitFor();
+      await db.all(
+        "UPDATE media_permissions SET policy='exclude',revision=revision+1 WHERE document_id=?",
+        [doc],
+      );
+      await page.goto(origin + "/timeline");
+      await button("Mapa familiar").click();
+      await text("0 localidades · 2 entradas").waitFor();
+      assert.deepEqual(errors, []);
+      console.log(
+        "OK · mapa familiar, Jaén, migración, lista, recarga, cita, retirada y permisos",
+      );
+    } else {
+      await page.goto(origin + "/person/" + p);
+      await button("Ver biografía").click();
+      await page.getByLabel("Retrato", { exact: true }).first().waitFor();
+      await button("Escuchar su voz").click();
+      await button("Pausar audio").click();
+      await button("Cerrar reproductor").click();
+      await button("Comparar versiones").click();
+      await page.waitForURL("**/contrast?**");
+      await button("Elegir 1953 como referencia").click();
+      await button("Guardar decisión").click();
+      await page.getByText("Mi referencia", { exact: true }).first().waitFor();
+      await button("Volver").click();
+      await page
+        .getByText("Referencia elegida · 1953 · Retrato", { exact: true })
+        .waitFor();
+      await button("Fuente · Entrevista · 00:00").click();
+      await page
+        .getByText(/^Fragmento original ·/)
+        .first()
+        .waitFor();
+      await button("Volver").click();
+      await button("Fuente · Retrato · Cita documental").click();
+      await page
+        .getByText("Cita del archivo", { exact: true })
+        .first()
+        .waitFor();
+      await button("Volver").click();
+      const note = "La familia recuerda el verano de 1952.";
+      await button("Corregir párrafo").click();
+      await page.getByLabel("Corrección personal", { exact: true }).fill(note);
+      await button("Guardar corrección").click();
+      await page.getByText(note, { exact: true }).waitFor();
+      await db.all(
+        "UPDATE conversations SET title='Entrevista corregida' WHERE id=?",
+        [id],
+      );
+      await button("Actualizar biografía").click();
+      await button("Fuente · Entrevista corregida · 00:00").waitFor();
+      await page.reload();
+      await page.getByText(note, { exact: true }).waitFor();
+      await page.setViewportSize({ width: 320, height: 640 });
+      assert(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      );
+      await button("Excluir párrafo").click();
+      await button("Leer biografía").click();
+      assert.equal(await page.getByText(note, { exact: true }).count(), 0);
+      await button("Volver a la revisión").click();
+      await button("Incluir párrafo").click();
+      await button("He revisado las fuentes y autorizo compartir").click();
+      const download = page.waitForEvent("download");
+      await button("Exportar historia revisada").click();
+      assert.equal(
+        (await download).suggestedFilename(),
+        "origins-historia.txt",
+      );
+      await db.all(
+        "UPDATE media_permissions SET policy='exclude',revision=revision+1 WHERE conversation_id=?",
+        [id],
+      );
+      await button("Actualizar biografía").click();
+      await page.getByText("1 de 1 párrafo incluido").first().waitFor();
+      assert.equal(await page.getByText(note, { exact: true }).count(), 0);
+      assert.equal(await button("Escuchar su voz").count(), 0);
+      assert.equal(await button("Exportar historia revisada").count(), 0);
+      await page.goto(origin + "/person/" + p);
+      await button("Perfil multimedia").click();
+      await button("Ver biografía").click();
+      await button("Fuente · Retrato · Cita documental").waitFor();
+      await button("Volver").click();
+      await button("Cerrar perfil multimedia").waitFor();
+      assert.deepEqual(errors, []);
+      console.log(
+        "OK · biografía, foto, voz, contraste, citas, corrección, actualización, exportación y retirada",
+      );
+    }
+  } else if (process.argv.includes("--family-home")) {
+    const toggle = page.getByRole("switch", { name: "Modo familiar" });
+    const record = button("Grabar una historia");
+    const home = page.getByRole("tab").first();
+    const exit = button("Salir del modo familiar");
+    await toggle.waitFor();
+    assert.equal(await toggle.isChecked(), false);
+    await toggle.click();
+    await button("Ir al inicio familiar").click();
+    await record.waitFor();
+    await page.reload();
+    await record.waitFor();
+    assert.match(await home.innerText(), /Inicio/);
+    if (process.env.MOBILE_SHOTS)
+      await page.screenshot({
+        path: process.env.MOBILE_SHOTS + "/family-home.png",
+      });
+    await button("Opciones avanzadas").click();
+    await button("Accesibilidad").click();
+    await page.getByRole("radio", { name: "Muy grande" }).click();
+    await page
+      .getByRole("radio", { name: "Muy grande", checked: true })
+      .waitFor();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(origin + "/");
+    await record.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const action of [
+      record,
+      button("Escuchar recuerdos"),
+      button("Ver mi familia"),
+      button("Opciones avanzadas"),
+      button("Privacidad y permisos"),
+      exit,
+    ]) {
+      const box = await action.boundingBox();
+      assert(box && box.x >= 0 && box.x + box.width <= 320 && box.height >= 48);
+    }
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    if (process.env.MOBILE_SHOTS)
+      await page.screenshot({
+        path: process.env.MOBILE_SHOTS + "/family-small.png",
+      });
+    await button("Escuchar recuerdos").click();
+    await page.waitForURL("**/memories");
+    await home.click();
+    await button("Ver mi familia").click();
+    await page.waitForURL("**/family");
+    await home.click();
+    await button("Privacidad y permisos").click();
+    await page.waitForURL("**/preferences/privacy");
+    await button("Volver").click();
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        document.body.dataset.micRequested = "yes";
+        throw new Error("Micrófono bloqueado por la prueba");
+      };
+    });
+    await record.click();
+    await button("Grabar conversación").waitFor();
+    assert.equal(
+      await page.evaluate(() => document.body.dataset.micRequested),
+      undefined,
+    );
+    await home.click();
+    await record.waitFor();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "origins-device-v1") {
+          Storage.prototype.setItem = original;
+          throw new DOMException("Sin espacio", "QuotaExceededError");
+        }
+        original.call(this, key, value);
+      };
+    });
+    await exit.click();
+    await page
+      .getByText("No se pudieron guardar los ajustes en este dispositivo.", {
+        exact: true,
+      })
+      .first()
+      .waitFor();
+    await record.waitFor();
+    await exit.click();
+    await button("Grabar conversación").waitFor();
+    await page.reload();
+    await button("Grabar conversación").waitFor();
+    assert.match(await home.innerText(), /Grabar/);
+    assert.deepEqual(errors, []);
+    console.log(
+      "OK · modo familiar, texto muy grande, tres destinos, privacidad, ajustes, salida y recarga",
+    );
+  } else if (process.argv.includes("--sync")) {
     await seed(a.id);
     const [{ family_id }] = await db.all(
       "SELECT family_id FROM app_family_members WHERE user_id=?",
@@ -199,7 +889,7 @@ try {
       "INSERT INTO conversation_participants(conversation_id,person_id) VALUES('remote','guest')",
     );
     const endpoint = "**/api/library/sync";
-    const update = button("Actualizar recuerdos");
+    const update = button("Actualizar actividad");
     const visible = (text: string) =>
       page.getByText(text, { exact: true }).first().waitFor();
     const cached = () =>
@@ -500,24 +1190,51 @@ try {
     const memory = origin + "/memory/" + (await localId.jsonValue());
     assert.deepEqual(uploads, []);
     if (pendingTest) {
+      const originals = new Map<string, Buffer>([
+        [await localId.jsonValue(), wav],
+      ]);
       for (let count = 2; count <= 3; count++) {
+        // Distinguish the fixtures even when names and durations coincide.
+        const sample = Buffer.from(wav);
+        sample.writeInt16LE(count, 44);
         await page.goto(origin + "/");
         const picker = page.waitForEvent("filechooser");
         await button("Importar audio").click();
         await (
           await picker
-        ).setFiles({ name: "local.wav", mimeType: "audio/wav", buffer: wav });
+        ).setFiles({
+          name: "local.wav",
+          mimeType: "audio/wav",
+          buffer: sample,
+        });
         await page.waitForFunction(
           ([id, n]) =>
             JSON.parse(localStorage.getItem("raices-library-" + id + "-v1")!)
               .conversations.length === n,
           [a.id, count],
         );
+        const added = await page.evaluate(
+          ({ id, known }) =>
+            JSON.parse(
+              localStorage.getItem("raices-library-" + id + "-v1")!,
+            ).conversations.find((c: { id: string }) => !known.includes(c.id))
+              ?.id,
+          { id: a.id, known: [...originals.keys()] },
+        );
+        assert(added);
+        originals.set(added, sample);
       }
       const summary = "3 audios sin enviar · 00:06 (min:s)";
       await page.goto(origin + "/settings");
       await page.getByText(summary).waitFor();
       await button("Sincronización").click();
+      await button("Seleccionar todos").waitFor();
+      await page.goto(origin + "/activity");
+      await button("Ordenar y filtrar").click();
+      await button("Copias pendientes · 3").click();
+      await button("Actualizar actividad").click();
+      await button("Gestionar copias pendientes").click();
+      await page.getByText(summary).first().waitFor();
       await button("Seleccionar todos").click();
       await button("Enviar selección con IA (3)").waitFor();
       await button("Quitar selección").click();
@@ -561,7 +1278,9 @@ try {
         new Uint8ArrayReader(readFileSync(await download.path())),
         { useWebWorkers: false },
       );
-      const [entry] = await reader.getEntries();
+      const entries = await reader.getEntries();
+      assert.equal(entries.length, 1);
+      const [entry] = entries;
       assert(
         entry &&
           !entry.directory &&
@@ -581,15 +1300,31 @@ try {
       const manifest = JSON.parse(
         new TextDecoder().decode(files["inventario.json"]),
       );
+      const restored = JSON.parse(
+        new TextDecoder().decode(files["recuerdos.json"]),
+      );
+      const account = JSON.parse(
+        new TextDecoder().decode(files["cuenta.json"]),
+      );
+      assert.equal(account.username, a.username);
+      const originalIds = [...originals.keys()].sort();
+      assert.equal(manifest.format, "origins-1");
       assert.equal(manifest.files.length, 3);
+      assert.equal(new Set(manifest.files.map((f) => f.path)).size, 3);
+      assert.deepEqual(
+        restored.conversations.map((c) => c.id).sort(),
+        originalIds,
+      );
+      assert.deepEqual(manifest.files.map((f) => f.id).sort(), originalIds);
       for (const file of manifest.files) {
         assert(file.path.startsWith("pendientes/"));
-        assert.deepEqual(Buffer.from(files[file.path]), wav);
+        assert.equal(file.bytes, wav.length);
+        assert.deepEqual(Buffer.from(files[file.path]), originals.get(file.id));
       }
       assert.equal(downloads.length, 1);
       assert.deepEqual(uploads, []);
       console.log(
-        "OK · cancelación sin descarga y ZIP cifrado con tres WAV idénticos",
+        "OK · cancelación sin descarga y restauración del ZIP cifrado con tres WAV verificados",
       );
       await page.goto(origin + "/preferences/sync");
       const boxes = page.getByRole("checkbox");
@@ -729,6 +1464,7 @@ try {
     assert.deepEqual((await storage(b.id)).library, ["Privado " + b.id]);
     console.log("OK · ambas cuentas siguen disponibles en el servidor");
   }
+  await context.unrouteAll({ behavior: "wait" });
 } finally {
   await browser.close();
   server.close();

@@ -44,60 +44,6 @@ export const demoFamilyPeople: Person[] = [
   familyPerson("daniel", "Daniel Navarro Vega", "Primo materno de Elena"),
 ];
 
-export const demoFamilyGenerations = [
-  {
-    title: "Bisabuelos",
-    groups: [
-      { title: "Rama Sánchez", ids: ["demo-jose", "demo-carmen"] },
-      { title: "Rama Gómez", ids: ["demo-francisco", "demo-teresa-leon"] },
-      { title: "Rama Navarro", ids: ["demo-pedro", "demo-isabel"] },
-      { title: "Rama Martín", ids: ["demo-miguel", "demo-rosa"] },
-    ],
-  },
-  {
-    title: "Abuelos",
-    groups: [
-      { title: "Paternos", ids: ["demo-rafael", "demo-pilar"] },
-      { title: "Maternos", ids: ["demo-luis", "demo-ana"] },
-    ],
-  },
-  {
-    title: "Padres y tíos",
-    groups: [
-      {
-        title: "Familia Sánchez",
-        ids: [
-          "demo-manuel",
-          "demo-antonio",
-          "demo-clara",
-          "demo-teresa-sanchez",
-        ],
-      },
-      {
-        title: "Familia Navarro",
-        ids: [
-          "demo-maria",
-          "demo-julia",
-          "demo-pablo",
-          "demo-fernando",
-          "demo-eva",
-        ],
-      },
-    ],
-  },
-  {
-    title: "Hermanos y primos",
-    groups: [
-      {
-        title: "Elena y sus hermanos",
-        ids: ["demo-elena", "demo-diego", "demo-lucia"],
-      },
-      { title: "Primos paternos", ids: ["demo-sofia", "demo-mateo"] },
-      { title: "Primos maternos", ids: ["demo-ines", "demo-daniel"] },
-    ],
-  },
-];
-
 export const demoFamilyParents: Record<string, string[]> = {
   "demo-rafael": ["demo-jose", "demo-carmen"],
   "demo-pilar": ["demo-francisco", "demo-teresa-leon"],

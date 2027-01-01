@@ -1,3 +1,5 @@
+import { DiscoverySummary } from "../components/DiscoverySummary";
+import { InterviewReview } from "../components/InterviewReview";
 import { audioSize } from "../lib/audio-files";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -206,6 +208,10 @@ function Receipt({
           onPress={() => router.replace("/")}
         />
       </View>
+      {!receipt.missing && !lib.demo && (
+        <DiscoverySummary key={c.id} memory={c} />
+      )}
+      <InterviewReview key={"review-" + c.id} memory={c} />
       {c.status === "ready" && <SavedResults memory={c} play={play} />}
       <SavedNotes notes={c.recordingNotes} seek={play} />
       {!!subject && (

@@ -65,7 +65,7 @@ export function IdentityReview({
               {match?.reason ?? "Candidato pendiente de revisión"}
             </Copy>
             {match?.conflicts?.map((w) => (
-              <Copy key={w} kind="small" style={{ color: colors.terra }}>
+              <Copy key={w} kind="small" style={{ color: colors.warning }}>
                 Conflicto · {w}
               </Copy>
             ))}

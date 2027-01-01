@@ -12,13 +12,15 @@ export function FamilyDetails({
   people,
   links,
   embedded = false,
+  personName,
 }: {
   people: Person[];
   links: Relationship[];
   embedded?: boolean;
+  personName?: (id: string) => string | undefined;
 }) {
   const [open, setOpen] = useState(false);
-  const names = new Map(people.map((p) => [p.id, p.name]));
+  const names = new Map(people.map((p) => [p.id, personName?.(p.id) ?? p.name]));
   const recorded = links.filter(
     (r) => names.has(r.fromId) && names.has(r.toId),
   );

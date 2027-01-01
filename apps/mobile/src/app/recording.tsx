@@ -39,6 +39,7 @@ function RecordingTime() {
 }
 
 function MicrophoneWave() {
+  const { palette } = useDevice();
   const { subscribe, sample } = useLibrary().recordingClock;
   const {
     metering: level,
@@ -94,7 +95,7 @@ function MicrophoneWave() {
               width: "1.1%",
               maxWidth: 5,
               borderRadius: 3,
-              backgroundColor: sample == null ? colors.line : colors.primary,
+              backgroundColor: sample == null ? palette.line : palette.primary,
             }}
           />
         );

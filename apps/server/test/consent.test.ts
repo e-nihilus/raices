@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createDatabase } from "../src/db.ts";
@@ -219,4 +220,133 @@ test("La transcripción temporal requiere permiso y conserva las citas y sus tie
     segments: [{ text, start: 1, end: 18 }],
   });
   assert.equal(sent, 1);
+});
+
+test("confirmar sin IA comprueba la versión y cambiar un vínculo exige revisar el parentesco vigente", async (t) => {
+  const { db, a, b } = await setup(t);
+  const [{ family_id: family }] = await db.all(
+    "SELECT family_id FROM app_family_members WHERE user_id=?",
+    [a.id],
+  );
+  const memory = randomUUID(),
+    segment = randomUUID(),
+    claim = randomUUID(),
+    link = randomUUID(),
+    fromId = randomUUID(),
+    toId = randomUUID();
+  const quote = "Ana nació en Jaén.";
+  await db.all(
+    "INSERT INTO conversations(id,family_id,title,created_at,status,audio_path,mime_type) VALUES(?,?,'Prueba','2026','ready','a','audio/mpeg')",
+    [memory, family],
+  );
+  await db.all("INSERT INTO segments VALUES (?,?,0,5,?,NULL)", [
+    segment,
+    memory,
+    quote,
+  ]);
+  await db.all("INSERT INTO claims VALUES(?,?,NULL,?, ?,?,'pending')", [
+    claim,
+    memory,
+    segment,
+    quote,
+    quote,
+  ]);
+  const path = "/claims/" + claim;
+  const direct = {
+    certainty: "confirmed",
+    originalStatement: quote,
+    originalQuote: quote,
+    originalCertainty: "pending",
+  };
+  const external: string[] = [];
+  const realFetch = globalThis.fetch;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.hostname !== "127.0.0.1") {
+        external.push(url.hostname);
+        throw Error("Proveedor inesperado");
+      }
+      return realFetch(input, init);
+    },
+  );
+  assert.equal(
+    (await a.call(path + "/review", "POST", { answer: "Sí" })).status,
+    403,
+  );
+  assert.equal((await b.call(path, "PATCH", direct)).status, 404);
+  for (const changed of [
+    { originalStatement: "Otra versión" },
+    { originalQuote: "Otra cita" },
+    { originalCertainty: "approximate" },
+  ]) {
+    assert.equal(
+      (await a.call(path, "PATCH", { ...direct, ...changed })).status,
+      409,
+    );
+  }
+  assert.equal((await a.call(path, "PATCH", direct)).status, 200);
+  assert.equal((await a.call(path, "PATCH", direct)).status, 409);
+  assert.deepEqual(external, []);
+  for (const [id, name] of [
+    [fromId, "Ana"],
+    [toId, "Eva"],
+  ]) {
+    await db.all("INSERT INTO people(id,name,family_id) VALUES(?,?,?)", [
+      id,
+      name,
+      family,
+    ]);
+  }
+  const linked = randomUUID(),
+    originalStatement = "Ana es tía de Eva.";
+  await db.all("INSERT INTO claims VALUES(?,?,NULL,?,?,?,'pending')", [
+    linked,
+    memory,
+    segment,
+    quote,
+    originalStatement,
+  ]);
+  await db.all("INSERT INTO relationships VALUES(?,?,?,?,?,?)", [
+    link,
+    family,
+    fromId,
+    toId,
+    "tía",
+    linked,
+  ]);
+  const change = {
+    originalStatement,
+    statement: "Ana es hermana de Eva.",
+    relationshipId: link,
+    relationshipType: "hermana",
+  };
+  const apply = (reviewedRelationship?: object) =>
+    a.call("/claims/" + linked + "/review/apply", "POST", {
+      ...change,
+      reviewedRelationship,
+    });
+  assert.equal((await apply()).status, 409);
+  assert.equal((await apply({ fromId, toId, type: "madre" })).status, 409);
+  assert.equal(
+    (await apply({ fromId: toId, toId: fromId, type: "tía" })).status,
+    409,
+  );
+  assert.equal(
+    (await db.all("SELECT type FROM relationships WHERE id=?", [link]))[0].type,
+    "tía",
+  );
+  assert.equal(
+    (await db.all("SELECT certainty FROM claims WHERE id=?", [linked]))[0]
+      .certainty,
+    "pending",
+  );
+  assert.equal((await apply({ fromId, toId, type: "tía" })).status, 200);
+  assert.equal(
+    (await db.all("SELECT type FROM relationships WHERE id=?", [link]))[0].type,
+    "hermana",
+  );
+  assert.deepEqual(external, []);
 });

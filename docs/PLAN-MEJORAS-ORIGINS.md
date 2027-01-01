@@ -1,6 +1,6 @@
 # Origins · Plan de mejora por fases
 
-**Fase 3 en curso** — 7 de 25 tareas verificadas en local. La siguiente tarea es **3.8**. La fase 2 está completada con 10 de 10 tareas. La fase 1 mantiene 13 de 14 tareas verificadas y **1.14 sigue abierta**. La publicación móvil continúa bloqueada. Este documento recoge la auditoría general de la versión 0.3.0 y sirve para registrar el avance.
+**Fase 5 en curso** — 12 tareas completadas de 13. **5.10** está implementada y probada en local. Falta validar el inicio sin ayuda con personas mayores. La fase 4 está completada con 9 de 9 tareas. La fase 3 mantiene 23 de 25 tareas cerradas. **3.24** y **3.25** están implementadas y probadas en local. Quedan la validación con VoiceOver y TalkBack en dispositivos y las sesiones de lenguaje con usuarios. La fase 2 está completada con 10 de 10 tareas. La fase 1 mantiene 13 de 14 tareas verificadas y **1.14 sigue abierta**. La publicación móvil continúa bloqueada. Este documento recoge la auditoría general de la versión 0.3.0 y sirve para registrar el avance.
 
 ## Cómo trabajar con el plan
 
@@ -20,7 +20,7 @@
 | [4. Arquitectura](#fase-4) | Reducir complejidad y código prescindible | Haya pruebas del comportamiento que se va a extraer | Responsabilidades separadas sin regresiones |
 | [5. Producto](#fase-5) | Conectar historias, personas, documentos y preguntas | Las funciones de base sean fiables | Cada función elegida aporta un resultado comprobable |
 
-El orden es una recomendación. Las mediciones de 2.1, las pruebas de 4.9 y las validaciones físicas pueden empezar en paralelo. Las propuestas de la fase 5 son opcionales. La publicación móvil depende de la [validación de seguridad](SEGURIDAD-FASE-4.md), no de completar todas las ideas de producto.
+El orden es una recomendación. Las validaciones físicas pueden continuar en paralelo con el desarrollo. Las propuestas de la fase 5 son opcionales. La publicación móvil depende de la [validación de seguridad](SEGURIDAD-FASE-4.md), no de completar todas las ideas de producto.
 
 ## Punto de partida
 
@@ -30,7 +30,7 @@ La auditoría inspeccionó unas 40.300 líneas del cliente, servidor y código c
 | --- | --- |
 | TypeScript de móvil y servidor, ESLint del cliente y comprobación de diferencias de Git | Correctos |
 | Pruebas seleccionadas de árbol, apellidos, perspectivas, preferencias, acciones de grabación y diálogo de voz | 51 superadas de 51 ejecutadas |
-| TypeScript con detección adicional de variables y parámetros sin uso | Dos incidencias recogidas en 4.6 |
+| TypeScript con detección adicional de variables y parámetros sin uso | Dos incidencias, [resueltas en 4.6](#limpieza-46) |
 | Integración completa, navegación interactiva, rendimiento y dispositivos físicos | Pendientes de comprobar en esta revisión |
 
 ### Valoración orientativa inicial
@@ -87,7 +87,7 @@ Separar el estado del análisis de la ubicación del audio. La ausencia de audio
 ### Integridad de los datos y acciones
 
 - [x] **1.4 · S · Cita original.** [Revisión](../apps/mobile/src/app/review.tsx) muestra una cita intacta una sola vez y, si ha cambiado, la versión conservada seguida de la corregida. [La API](../apps/server/src/store.ts) indica si la fuente corresponde a la captura inicial o a la migración del archivo. En bibliotecas antiguas sin procedencia, [las etiquetas](../apps/mobile/src/lib/review-quotes.ts) distinguen una versión conservada de los casos en que solo se dispone de la actual.
-- [x] **1.5 · S · Botón de preguntas.** En [coincidencias](../apps/mobile/src/app/candidate.tsx), «Elegir modo de grabación» abre el [selector](../apps/mobile/src/app/conversation-mode.tsx) sin iniciar la grabación. «Volver» recupera la misma coincidencia. Si ya hay una grabación en curso, se muestra un aviso en lugar del botón. Crear y guardar preguntas sigue pendiente en 5.2.
+- [x] **1.5 · S · Botón de preguntas.** En [coincidencias](../apps/mobile/src/app/candidate.tsx), «Elegir modo de grabación» abre el [selector](../apps/mobile/src/app/conversation-mode.tsx) sin iniciar la grabación. «Volver» recupera la misma coincidencia. Si ya hay una grabación en curso, se muestra un aviso en lugar del botón. «Preparar pregunta» permite guardar la duda sobre ambas fichas desde [5.2](#preguntas-52).
 - [x] **1.6 · S · Categoría documental.** El [formulario](../apps/mobile/src/app/relic.tsx) y la API aplican las [mismas reglas](../packages/shared/src/document-file.ts). «Fotografía antigua» admite JPG, PNG y WebP. «Vídeo» admite exclusivamente MP4. Las demás categorías admiten imágenes y documentos PDF, DOCX, TXT, Markdown y GEDCOM. El formulario comprueba los metadatos disponibles al seleccionar y cambiar de categoría, conserva el archivo ante una incompatibilidad y bloquea el envío hasta corregirla. El servidor comprueba el contenido y aplica los límites de tamaño y texto.
 - [x] **1.7 · M · Guardado confirmado con sincronización fallida.** Tras la confirmación del servidor, la [entrevista por turnos](../apps/mobile/src/app/interview.tsx), el [documento](../apps/mobile/src/app/relic.tsx), la [corrección](../apps/mobile/src/components/Corrections.tsx) y la [revisión de datos](../apps/mobile/src/app/review.tsx) muestran un [estado de guardado](../apps/mobile/src/components/SavedUpdate.tsx). Si falla la lectura, «Reintentar actualización» solo consulta la biblioteca. Antes de abrir el [resumen](../apps/mobile/src/app/saved.tsx) o el detalle del documento, se [comprueba que el identificador ya figura en la biblioteca](../apps/mobile/src/lib/confirmed-save.ts). Si el servidor rechaza la escritura, el formulario sigue disponible.
 
@@ -174,35 +174,35 @@ El [diagnóstico de 1.8](#interrupciones) reprodujo referencias inaccesibles, co
 ### Recuerdos y reproducción
 
 - [x] **3.7 · M · Organización.** [Recuerdos](../apps/mobile/src/app/%28tabs%29/memories.tsx) permite ordenar por grabación o fecha histórica, agrupar por periodo o persona, filtrar por participante, favoritos y destacados, y leer el fragmento coincidente. Se distinguen las fechas aproximadas y desconocidas. [Criterios y pruebas con 1.1](#organizacion-37).
-- [ ] **3.8 · M · Acciones múltiples.** Empezar por seleccionar recuerdos para organizar o preparar una copia. Mostrar cantidad seleccionada y resultado por elemento. Probar cancelación y fallo parcial sin alterar los originales.
-- [ ] **3.9 · M · Detalle del recuerdo.** En [memory](../apps/mobile/src/app/memory/%5Bid%5D.tsx), agrupar resumen, texto, personas y datos. Mantener el reproductor accesible al cambiar de sección y conservar la posición. Dejar fuentes, correcciones, historial y permisos localizables.
-- [ ] **3.10 · M · Reproducción sincronizada.** Revisar primero [AudioPlayer](../apps/mobile/src/components/AudioPlayer.tsx) y los saltos a fuentes existentes. Completar resaltado de frase, salto al tocar el texto y reanudación desde el último punto por cuenta y recuerdo. Probar audio ausente, pausas, transcripción corregida y entrevista por turnos.
-- [ ] **3.11 · M · Lectura limpia.** Ofrecer una vista de historia con resumen, texto y fotografías autorizadas. Ocultar controles administrativos mientras se lee, conservando la opción de volver a la fuente. Compartir requiere una acción explícita y una previsualización.
+- [x] **3.8 · M · Acciones múltiples.** [Selección de recuerdos](../apps/mobile/src/components/MemoryBatch.tsx) para añadir o quitar favoritos y preparar un ZIP cifrado. Recuento, revisión previa, resultado por recuerdo y reintento de pendientes. [Capturas, cancelación y fallo parcial](#acciones-38).
+- [x] **3.9 · M · Detalle del recuerdo.** La [ficha](../apps/mobile/src/app/memory/%5Bid%5D.tsx) separa Resumen, Texto, Personas y Datos. El reproductor mantiene la posición al cambiar de sección. [Pruebas, fuentes y opciones de gestión](#detalle-39).
+- [x] **3.10 · M · Reproducción sincronizada.** El [reproductor](../apps/mobile/src/components/AudioPlayer.tsx) resalta el fragmento activo, permite saltar al tocar el texto y recupera la posición por cuenta, recuerdo y pista. [Comprobaciones y capturas](#reproduccion-310).
+- [x] **3.11 · M · Lectura limpia.** [Leer historia](../apps/mobile/src/app/reading/%5Bid%5D.tsx) muestra el resumen, la transcripción y las fotografías relacionadas autorizadas. Cada párrafo permite volver a la fuente. Compartir la copia de texto exige revisarla y confirmarla. [Pruebas, permisos y capturas](#lectura-311).
 
 ### Revisión y evidencias
 
-- [ ] **3.12 · M · Confirmación directa.** Reutilizar la acción ya disponible en el detalle para los datos simples. Ofrecer «Sí, es correcto», «Corregir», «No estoy seguro» y «Revisar más tarde». Mantener escritura y voz para aclaraciones. Comprobar que confirmar directamente no invoca proveedores de IA y que un cambio de parentesco exige revisar su efecto.
-- [ ] **3.13 · M · Acceso al testimonio.** Mostrar origen, fragmento y acceso al audio o documento junto a la afirmación. Distinguir testimonio, corrección, interpretación y confirmación familiar. Si falta la fuente, explicarlo y evitar presentar una interpretación como cita.
-- [ ] **3.14 · M · Aplazamiento persistente.** Hoy los omitidos están en el estado de [review.tsx](../apps/mobile/src/app/review.tsx). Definir si se aplazan hasta una fecha o hasta su recuperación manual. Comprobar que sobreviven al reinicio, no pasan a otra cuenta y vuelven a aparecer cuando corresponde.
+- [x] **3.12 · M · Confirmación directa.** La [revisión de recuerdos](../apps/mobile/src/app/review.tsx) permite confirmar datos simples sin IA, corregir por escrito o por voz, expresar dudas y aplazar. Los cambios de parentesco muestran el antes y el después y requieren confirmación explícita. [Comprobaciones y capturas](#confirmacion-312).
+- [x] **3.13 · M · Acceso al testimonio.** La [fuente de cada dato](../apps/mobile/src/components/ClaimSource.tsx) distingue interpretación, cita, corrección y confirmación familiar. Permite escuchar el fragmento o abrir el documento y avisa cuando falta respaldo literal. [Comprobaciones y capturas](#testimonio-313).
+- [x] **3.14 · M · Aplazamiento persistente.** «Revisar más tarde» guarda los aplazamientos por cuenta en este dispositivo. Desde Recuerdos se pueden [recuperar los datos](../apps/mobile/src/app/review.tsx) de uno en uno o todos juntos. [Comprobaciones y capturas](#aplazamiento-314).
 
 ### Familia y fichas
 
-- [ ] **3.15 · M · Explorar y editar.** En [Familia](../apps/mobile/src/app/%28tabs%29/family.tsx) priorizar explorar, buscar, cambiar perspectiva, abrir fichas y escuchar historias. Agrupar alta, edición, fusión, voz y propuestas en un menú de edición. Mantener visibles los errores de sincronización y la vuelta a la referencia.
-- [ ] **3.16 · M · Vistas del árbol.** Incorporar ramas plegables, generaciones visibles, ascendientes, descendientes y familia cercana. Reutilizar el cálculo de [FamilyExplorer](../apps/mobile/src/components/FamilyExplorer.tsx) para mostrar solo el recorrido entre dos personas. Verificar que ocultar una rama no modifica ningún dato.
-- [ ] **3.17 · S · Homónimos.** Sustituir sufijos técnicos en [edición por voz](../apps/mobile/src/app/voice-tree.tsx) y explorador por parentesco, año, alias o lugar cuando estén disponibles. Reservar el ID para casos sin otra distinción. Probar dos personas con el mismo nombre y fechas incompletas.
-- [ ] **3.18 · M · Ficha personal.** En [person](../apps/mobile/src/app/person/%5Bid%5D.tsx), ordenar fotografía, nombre, fechas, parentesco, voz, historias, cronología, archivos, familia cercana y dudas. Mostrar solo acciones disponibles. Comprobar que las fechas y relaciones conducen a su evidencia cuando exista.
+- [x] **3.15 · M · Explorar y editar.** En [Familia](../apps/mobile/src/app/%28tabs%29/family.tsx) priorizar explorar, buscar, cambiar perspectiva, abrir fichas y escuchar historias. Agrupar alta, edición, fusión, voz y propuestas en un menú de edición. Mantener visibles los errores de sincronización y la vuelta a la referencia. [Comprobaciones y capturas](#familia-315).
+- [x] **3.16 · M · Vistas del árbol.** Incorporar ramas plegables, generaciones visibles, ascendientes, descendientes y familia cercana. Reutilizar el cálculo de [FamilyExplorer](../apps/mobile/src/components/FamilyExplorer.tsx) para mostrar solo el recorrido entre dos personas. Verificar que ocultar una rama no modifica ningún dato. [Comprobaciones y capturas](#vistas-316).
+- [x] **3.17 · S · Homónimos.** Sustituir sufijos técnicos en [edición por voz](../apps/mobile/src/app/voice-tree.tsx) y explorador por parentesco, año, alias o lugar cuando estén disponibles. Reservar el ID para casos sin otra distinción. Probar dos personas con el mismo nombre y fechas incompletas. [Comprobaciones y capturas](#homonimos-317).
+- [x] **3.18 · M · Ficha personal.** En [person](../apps/mobile/src/app/person/%5Bid%5D.tsx), ordenar fotografía, nombre, fechas, parentesco, voz, historias, cronología, archivos, familia cercana y dudas. Mostrar solo acciones disponibles. Comprobar que las fechas y relaciones conducen a su evidencia cuando exista. [Comprobaciones y capturas](#ficha-318).
 
 ### Archivo, documentos y accesibilidad
 
-- [ ] **3.19 · M · Archivo comprensible.** Diferenciar preguntas, exploración y aportación de documentos en [Archivo IA](../apps/mobile/src/app/%28tabs%29/archive.tsx). Ajustar la promesa del buscador a nombres y alias hasta añadir parentescos reales. Identificar si cada respuesta procede del árbol, conversación, documento, deducción o dato pendiente. Enlazar la fuente y explicar la incertidumbre.
-- [ ] **3.20 · M · Importación documental.** Previsualizar, sugerir categoría y ofrecer abrir el documento existente si la comprobación de duplicados lo permite. Añadir fechas aproximadas y, en otra entrega, selección múltiple con progreso y reintento por archivo. Probar formatos admitidos, tamaño límite y documento repetido.
-- [ ] **3.21 · L · Fotografías y escaneo.** Separar captura con cámara, giro y recorte, perspectiva, escaneo multipágina y etiquetas manuales de personas. Solicitar permisos cuando se necesiten. Comprobar cancelación, conservación del original y corrección de etiquetas.
-- [ ] **3.22 · M · Paleta y tipografía.** Sustituir colores fijos por funciones de la paleta para aviso, éxito, información, acción destructiva, texto secundario y selección. Revisar fondos claros personalizados y fuentes explícitas con modo oscuro, alto contraste y fuente sencilla.
-- [ ] **3.23 · S · Navegación inferior.** Conservar cuatro pestañas. En [el diseño de pestañas](../apps/mobile/src/app/%28tabs%29/_layout.tsx), revisar la altura que conserva el máximo medido. Subir y bajar la escala sin reiniciar y comprobar que las etiquetas se ajustan en móvil y tableta. Probar «Explorar» y «Preguntar» antes de decidir si renombrar «Archivo IA». En 3.1 se reprodujo un corte de «Recuerdos» que deja la «s» sola en otra línea a 320 × 640 con letra muy grande y modo sencillo.
-- [ ] **3.24 · M · Lectores de pantalla.** Incluir fecha, duración y estado en la etiqueta de cada recuerdo. Probar varios títulos idénticos con VoiceOver y TalkBack. Revisar orden del foco, botones solo con icono, anuncios de errores, reducción de movimiento, navegación web con teclado y alternativas sin voz.
-- [ ] **3.25 · S · Lenguaje.** Probar las alternativas de la tabla con usuarios poco familiarizados con genealogía. Conservar el vocabulario técnico cuando sea necesario para precisar una acción.
+- [x] **3.19 · M · Archivo comprensible.** Diferenciar preguntas, exploración y aportación de documentos en [Archivo IA](../apps/mobile/src/app/%28tabs%29/archive.tsx). Ajustar la promesa del buscador a nombres y alias hasta añadir parentescos reales. Identificar si cada respuesta procede del árbol, conversación, documento, deducción o dato pendiente. Enlazar la fuente y explicar la incertidumbre. [Comprobaciones y capturas](#archivo-319).
+- [x] **3.20 · M · Importación documental.** Previsualizar, sugerir categoría y ofrecer abrir el documento existente si la comprobación de duplicados lo permite. Añadir fechas aproximadas y, en otra entrega, selección múltiple con progreso y reintento por archivo. Probar formatos admitidos, tamaño límite y documento repetido. [Comprobaciones y capturas](#importacion-320).
+- [x] **3.21 · L · Fotografías y escaneo.** Separar captura con cámara, giro y recorte, perspectiva, escaneo multipágina y etiquetas manuales de personas. Solicitar permisos cuando se necesiten. Comprobar cancelación, conservación del original y corrección de etiquetas. [Comprobaciones y capturas](#escaneo-321).
+- [x] **3.22 · M · Paleta y tipografía.** Sustituir colores fijos por funciones de la paleta para aviso, éxito, información, acción destructiva, texto secundario y selección. Revisar fondos claros personalizados y fuentes explícitas con modo oscuro, alto contraste y fuente sencilla. [Comprobaciones y capturas](#paleta-322).
+- [x] **3.23 · S · Navegación inferior.** Conservar cuatro pestañas. En [el diseño de pestañas](../apps/mobile/src/app/%28tabs%29/_layout.tsx), revisar la altura que conserva el máximo medido. Subir y bajar la escala sin reiniciar y comprobar que las etiquetas se ajustan en móvil y tableta. Probar «Explorar» y «Preguntar» antes de decidir si renombrar «Archivo IA». En 3.1 se reprodujo un corte de «Recuerdos» que deja la «s» sola en otra línea a 320 × 640 con letra muy grande y modo sencillo. [Comprobaciones y capturas](#navegacion-323).
+- [ ] **3.24 · M · Lectores de pantalla.** Incluir fecha, duración y estado en la etiqueta de cada recuerdo. Probar varios títulos idénticos con VoiceOver y TalkBack. Revisar orden del foco, botones solo con icono, anuncios de errores, reducción de movimiento, navegación web con teclado y alternativas sin voz. [Implementación, pruebas locales y validación física pendiente](#lectores-324).
+- [ ] **3.25 · S · Lenguaje.** Probar las alternativas de la tabla con usuarios poco familiarizados con genealogía. Conservar el vocabulario técnico cuando sea necesario para precisar una acción. [Cambios, capturas y guion de validación pendiente](#lenguaje-325).
 
-| Texto actual | Alternativa que se va a probar |
+| Texto de la auditoría | Alternativa propuesta |
 | --- | --- |
 | Coincidencia documental | Posible coincidencia |
 | Tratar con serenidad genealógica | Comprueba si es la misma persona |
@@ -220,27 +220,19 @@ El [diagnóstico de 1.8](#interrupciones) reprodujo referencias inaccesibles, co
 
 ### Extracciones graduales
 
-- [ ] **4.1 · L · Biblioteca y grabación.** En [LibraryProvider](../apps/mobile/src/state/LibraryProvider.tsx) (642 líneas), extraer primero funciones puras de combinación de datos. Después separar persistencia y sincronización, grabación, voz y sesión según lo que ya exista. Mantener una interfaz compatible mientras se migran consumidores. Conservar cola de escrituras, protección frente a respuestas antiguas, revocación y separación de cuentas. Conservar las suscripciones del [reloj de 2.8](#grabador-28) al extraer el grabador. Repetir 1.8 y 2.8.
-- [ ] **4.2 · L · Rutas del servidor.** En [app.ts](../apps/server/src/app.ts) (1.622 líneas), extraer por dominio conversaciones, documentos, personas, relaciones, entrevistas, revisiones y exportaciones. Empezar por una familia de rutas con pruebas. Mantener orden de middleware, autenticación, permisos, límites, contratos y códigos de error. Probar acceso autorizado y denegado en cada extracción.
-- [ ] **4.3 · L · Datos y procesamiento.** En [store.ts](../apps/server/src/store.ts) (797), separar consultas de transformación. En [corrections.ts](../apps/server/src/corrections.ts) (638), separar validación, aplicación e historial. En [tree-rebuild.ts](../apps/server/src/tree-rebuild.ts) (636), aislar fases de reconstrucción. En [documents.ts](../apps/server/src/documents.ts) (593), separar almacenamiento, análisis y extracción. Hacer una entrega por módulo. Verificar transacciones, reintentos, visibilidad y conservación de originales.
-- [ ] **4.4 · L · Pantallas de voz y árbol.** En [voice-tree.tsx](../apps/mobile/src/app/voice-tree.tsx) (947), separar dictado, aclaraciones y confirmación. En [FamilyTreeMap](../apps/mobile/src/components/FamilyTreeMap.tsx) (937), aislar gestos, geometría y representación. En [interview.tsx](../apps/mobile/src/app/interview.tsx) (755), separar sesión, audio y presentación. Probar cancelación, deshacer, interrupciones y recuperación antes de retirar la implementación anterior.
-- [ ] **4.5 · M · Componentes compartidos.** Dividir [ui.tsx](../apps/mobile/src/components/ui.tsx) (672), ficha personal (578) y detalle del recuerdo (513) por secciones reutilizables. Unificar el selector de [Inicio](../apps/mobile/src/app/%28tabs%29/index.tsx) y [modo de conversación](../apps/mobile/src/app/conversation-mode.tsx). Tras 1.5, revisar enlaces internos y externos antes de retirar una ruta. Conservar navegación atrás y preferencias de modo.
+- [x] **4.1 · L · Biblioteca y grabación.** Separadas las funciones puras, la persistencia, la sincronización, la sesión, la grabación y las acciones de biblioteca. Se conserva la interfaz pública y se han repetido 1.8 y 2.8. [Módulos, pruebas e informes](#biblioteca-41).
+- [x] **4.2 · L · Rutas del servidor.** Extraídas las rutas de conversaciones, documentos, personas, relaciones, entrevistas, revisiones y exportaciones de [app.ts](../apps/server/src/app.ts). Verificados el orden, la autenticación, los permisos, los límites y los contratos de respuesta. [Módulos y pruebas de acceso](#rutas-42).
+- [x] **4.3 · L · Datos y procesamiento.** Separadas la lectura de biblioteca, las correcciones, la reconstrucción del árbol y la gestión de documentos. Verificadas las transacciones, los reintentos, la visibilidad y la conservación de originales. [Cuatro entregas e informes](#datos-43).
+- [x] **4.4 · L · Pantallas de voz y árbol.** Separados el dictado, las aclaraciones y la confirmación, los gestos y la geometría del árbol, y la sesión, el audio y la presentación de la entrevista. Verificados cancelación, deshacer, interrupciones y recuperación. [Módulos y pruebas](#pantallas-44).
+- [x] **4.5 · M · Componentes compartidos.** Separadas la interfaz común, la ficha personal y las secciones del recuerdo. Unificado el selector de modo manteniendo el diseño de Grabar, las preferencias y las rutas existentes. [Componentes, navegación y pruebas](#componentes-45).
 
 ### Inventario de limpieza
 
-- [ ] **4.6 · S · Dos elementos detectados por TypeScript.** Retirar la importación de `randomUUID` en [audio-links.ts](../apps/server/src/audio-links.ts) y evitar el parámetro sin usar `c` en el recorrido de citas de la ficha personal. Conservar el índice correcto y probar que cada enlace abre su resultado. Repetir TypeScript con `--noUnusedLocals --noUnusedParameters`.
-- [ ] **4.7 · S · Exportaciones candidatas.** Buscar referencias en código, pruebas, scripts, exportaciones públicas y usos dinámicos. Registrar una decisión por símbolo. Retirar únicamente los que carezcan de consumidor y contrato vigente.
+- [x] **4.6 · S · Dos elementos detectados por TypeScript.** Retirados la importación sin uso y el parámetro innecesario del recorrido de citas. Verificados los índices y destinos de cada enlace. [Cambios y pruebas](#limpieza-46).
+- [x] **4.7 · S · Exportaciones candidatas.** Revisados los cinco símbolos. Se retiraron tres exportaciones internas de móvil y se conservaron dos de la API compartida. [Decisiones y comprobaciones](#exportaciones-47).
 
-| Símbolo sin consumidor encontrado en la auditoría | Ubicación | Comprobación antes de retirarlo |
-| --- | --- | --- |
-| `probeCount` | [voice-pilot.ts](../apps/mobile/src/lib/voice-pilot.ts) | Piloto y métricas de voz |
-| `usernameAvailable` | [api.ts](../apps/mobile/src/lib/api.ts) | Alta, edición de usuario y consumidores externos |
-| `demoFamilyGenerations` | [demo.ts](../apps/mobile/src/lib/demo.ts) | Demo y generación del árbol |
-| `identityCandidates` | [shared](../packages/shared/src/index.ts) | API compartida y coincidencias |
-| `singleWordCorrection` | [shared](../packages/shared/src/index.ts) | Compatibilidad y correcciones |
-
-- [ ] **4.8 · M · Dependencias y recursos.** Comprobar el uso real de `@supabase/server` en la raíz y distinguirlo de `@supabase/supabase-js`, que sí se utiliza. Evaluar mover ESLint y su configuración a desarrollo en móvil. Documentar la función de `fflate` y `@zip.js/zip.js` antes de consolidar. Probar instalación limpia, compilación web, copia cifrada y restauración. Revisar los dos directorios `stitch_ra_ces_memoria_familiar_app` y `stitch_ra_ces_memoria_familiar_app 2`, `origins-logo.png` y `origins-voice.svg`. Conservar originales de diseño y archivar por separado lo que siga teniendo valor.
-- [ ] **4.9 · M · Calidad continua.** Revisar [CI](../.github/workflows/ci.yml) y los scripts [móvil web](../scripts/check-mobile-web.mts), [voz web](../scripts/check-live-web.mts) y [activación](../scripts/check-wake-phrase.mts). Incorporar pruebas reproducibles con datos sintéticos, distinguiendo las que requieren dispositivos o proveedores. Añadir comprobación de formato sin escritura. Separar el formateo masivo del trabajo funcional y revisar las conversiones de rutas con `as never` cuando estén disponibles los tipos.
+- [x] **4.8 · M · Dependencias y recursos.** Retirado el paquete sin uso de la raíz, trasladado ESLint a desarrollo y archivados los diseños originales. Verificadas la instalación limpia, la compilación web y la recuperación del ZIP cifrado. [Decisiones y pruebas](#dependencias-48).
+- [x] **4.9 · M · Calidad continua.** La [integración continua](../.github/workflows/ci.yml) comprueba el formato sin escritura, genera los tipos de navegación y ejecuta pruebas sintéticas de activación y cuatro recorridos con Chromium. Retiradas seis conversiones de rutas con `as never`. [Resultados, límites y comandos](#calidad-49).
 
 **Cierre.** Cada extracción conserva los contratos, las pruebas críticas están automatizadas o tienen un procedimiento manual, y cada retirada tiene una justificación. No retirar migraciones, mecanismos de recuperación, cuotas ni compatibilidad por su baja frecuencia de uso.
 
@@ -251,25 +243,25 @@ El [diagnóstico de 1.8](#interrupciones) reprodujo referencias inaccesibles, co
 
 ### Primer ciclo recomendado · De la duda a la respuesta
 
-- [ ] **5.1 · M · Bandeja de revisión.** Depende de 3.12 a 3.14. Reunir contradicciones, duplicados, parentescos, datos pendientes, voces sin identificar y documentos con incidencias. Ordenar por consecuencias, filtrar por persona o rama y mostrar progreso e historial. Abrir la fuente desde cada tarea. Verificar que la misma duda no se cuenta dos veces.
-- [ ] **5.2 · M · Preguntas pendientes.** Completar 1.5. Guardar pregunta, contexto, persona o coincidencia, fuente y estado. Permitir editar, aplazar, responder y reabrir. Ejemplo: «¿Antonio y Antoñito eran la misma persona?». Probar que sobrevive al reinicio y que su respuesta queda enlazada al testimonio sin fusionar personas automáticamente.
-- [ ] **5.3 · M · Preparar entrevistas.** Al elegir entrevistado, proponer temas y preguntas relacionados con su historia, fotos y dudas. Permitir quitar, editar y ordenar preguntas antes de empezar. Al terminar, sugerir cuáles quedaron respondidas y pedir confirmación antes de cerrarlas. Probar también una entrevista sin preguntas previas.
-- [ ] **5.4 · M · Contradicciones.** Comparar versiones con fuente y fecha. Ensayar dos testimonios de 1932 y 1934 frente a un documento de 1933. Permitir elegir una referencia o mantener la duda. Verificar que se conservan las tres versiones, su procedencia y el historial de decisiones.
+- [x] **5.1 · M · Bandeja de revisión.** Desde Recuerdos se pueden revisar las dudas por prioridad, filtrar por persona o rama, consultar el progreso y abrir cada fuente. Los datos aplazados y el historial de correcciones siguen disponibles. [Criterios y comprobaciones](#bandeja-51).
+- [x] **5.2 · M · Preguntas pendientes.** Se pueden guardar dudas sobre una persona o una posible coincidencia, editar el contexto, aplazarlas, responder con un testimonio y reabrirlas. La respuesta conserva el enlace al fragmento y las fichas permanecen separadas. [Funcionamiento, almacenamiento y pruebas](#preguntas-52).
+- [x] **5.3 · M · Preparar entrevistas.** Guion opcional por persona, con sugerencias a partir de recuerdos, fotos y dudas. Permite añadir, editar, quitar y ordenar preguntas. Tras la transcripción se propone revisar los fragmentos antes de confirmar cada respuesta. [Funcionamiento y pruebas](#entrevistas-53).
+- [x] **5.4 · M · Contradicciones.** Comparar años de nacimiento o fallecimiento con su fecha, cita y procedencia. Elegir una fuente de referencia o mantener la duda con un historial reversible. [Prueba con 1932, 1933 y 1934](#contradicciones-54).
 
 ### Encontrar y comprender historias
 
-- [ ] **5.5 · L · Búsqueda universal.** Depende de 2.7 y 3.19. Compartir normalización y clasificación entre Recuerdos, Archivo y Familia. Agrupar personas, recuerdos, fragmentos, documentos y acontecimientos. Resolver parentescos desde la referencia activa. Buscar «Granada» y «mi abuela» desde varias perspectivas y comprobar fuentes, permisos y cobertura sin conexión.
-- [ ] **5.6 · M · Historial de preguntas.** Recuperar, guardar y continuar consultas, compartir una respuesta autorizada con sus referencias o convertir una pregunta sin respuesta en tarea de 5.2. Permitir desactivar y borrar historial. Verificar aislamiento entre cuentas y revisión de permisos al reabrir.
-- [ ] **5.7 · M · Capítulos y destacados.** Tras 3.10, crear un índice temático con marcas temporales. Diferenciar momentos manuales y automáticos, permitir corregir títulos y saltar al audio. Comprobar que los capítulos respetan la duración y que no se atribuyen al familiar intervenciones del asistente.
-- [ ] **5.8 · M · Resumen de descubrimientos.** Tras 3.6, mostrar minutos conservados, historias, personas y dudas nuevas con enlaces verificables. Comparar el estado anterior y posterior. Reprocesar el mismo audio no debe inflar los contadores.
-- [ ] **5.9 · M · Centro de actividad.** Reunir trabajos en curso, completados, fallidos, copias pendientes y acceso a 5.1. Distinguir las incidencias técnicas de las decisiones familiares. Probar actualización y reintento sin duplicados al recuperar conexión.
+- [x] **5.5 · L · Búsqueda universal.** Buscador compartido en Recuerdos, Archivo y Familia. Resultados agrupados con acceso a las fuentes y parentescos desde la referencia activa. [Pruebas con Granada, perspectivas, permisos y copia local](#busqueda-55).
+- [x] **5.6 · M · Historial de preguntas.** Guardar, reabrir y editar consultas de Archivo IA. Compartir respuestas autorizadas con referencias, convertir dudas en tareas de 5.2 y gestionar el historial por cuenta. [Pruebas de permisos, aislamiento y borrado](#historial-56).
+- [x] **5.7 · M · Capítulos y destacados.** Índice temático con intervalos, marcas manuales, destacados automáticos, títulos editables y acceso al audio desde el resumen. [Pruebas de duración, voces, edición y reproducción](#capitulos-57).
+- [x] **5.8 · M · Resumen de descubrimientos.** Comparar audio conservado, historias, fichas nuevas y dudas antes y después de guardar. Acceder a las fuentes y evitar duplicados al reprocesar. [Criterios y pruebas](#descubrimientos-58).
+- [x] **5.9 · M · Centro de actividad.** Consultar trabajos en curso, completados, fallidos y copias pendientes. Abrir la bandeja de revisión por separado. Actualizar y reintentar tras un corte sin duplicar solicitudes aceptadas. [Criterios y comprobaciones](#actividad-59).
 
 ### Experiencias opcionales
 
-- [ ] **5.10 · M · Modo familiar simplificado.** Probar un inicio con «Grabar una historia», «Escuchar recuerdos» y «Ver mi familia». Mantener opciones avanzadas, privacidad y salida del modo accesibles. Validar con personas mayores sin asistencia.
-- [ ] **5.11 · M · Biografías.** Tras 3.18 y 5.4, construir una biografía revisable con cronología, fotografías y voz. Asociar cada afirmación a una fuente, indicar incertidumbre y conservar correcciones manuales al actualizar.
-- [ ] **5.12 · L · Mapa familiar.** Partir de la [cronología](../apps/mobile/src/app/timeline.tsx). Representar nacimientos, residencias, migraciones, historias y fotos. Pedir confirmación para lugares ambiguos, proteger ubicaciones privadas y ofrecer una lista accesible equivalente.
-- [ ] **5.13 · L · Libro de recuerdos.** Tras 3.11 y 5.11, seleccionar personas, historias, fotos y documentos. Preparar una vista previa con cronología, citas y referencias a audios autorizados. Comprobar permisos al exportar, legibilidad y ausencia de material excluido. No compartir automáticamente.
+- [ ] **5.10 · M · Modo familiar simplificado.** Implementado y probado en local. Inicio opcional con «Grabar una historia», «Escuchar recuerdos» y «Ver mi familia». Se mantienen las opciones avanzadas, privacidad y salida del modo. Falta validar con personas mayores sin asistencia. [Capturas, pruebas y guion](#familiar-510).
+- [x] **5.11 · M · Biografías.** Revisar la cronología con fotografías, voz y citas verificables. Comparar fechas dudosas y conservar las correcciones privadas al actualizar las fuentes. [Uso, límites y comprobaciones](#biografias-511).
+- [x] **5.12 · L · Mapa familiar.** Desde la cronología familiar o personal, situar nacimientos, residencias, migraciones, historias y fotos. Confirmar las localidades, proteger la ubicación y consultar una lista equivalente. [Captura y comprobaciones](#mapa-512).
+- [x] **5.13 · L · Libro de recuerdos.** Selección de piezas y personas, vista previa con cronología, citas y referencias de audio, comprobación de permisos y exportación manual en HTML imprimible. [Uso, límites y comprobaciones](#libro-513).
 
 **Cierre por función.** Registrar un caso de uso completo con datos ficticios, una prueba de error y una de privacidad. Decidir si se mantiene, ajusta o aplaza antes de ampliar su alcance.
 
@@ -351,6 +343,46 @@ Una fila por entrega. Usar «pendiente», «en curso», «bloqueada», «verific
 | 2026-12-31 | 3.5 | Verificada en local | Notas con hora, recuperación y reproducción desde la ficha | [Comprobaciones y límites](#notas-35) | 3.6 · Resumen tras guardar |
 | 2026-12-31 | 3.6 | Verificada en local | Confirmación, reproducción, progreso y resultados tras guardar | [Estados y pruebas](#resumen-36) | 3.7 · Organización |
 | 2026-12-31 | 3.7 | Verificada en local | Orden, agrupación, favoritos, participantes, destacados y fragmentos | [Criterios y pruebas](#organizacion-37) | 3.8 · Acciones múltiples |
+| 2027-01-01 | 3.8 | Verificada en local | Selección, favoritos en lote y copia cifrada de recuerdos | [Pruebas y alcance](#acciones-38) | 3.9 · Detalle del recuerdo |
+| 2027-01-01 | 3.9 | Verificada en local | Ficha por secciones y reproductor fijo | [Pruebas y capturas](#detalle-39) | 3.10 · Reproducción sincronizada |
+| 2027-01-01 | 3.10 | Verificada en local | Texto sincronizado y reanudación por cuenta, recuerdo y respuesta | [Pruebas y capturas](#reproduccion-310) | 3.11 · Lectura limpia |
+| 2027-01-01 | 3.11 | Verificada en local | Lectura, regreso a la fuente y copia de texto con vista previa | [Pruebas y capturas](#lectura-311) | 3.12 · Confirmación directa |
+| 2027-01-01 | 3.12 | Verificada en local | Confirmación directa sin IA y revisión de parentescos | [Pruebas y capturas](#confirmacion-312) | 3.13 · Acceso al testimonio |
+| 2027-01-01 | 3.13 | Verificada en local | Acceso al testimonio y contraste de citas con su fuente | [Pruebas y capturas](#testimonio-313) | 3.14 · Aplazamiento persistente |
+| 2027-01-01 | 3.14 | Verificada en local | Aplazamiento por cuenta y recuperación manual individual o conjunta | [Pruebas y capturas](#aplazamiento-314) | 3.15 · Explorar y editar |
+| 2027-01-01 | 3.15 | Verificada en local | Búsqueda, escucha y edición separadas en Familia | [Pruebas y capturas](#familia-315) | 3.16 · Vistas del árbol |
+| 2027-01-01 | 3.16 | Verificada en local | Vistas del árbol, generaciones, ramas plegables y recorrido aislado | [Pruebas y capturas](#vistas-316) | 3.17 · Homónimos |
+| 2027-01-01 | 3.17 | Verificada en local | Identificación de homónimos en el explorador y la edición por voz | [Pruebas y capturas](#homonimos-317) | 3.18 · Ficha personal |
+| 2027-01-01 | 3.18 | Verificada en local | Ficha personal con voz, fechas y vínculos enlazados a sus fuentes | [Pruebas y capturas](#ficha-318) | 3.19 · Archivo comprensible |
+| 2027-01-01 | 3.19 | Verificada en local | Preguntas con origen y avisos, búsqueda por nombre o alias y aportación de archivos | [Pruebas y capturas](#archivo-319) | 3.20 · Importación documental |
+| 2027-01-01 | 3.20 | Verificada en local | Vista previa, categoría sugerida, fecha aproximada, duplicados y lotes con reintento | [Pruebas y capturas](#importacion-320) | 3.21 · Fotografías y escaneo |
+| 2027-01-01 | 3.21 | Verificada en local | Cámara, edición de copias, PDF multipágina y etiquetas de personas | [Pruebas y capturas](#escaneo-321) | 3.22 · Paleta y tipografía |
+| 2027-01-01 | 3.22 | Verificada en local | Paleta por estado, contraste, selección y letra sencilla | [Pruebas y capturas](#paleta-322) | 3.23 · Navegación inferior |
+| 2027-01-01 | 3.23 | Verificada en local | Altura reversible, cuatro etiquetas completas e indicador de selección centrado | [Pruebas y capturas](#navegacion-323) | 3.24 · Lectores de pantalla |
+| 2027-01-01 | 3.24 | Pendiente de VoiceOver y TalkBack | Etiquetas de recuerdos, foco y avisos de error | [Pruebas locales y guion para dispositivos](#lectores-324) | 3.25 · Lenguaje |
+| 2027-01-01 | 3.25 | Pendiente de usuarios | Fichas, vínculos familiares, coincidencias y actualización | [Pruebas y guion de lenguaje](#lenguaje-325) | 4.1 · Biblioteca y grabación |
+| 2027-01-01 | 4.1 | Verificada en local | Biblioteca y grabación separadas, contrato compatible y reloj aislado | [Pruebas de 1.8 y 2.8](#biblioteca-41) | 4.2 · Rutas del servidor |
+| 2027-01-01 | 4.2 | Verificada en local | 43 rutas separadas en siete dominios | [Contratos y accesos](#rutas-42) | 4.3 · Datos y procesamiento |
+| 2027-01-01 | 4.3 | Verificada en local | Cuatro módulos del servidor separados y cuatro pruebas de regresión añadidas | [Datos y procesamiento](#datos-43) | 4.4 · Pantallas de voz y árbol |
+| 2027-01-01 | 4.4 | Verificada en local | Tres pantallas separadas, con pruebas de geometría y recuperación | [Voz, árbol y entrevista](#pantallas-44) | 4.5 · Componentes compartidos |
+| 2027-01-01 | 4.5 | Verificada en local | Componentes separados y selector compartido con vuelta a coincidencias | [Componentes y pruebas](#componentes-45) | 4.6 · Limpieza de TypeScript |
+| 2027-01-01 | 4.6 | Verificada en local | Dos avisos de TypeScript resueltos y cuatro destinos comprobados | [Limpieza y citas](#limpieza-46) | 4.7 · Exportaciones candidatas |
+| 2027-01-01 | 4.7 | Verificada en local | Tres exportaciones internas retiradas y dos contratos compartidos conservados | [Inventario y pruebas](#exportaciones-47) | 4.8 · Dependencias y recursos |
+| 2027-01-01 | 4.8 | Verificada en local | Instalación limpia, 26 originales archivados y recuperación de la copia cifrada | [Dependencias y recursos](#dependencias-48) | 4.9 · Calidad continua |
+| 2027-01-01 | 4.9 | Verificada en local | Formato, navegación tipada, activación y cuatro recorridos web | [Calidad continua](#calidad-49) | Fase 4 cerrada · 5.1 opcional |
+| 2027-01-01 | 5.1 | Verificada en local | Bandeja, filtros, fuentes, aplazamientos e historial | [Bandeja de revisión](#bandeja-51) | 5.2 · Preguntas pendientes |
+| 2027-01-01 | 5.2 | Verificada en local | Preguntas por cuenta, estados y respuestas vinculadas al testimonio | [Preguntas pendientes](#preguntas-52) | 5.3 · Preparar entrevistas |
+| 2027-01-01 | 5.3 | Verificada en local | Preparación opcional, recuperación por turnos y confirmación de respuestas | [Preparar entrevistas](#entrevistas-53) | 5.4 · Contradicciones |
+| 2027-01-01 | 5.4 | Verificada en local | Comparación de testimonios y documentos, referencia personal y reapertura de dudas | [Contradicciones](#contradicciones-54) | 5.5 · Búsqueda universal |
+| 2027-01-01 | 5.5 | Verificada en local | Búsqueda en cinco categorías con parentescos y acceso a citas | [Búsqueda universal](#busqueda-55) | 5.6 · Historial de preguntas |
+| 2027-01-01 | 5.6 | Verificada en local | Historial opcional, respuestas con referencias y preguntas pendientes | [Historial de preguntas](#historial-56) | 5.7 · Capítulos y destacados |
+| 2027-01-01 | 5.7 | Verificada en local | Índice temático, marcas, corrección de títulos y saltos al audio | [Capítulos y destacados](#capitulos-57) | 5.8 · Resumen de descubrimientos |
+| 2027-01-01 | 5.8 | Verificada en local | Comparación por recuerdo, enlaces a las fuentes y reanálisis sin duplicados | [Resumen de descubrimientos](#descubrimientos-58) | 5.9 · Centro de actividad |
+| 2027-01-01 | 5.9 | Verificada en local | Seguimiento de audios y documentos, copias locales y reintentos tras cortes | [Centro de actividad](#actividad-59) | 5.10 · Modo familiar simplificado |
+| 2027-01-01 | 5.10 | Pendiente de validación con personas mayores | Inicio opcional, tres accesos, privacidad y salida verificados en local | [Modo familiar](#familiar-510) | 5.11 · Biografías |
+| 2027-01-01 | 5.11 | Verificada en local | Biografía privada, comparación de fechas, correcciones y revisión antes de exportar | [Biografías](#biografias-511) | 5.12 · Mapa familiar |
+| 2027-01-01 | 5.12 | Verificada en local | Mapa de localidades confirmadas, migraciones, lista equivalente y borrado por cuenta | [Mapa familiar](#mapa-512) | 5.13 · Libro de recuerdos |
+| 2027-01-01 | 5.13 | Verificada en local | Libro imprimible con revisión y permisos comprobados antes de exportar | [Libro de recuerdos](#libro-513) | Validar 5.10 con personas mayores |
 
 **Comprobaciones de 1.1.** Pasaron 54 pruebas seleccionadas, TypeScript de móvil y servidor, ESLint del cliente y Prettier de los tres archivos de código modificados o añadidos. Una simulación de la pantalla con dependencias sustituidas comprobó los cinco botones, la selección accesible, la búsqueda y el retorno a «Todos». No se realizó una revisión visual en dispositivo. Para repetir las tres pruebas específicas, ejecutar `node --import tsx --test apps/server/test/memory-filters.test.ts` desde la raíz.
 
@@ -855,9 +887,9 @@ npm run benchmark -- --web "$salida/web" --samples 20 --compare docs/rendimiento
 
 #### Cambios
 
-- [LibraryProvider](../apps/mobile/src/state/LibraryProvider.tsx) mantiene una referencia estable al [reloj](../apps/mobile/src/lib/recording-clock.ts). Consulta el grabador cada 250 ms solo durante una toma convencional y elimina el intervalo al terminar o desmontarse. Lee la duración directamente del grabador antes de detenerlo. [Manos libres](../apps/mobile/src/state/useListenVoice.tsx) utiliza su propio reloj alimentado por los eventos de voz.
+- [useLibraryRecording](../apps/mobile/src/state/useLibraryRecording.ts) mantiene una referencia estable al [reloj](../apps/mobile/src/lib/recording-clock.ts). Consulta el grabador cada 250 ms solo durante una toma convencional y elimina el intervalo al terminar o desmontarse. Lee la duración directamente del grabador antes de detenerlo. [Manos libres](../apps/mobile/src/state/useListenVoice.tsx) utiliza su propio reloj alimentado por los eventos de voz.
 - [La pantalla de grabación](../apps/mobile/src/app/recording.tsx) escucha los cambios de pausa. Solo la onda necesita cada muestra de nivel y tiempo. El contador y la [barra minimizada](../apps/mobile/src/components/ui.tsx) leen segundos enteros. Las muestras idénticas no generan avisos. Iniciar, guardar y descartar siguen siendo cambios de estado compartidos.
-- En 4.1 se conservará esta separación al extraer el resto de la grabación. La entrevista y las muestras de perfil ya tenían grabadores locales y quedan fuera de esta medición.
+- La extracción de [4.1](#biblioteca-41) conservó esta separación. La entrevista y las muestras de perfil ya tenían grabadores locales y quedan fuera de esta medición.
 
 #### Resultados en Chromium
 
@@ -971,7 +1003,7 @@ El pico de memoria durante el arrastre convencional bajó aproximadamente un 89,
 #### Comprobaciones funcionales
 
 - El [recorrido de navegación](rendimiento/2.10-arbol.json) localizó por búsqueda una persona que no estaba montada. Se contaron cinco fichas en la zona elegida y seis tras arrastrar. La ficha seleccionada salió del área y volvió al pulsar el control de centrado. El trazado de descendencia permaneció idéntico. Se probaron acercar, alejar, encuadrar las 1.000 personas, cambiar de perspectiva, abrir y cerrar pantalla completa, volver a la referencia propia y abrir la ficha.
-- Las [pruebas de límites](../apps/server/test/tree-viewport.test.ts) verifican intersecciones, margen, diferentes tamaños y escalas, orden, líneas sin extremos visibles y parentescos en ambos sentidos. El plegado se simuló omitiendo posiciones de una rama y restaurándolas. El control de plegado y su validación interactiva corresponden a **3.16**.
+- Las [pruebas de límites](../apps/server/test/tree-viewport.test.ts) verifican intersecciones, margen, diferentes tamaños y escalas, orden, líneas sin extremos visibles y parentescos en ambos sentidos. El plegado se simuló omitiendo posiciones de una rama y restaurándolas. El control de plegado y su validación interactiva se completaron en [3.16](#vistas-316).
 - Pasaron **312 de 312 pruebas**, TypeScript, ESLint, las exportaciones web y los recorridos de grabación, cambio de cuenta, cancelación, audio local, exportación, búsqueda sin red, sincronización y fin del sondeo. Sin despliegue. Queda pendiente probar gestos táctiles, lectores de pantalla y consumo nativo en teléfonos físicos.
 
 #### Reproducción
@@ -1173,6 +1205,1055 @@ CHECK_ORGANIZATION=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mo
 npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-37.json"
 ```
 
+<a id="acciones-38"></a>
+### Comprobaciones de 3.8 · Acciones múltiples
+
+En **Recuerdos → Seleccionar**, elegir recuerdos uno a uno o marcar todos los resultados actuales. **Revisar** muestra la cantidad seleccionada y permite cambiar la selección antes de actuar. [Selección](interfaz/3.8-seleccion.png) · [Acciones](interfaz/3.8-acciones.png) · [Resultado parcial](interfaz/3.8-resultado.png).
+
+| Operación | Comportamiento |
+| --- | --- |
+| Seleccionar | La lista conserva el orden de los resultados al abrirla y agrupa las repeticiones por identificador. Un recuerdo con varios participantes solo cuenta una vez. Cancelar devuelve a la búsqueda y los filtros anteriores. |
+| Añadir o quitar favoritos | Los cambios se guardan en una única escritura privada por cuenta y dispositivo. Si un recuerdo ya tenía el estado deseado, se indica sin volver a escribirlo. Si falla el almacenamiento se conserva el estado anterior. |
+| Preparar copia | El ZIP exige una contraseña de al menos 16 caracteres y su confirmación. Incluye títulos, fechas, audios y transcripciones disponibles. Las cuentas conectadas consultan el inventario del servidor para comprobar los permisos. Solo se descargan los audios seleccionados y permitidos. Los audios locales no se envían. |
+| Alcance | Se excluyen notas, datos de cuenta, personas vinculadas, documentos, originales separados de entrevistas y rutas locales. La copia completa sigue disponible en Ajustes. Se mantiene el límite de 4 GB. |
+| Fallo parcial | Se omiten los recuerdos inaccesibles o excluidos durante la preparación. Cada fila explica su resultado. «Revisar pendientes» conserva solo las incidencias. Si falla la lectura durante la creación del ZIP o cambia el inventario, se cancela el archivo entero para evitar entregar una copia dañada. |
+| Cancelación | Cancelar la preparación impide iniciar la descarga y mantiene la selección. Cuando se abre el diálogo del sistema o se solicita la descarga, hay que comprobar el destino. Origins no puede confirmar que el archivo se haya guardado. |
+
+**Pruebas locales.** Pasaron 338 pruebas, incluidas seis de [acciones múltiples](../apps/server/test/memory-batch.test.ts). En Chromium se comprobó la selección filtrada, el cambio de favoritos tras recargar, la cancelación sin descarga y la apertura del ZIP cifrado. De tres recuerdos seleccionados, entraron uno local y uno del servidor. El tercero quedó excluido por sus permisos. Se verificaron los bytes del audio remoto, el tamaño del audio local, la reproducción del original y la conservación de sus notas. Se simuló falta de espacio al quitar tres favoritos. Se conservaron los tres y el reintento tuvo éxito. También se comprobó la copia completa con tres WAV idénticos a los originales.
+
+El recorrido de listas verificó 500 recuerdos y 1.000 personas. En el primer intento la prueba de Archivo IA detectó 87 de los 100 documentos. Al repetirla sin modificar el código ni los criterios, recorrió los 100 en orden. Queda registrada la intermitencia de esta prueba.
+
+TypeScript, lint, formato y exportaciones web, iOS y Android correctos. La pantalla Grabar a 390 × 844 coincide con la de 3.7. Se usaron datos sintéticos, Chromium y micrófono simulado. Las pruebas físicas siguen pendientes en 1.14.
+
+Para repetir con una exportación web nueva y el entorno de [3.1](#inicio-31), ejecutar desde la raíz.
+
+```bash
+node --import tsx --test apps/server/test/memory-batch.test.ts
+CHECK_BATCH=1 CHECK_ORGANIZATION=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+node --import tsx scripts/check-shared-browser.mts "$salida/voz" --pending
+npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-38.json"
+```
+
+<a id="detalle-39"></a>
+### Comprobaciones de 3.9 · Detalle del recuerdo
+
+El [selector de secciones](../apps/mobile/src/components/MemorySections.tsx) y el [reproductor](../apps/mobile/src/components/AudioPlayer.tsx) permanecen visibles mientras se desplaza el contenido. Al cambiar de sección se conserva la posición y el estado de reproducción o pausa dentro de la ficha abierta. La reanudación tras salir de la ficha y el resaltado se completaron en [3.10](#reproduccion-310).
+
+| Sección y captura | Qué se puede hacer |
+| --- | --- |
+| [Resumen](interfaz/3.9-resumen.png) | Revisar el estado del recuerdo, las notas y los momentos destacados. Abrir las opciones de corrección, historial y permisos. |
+| [Texto](interfaz/3.9-fuente.png) | Abrir una cita directamente, escucharla, corregirla o pasar a la transcripción completa. |
+| [Personas](interfaz/3.9-personas.png) | Distinguir participantes de personas mencionadas, abrir sus fichas e identificar voces. |
+| [Datos](interfaz/3.9-datos.png) | Contrastar los datos interpretados con sus fuentes y abrir el fragmento original. |
+| [Más (…)](interfaz/3.9-opciones.png) | Acceder a las correcciones, el historial de la biblioteca familiar, los permisos y la gestión del recuerdo. |
+
+**Pruebas en Chromium con datos sintéticos**
+
+- Abrir una cita desde Archivo IA, pausar, volver al inicio y avanzar 15 segundos. Recorrer las cuatro secciones y Más sin perder ese punto. Reanudar y comprobar que el tiempo sigue avanzando al cambiar de sección.
+- Abrir un dato, volver a su fuente y tocar el fragmento de 00:43. Comprobar el salto y el retroceso de 15 segundos. Abrir correcciones, historial y permisos y cancelar la eliminación sin escrituras inesperadas.
+- Verificar la lectura sin audio y el [modo oscuro con contraste alto y texto al 130 %](interfaz/3.9-accesibilidad.png) a 320 × 640. Comprobar que el reproductor queda dentro de la pantalla y que la página no desborda horizontalmente.
+- Con micrófono simulado, navegar durante una grabación y reproducir un destacado al terminar. La captura de Grabar a 390 × 844 coincide con la de 3.8.
+
+Pasaron las 338 pruebas de regresión, TypeScript, lint, formato y las exportaciones web, iOS y Android. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir los recorridos con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+CHECK_DETAIL=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+npm run security:voice:mac
+```
+
+<a id="reproduccion-310"></a>
+### Comprobaciones de 3.10 · Reproducción sincronizada
+
+- **[Transcripción sincronizada](interfaz/3.10-texto.png).** Al tocar un fragmento, la escucha salta a su inicio. La selección sigue las [marcas temporales](../apps/mobile/src/lib/playback.ts) de cada fragmento, se mantiene en pausa y desaparece en los silencios. Si el texto se corrigió, se conserva la versión inicial debajo. La precisión depende de las marcas disponibles en la transcripción.
+- **[Reanudación local](../apps/mobile/src/state/usePlaybackProgress.ts).** El dispositivo guarda el segundo de escucha por cuenta, recuerdo y pista al pausar, salir o pasar a segundo plano, con puntos de control cada cinco segundos de avance. La ficha se vuelve a abrir en pausa. Una cita o un destacado elegido por el usuario tiene prioridad. Al terminar el audio, la siguiente escucha comienza desde el principio. La posición no se sincroniza entre dispositivos y se elimina al borrar la copia de la cuenta.
+- **[Entrevistas por turnos](interfaz/3.10-turnos.png).** La grabación completa y cada respuesta tienen posiciones independientes. Al reproducir una se pausa la anterior. El [servidor](../apps/server/src/routes/conversations.ts) ahora admite peticiones parciales de audio también para las respuestas originales, con las mismas comprobaciones de acceso y conservación del audio.
+
+**Verificación local**
+
+1. En Chromium, abrir una cita de Archivo IA, reproducir y pausar. Tocar el texto corregido en 00:43, volver a abrir la ficha y verificar el mismo segundo en pausa. Continuar hasta el cambio automático de fragmento en 00:45 y retroceder hasta el silencio.
+2. Mantener la entrevista en 00:30, avanzar la primera respuesta a 00:15, abrir la segunda en 00:00 y volver a la primera. Comprobar que la posición de la entrevista sigue intacta. Repetir la lectura sin audio y comprobar el acceso a un destacado.
+3. Probar límites, solapes, tiempos inválidos, aislamiento de cuentas y limpieza de la copia local. Verificar los rangos de bytes válidos y fuera de límites en ambas pistas con respuestas HTTP 206 y 416.
+4. Pasaron 341 pruebas, TypeScript, lint, formato de los cambios y las exportaciones web, iOS y Android. La captura de Grabar a 390 × 844 coincide con 3.9. Se usaron datos sintéticos y micrófono simulado. Las pruebas físicas siguen en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz. El recorrido móvil espera a que se renueve la cuota local entre escenarios cuando es necesario.
+
+```bash
+npm run security:voice:mac
+CHECK_DETAIL=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="lectura-311"></a>
+### Comprobaciones de 3.11 · Lectura limpia
+
+**[Leer historia](interfaz/3.11-lectura.png)** aparece en Resumen cuando hay texto o resumen disponible. La vista presenta la fecha, el título, el resumen y los párrafos de la transcripción actual sin controles de edición, permisos ni reproductor. Tocar un párrafo abre su fragmento original. Volver permite seguir leyendo.
+
+**Fotografías relacionadas.** Se usa el [vínculo explícito por perfil multimedia](../packages/shared/src/media.ts). Tanto el recuerdo como la foto deben estar listos, tener uso multimedia autorizado y compartir al menos una persona vinculada. La foto se identifica como relacionada, sin atribuirla al suceso narrado. Se solicita una miniatura cada vez. Si el servidor detecta una revisión antigua o una autorización retirada, la foto no se muestra.
+
+**[Vista previa para compartir](interfaz/3.11-vista-previa.png).** Solo está disponible con autorización de uso multimedia del recuerdo. Se revisa una copia en texto plano con título, resumen y transcripción actual. Quedan fuera las fotos, el audio, las notas privadas y las versiones anteriores. Al confirmar, el [servidor](../apps/server/src/media.ts) comprueba familia y permiso. La aplicación compara el contenido y la revisión con la vista previa. Si algo cambia o falla la conexión, no genera la copia. En web se descarga un TXT y en iOS y Android se abre el menú del sistema para elegir destino.
+
+**Verificación local**
+
+- En Chromium, abrir la lectura en modo de solo archivo, comprobar la ausencia de ajustes y de opciones de compartir, abrir la fuente de un párrafo corregido y volver a la historia y a la ficha.
+- Con una foto de prueba autorizada, revisar la copia, cancelar y comprobar que no hay descarga. Confirmar una vez y comparar el TXT completo con el texto esperado. Modificar el resumen y después retirar la autorización con la vista previa abierta. Ninguno de los dos intentos genera otra copia.
+- Probar fotos sin vínculo, excluidas, de archivo, con revisión antigua, con procesamiento fallido y documentos que no son imágenes. Comprobar el aislamiento entre familias y el acceso de un miembro de la familia.
+- Pasaron las 341 pruebas, TypeScript, lint, formato y las exportaciones web, iOS y Android. La captura de Grabar a 390 × 844 coincide con 3.10. Se usaron datos sintéticos y micrófono simulado. La comprobación del menú de compartir en dispositivos físicos queda en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_DETAIL=1 CHECK_READING=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="confirmacion-312"></a>
+### Comprobaciones de 3.12 · Confirmación directa
+
+En Recuerdos, pulsar «Revisar datos pendientes» para abrir la [pantalla de revisión](interfaz/3.12-revision.png). Se muestran la afirmación y las citas disponibles.
+
+| Opción | Resultado |
+| --- | --- |
+| Sí, es correcto | Para un dato simple se usa la [misma acción que en la ficha](../apps/mobile/src/lib/confirm-claim.ts). Una sola petición PATCH confirma la versión leída sin consultar a la IA. Si hay un vínculo, un bloqueo o una contradicción, se pide revisar la afirmación antes de confirmarla sin modificar el árbol. |
+| Corregir | Permite escribir o grabar una aclaración. Se muestra el texto antes de enviarlo y la propuesta antes de guardarla. |
+| No estoy seguro | El dato queda pendiente. Se puede aclarar, regresar a las opciones o aplazarlo sin alterar su grado de certeza. |
+| Revisar más tarde | Pasa al siguiente dato. Desde [3.14](#aplazamiento-314) queda aplazado hasta que se recupere manualmente. |
+
+**[Cambios de parentesco](interfaz/3.12-parentesco.png).** La propuesta identifica a las personas y compara el vínculo actual con el propuesto. «Seguir aclarando» no guarda cambios. «Confirmar dato y cambiar parentesco» aplica la modificación. El [servidor](../apps/server/src/routes/reviews.ts) comprueba el vínculo revisado y conserva las validaciones del árbol. Las versiones anteriores de la aplicación que no envían los datos del parentesco revisado recibirán un aviso al intentar cambiarlo.
+
+**Verificación local**
+
+- En Chromium, expresar una duda, escribir sin enviar, aplazar, recuperar el dato y volver a abrir la revisión. Confirmar con la IA desactivada y comprobar una sola escritura, sin pasar por interpretación ni transcripción.
+- Simular la grabación, la transcripción y la propuesta de corrección. Editar el texto, comprobar que el vínculo sigue intacto al seguir aclarando y confirmar después el cambio de tía a hermana en la base de pruebas.
+- En las [pruebas del servidor](../apps/server/test/consent.test.ts), vigilar las peticiones externas y rechazar la confirmación de otra familia, la confirmación duplicada y las versiones desactualizadas de texto, cita o certeza. Rechazar también el cambio sin revisión, con el parentesco anterior incorrecto o con las personas invertidas.
+- Pasaron 342 pruebas, TypeScript, lint, formato de los archivos revisados y las exportaciones web, iOS y Android. Grabar a 390 × 844 coincide con 3.11. Se usaron datos sintéticos y micrófono simulado. Las pruebas físicas siguen en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_REVIEW=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="testimonio-313"></a>
+### Comprobaciones de 3.13 · Acceso al testimonio
+
+- **[Revisión de un recuerdo](interfaz/3.13-testimonio.png).** La afirmación se identifica como interpretación. Junto a ella aparecen el recuerdo, el momento, la voz disponible y las citas verificadas. «Escuchar en» inicia la reproducción desde la marca del fragmento sin salir de la revisión. «Ver fragmento original» abre la transcripción del recuerdo. Se puede volver sin confirmar ni aplazar el dato.
+- **[Fuente documental](interfaz/3.13-documento.png).** El dato indica el documento de origen y su estado de confirmación. Se puede abrir el archivo privado junto a la afirmación. Si hay pasajes localizados se conserva la página y la zona, con enlace a la página para PDF compatibles.
+- **[Contraste de citas](../apps/mobile/src/lib/review-quotes.ts).** La versión original se busca en el texto conservado y la corrección en el actual. Una interpretación, aunque esté confirmada por la familia, no sustituye a una cita ausente. Si solo se puede verificar una versión, se muestra esa y se avisa. Las citas de archivos migrados conservan su etiqueta. Se aplica el mismo criterio en los recuerdos, los documentos y las fuentes de las fichas personales.
+- **Casos incompletos.** Si falta el audio, se mantiene el acceso al texto. Si falta el fragmento o la cita no aparece en la fuente, se explica junto al dato. La comprobación literal se hace sobre la transcripción o el texto extraído. La fidelidad al audio o a la imagen original requiere revisar esa fuente.
+
+**Verificación local**
+
+1. En Chromium, contrastar una interpretación corregida con sus dos citas, escuchar desde 00:02, pausar, abrir el fragmento y volver al dato. Retirar el audio y comprobar que sigue disponible la transcripción.
+2. Verificar que una interpretación sin respaldo no se entrecomilla. Abrir la cita documental y el archivo privado de prueba, comparar su contenido y comprobar el aviso de una cita inexistente. Estas consultas no escriben datos en el servidor.
+3. Repetir la confirmación directa, las dudas, el aplazamiento y la modificación de un parentesco con voz e IA simuladas. Las [pruebas de citas](../apps/server/test/review-quotes.test.ts) cubren también fragmentos ausentes, textos vacíos, versiones cruzadas, respaldo parcial y archivos migrados.
+4. Pasaron 345 pruebas, TypeScript, lint, formato y exportaciones web, iOS y Android. La captura de Grabar a 390 × 844 coincide con 3.12. Se usaron datos sintéticos y micrófono simulado. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_REVIEW=1 CHECK_TESTIMONY=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="aplazamiento-314"></a>
+### Comprobaciones de 3.14 · Aplazamiento persistente
+
+**Criterio elegido.** Recuperación manual, sin fecha de caducidad. «Revisar más tarde» retira el dato de la revisión activa sin confirmar la afirmación ni modificar su grado de certeza. Si falla el guardado, se muestra un error y el dato sigue disponible para reintentar.
+
+- **[Recuerdos](interfaz/3.14-recuentos.png)** muestra por separado los pendientes y los aplazados. Al terminar la revisión se puede consultar la lista de aplazados aunque ya no queden datos activos.
+- **[Datos aplazados](interfaz/3.14-aplazados.png)** identifica el recuerdo y la afirmación. «Revisar ahora» recupera el dato elegido y lo abre primero. Si hay varios, «Recuperar todos» los devuelve a la revisión. La [cola](../apps/mobile/src/lib/review-queue.ts) omite los datos confirmados o eliminados, incluso si otra persona de la familia hizo el cambio.
+- **[Persistencia](../apps/mobile/src/state/useReviewDeferrals.ts).** Se guardan únicamente los identificadores por cuenta en este dispositivo. Se mantienen al cerrar sesión y volver a entrar. En iOS y Android se usa la bóveda privada existente. En web se usa el almacenamiento local del navegador. Borrar la copia local o eliminar la cuenta retira sus aplazamientos. No se sincronizan entre dispositivos.
+
+**Verificación local**
+
+1. En Chromium, simular falta de espacio, comprobar que el dato sigue visible, reintentar y recargar. Recuperar un dato y verificar que vuelve a la revisión tras otra recarga. Comprobar que solo la confirmación posterior escribe en el servidor.
+2. Aplazar dos datos y cambiar de cuenta en el mismo navegador. La segunda cuenta de la misma familia ve ambos pendientes. Al regresar a la primera, ambos siguen aplazados. Recuperarlos juntos, recargar y verificar que los dos siguen sin confirmar en el servidor.
+3. Probar [duplicados, datos dañados y exclusión de confirmados o eliminados](../apps/server/test/review-queue.test.ts), [aislamiento de la bóveda](../apps/server/test/vault.test.ts) y [limpieza por cuenta](../apps/server/test/local-cleanup.test.ts).
+4. Pasaron 348 pruebas, TypeScript, lint, formato de los archivos revisados y exportaciones web, iOS y Android. Grabar a 390 × 844 coincide con 3.13. Se usaron datos sintéticos, Chromium y micrófono simulado. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_REVIEW=1 CHECK_DEFERRALS=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="familia-315"></a>
+### Comprobaciones de 3.15 · Explorar y editar
+
+- En [Familia](interfaz/3.15-familia.png), «Buscar» permite abrir una ficha, centrar el mapa o cambiar la perspectiva. «Volver a mí» restablece la referencia después de centrar o cambiar de perspectiva. Si aún no hay referencia, se ofrece «Vista inicial».
+- «Escuchar historias» busca por título, resumen, transcripción o participante. Permite escuchar un recuerdo, abrirlo o elegir otro sin perder la búsqueda. Se omiten los recuerdos sin audio disponible. Durante una grabación se bloquean la escucha y la edición por voz.
+- El [menú Editar](interfaz/3.15-edicion.png) reúne el alta de familiares, los datos personales, las coincidencias, la edición por voz y las propuestas de parentesco. [Los accesos](../apps/mobile/src/components/FamilyActions.tsx) reutilizan las fichas y los formularios existentes. «Fusionar fichas» solo ofrece coincidencias pendientes y conserva la confirmación explícita. Los avisos y el reintento de sincronización permanecen fuera del menú.
+
+**Verificación local**
+
+1. En Chromium, buscar a Rosa, cambiar de perspectiva y volver a la referencia. Repetir al centrar el mapa. Abrir la ficha desde los resultados. Buscar «jaen» en una transcripción con «Jaén», reproducir, pausar y volver a la búsqueda.
+2. Abrir el alta, los datos personales y la revisión de propuestas. Comprobar la lista vacía de coincidencias y salir de una coincidencia simulada conservando ambas fichas. Simular un error 503, cerrar el aviso y reintentar la sincronización con el menú abierto. Verificar que la exploración no escribe cambios en el servidor.
+3. Probar los bloqueos durante una grabación simulada con y sin consultas por voz. La captura de Grabar a 390 × 844 coincide byte a byte con la de 3.14.
+4. Pasaron 348 pruebas, TypeScript, lint, comprobación de formato de los archivos seleccionados y exportaciones web, iOS y Android. Se usaron datos sintéticos y micrófono simulado. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_FAMILY=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="vistas-316"></a>
+### Comprobaciones de 3.16 · Vistas del árbol
+
+- En **Familia → Herramientas → [Vistas del árbol](interfaz/3.16-vistas.png)** se puede elegir el árbol completo, los ascendientes, los descendientes o la familia cercana. El punto de partida es la ficha centrada, la perspectiva elegida o la referencia. Si faltan las tres, se utiliza la primera ficha. La familia cercana incluye progenitores, hermanos, parejas actuales e hijos.
+- **Generaciones y ramas.** «Limitar» empieza con una generación y permite aumentar o reducir el alcance. «Plegar rama» conserva la ficha elegida y oculta la continuación de esa rama. Una ficha compartida sigue visible si otra rama abierta llega a ella en el mismo número de pasos. Antes de aplicar se muestra el recuento. Se puede desplegar cada rama o restablecer la vista completa.
+- **[Recorrido entre dos personas](interfaz/3.16-recorrido.png).** En «Ver recorrido entre personas», elegir el destino y pulsar «Mostrar solo este recorrido». El mapa presenta la secuencia de fichas y la clase de cada vínculo en el orden calculado por [familyRoute](../apps/mobile/src/lib/family-route.ts). El panel original conserva las citas y los avisos sobre la evidencia.
+- Los [filtros](../apps/mobile/src/lib/tree-views.ts) son temporales y se comparten con la pantalla completa. Cambiar el centro o la perspectiva restablece la vista. Las fichas ocultas siguen disponibles en el buscador y los avisos de revisión se calculan sobre el árbol completo.
+
+**Verificación local**
+
+1. En Chromium con cuatro generaciones sintéticas, plegar la rama de Rosa, comprobar en pantalla completa que Clara queda oculta y desplegarla. Probar las tres vistas parciales y variar el límite entre una y dos generaciones.
+2. Aislar el recorrido Eva → Rosa → Clara y comprobar que Leo queda fuera. Buscar a Leo, centrarlo y volver a la referencia. Comparar las fichas, las relaciones manuales y documentales y la referencia antes y después. Los registros coincidieron y no hubo solicitudes de escritura.
+3. Las [pruebas de vistas](../apps/server/test/tree-views.test.ts) cubren límites, hermanos por progenitor común, ramas compartidas, familias desconectadas y restauración sin mutaciones. Pasaron 352 pruebas, TypeScript, lint, formato de los archivos nuevos y del recorrido web, y las exportaciones web, iOS y Android.
+4. Se comprobó la navegación con grabación simulada. La captura de Grabar a 390 × 844 coincide byte a byte con la de 3.15. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_VIEWS=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="homonimos-317"></a>
+### Comprobaciones de 3.17 · Homónimos
+
+- El [explorador](interfaz/3.17-explorador.png) y la [edición por voz](interfaz/3.17-voz.png) comparten el selector de fichas. El [índice de la biblioteca](../apps/mobile/src/lib/library-index.ts) detecta nombres repetidos en toda la familia, aunque cambien las tildes, las mayúsculas o los espacios. Al filtrar por alias, año o lugar se conserva la etiqueta completa.
+- Las [etiquetas](../apps/mobile/src/lib/person-labels.ts) combinan el parentesco respecto a la ficha de referencia, el año de nacimiento, los alias y el lugar de nacimiento disponibles. Para el año se prioriza la fecha válida de la ficha. De las conversaciones y documentos procesados solo se toman nacimientos confirmados de una sola persona. Se omite cada dato que tenga valores incompatibles entre esos nacimientos.
+- Solo las fichas que siguen empatadas muestran un sufijo del identificador. Se amplía si coinciden los últimos seis caracteres. La selección usa el ID original. Los nombres guardados y los datos enviados al dictado permanecen intactos.
+
+**Verificación local**
+
+1. En Chromium, buscar a dos personas llamadas Ana Ruiz. Una tiene parentesco, año y lugar de nacimiento. La otra tiene alias y lugar, sin año. Buscar «Linares» y comprobar el ID de la ficha abierta. Buscar «1932» en el recorrido y verificar el destino.
+2. En «Editar con voz», cambiar de hablante y seleccionar cada ficha por separado. Comprobar que la etiqueta elegida permanece visible y que la navegación no genera escrituras.
+3. Las [cuatro pruebas específicas](../apps/server/test/person-labels.test.ts) cubren fechas parciales, prioridad del cumpleaños, datos contradictorios, sucesos compartidos, alias reordenados y sufijos coincidentes. Pasaron 356 pruebas, TypeScript, lint, formato de los archivos seleccionados y exportaciones web, iOS y Android.
+4. Se utilizaron datos sintéticos y micrófono simulado. La captura de Grabar a 390 × 844 coincide byte a byte con la de 3.16. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_NAMES=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="ficha-318"></a>
+### Comprobaciones de 3.18 · Ficha personal
+
+- La [cabecera](interfaz/3.18-ficha.png) reúne nombre, alias, parentesco respecto a la referencia, fechas y voz. La miniatura usa una fotografía autorizada y vinculada únicamente a esa ficha. Si falta o no se carga, aparecen las iniciales. «Escuchar su voz» inicia el recuerdo en el primer fragmento asignado a la persona de una grabación autorizada y disponible. Se respetan las correcciones de hablante y se oculta la acción durante una grabación.
+- Las [fechas](../apps/mobile/src/lib/person-profile.ts) de nacimiento y fallecimiento enlazan al fragmento o la cita documental de la cronología. Las discrepancias se marcan «Por revisar» y abren la cronología para comparar versiones. Un cumpleaños introducido a mano sin fuente se muestra como texto.
+- Historias, cronología y archivos aparecen cuando hay contenido. Los acontecimientos vinculados que quedan fuera de la cronología se conservan en una sección aparte. La [ficha parcial](interfaz/3.18-parcial.png) mantiene las opciones de aportación y edición. Las dudas sobre apellidos o coincidencias solo aparecen si están pendientes.
+- En [Familia cercana](interfaz/3.18-vinculos.png) se puede abrir la ficha del familiar y consultar las citas localizables del vínculo. La ficha y el explorador comparten la [comprobación de las citas](../apps/mobile/src/lib/family-route.ts). Los vínculos deducidos se indican como tales y las fuentes excluidas del perfil no se ofrecen.
+
+**Verificación local**
+
+1. En Chromium a 390 × 844, comprobar la miniatura sintética de color liso y el parentesco. Reproducir y pausar la voz. Abrir la fecha de nacimiento y verificar el identificador del fragmento original. Consultar historias y archivos y abrir la cronología.
+2. Abrir el parentesco y comprobar el identificador de la cita documental. Pasar a la ficha de Rosa a 320 × 640 y verificar que no hay desbordamiento horizontal ni acciones de voz o cronología vacías. La consulta no generó escrituras en el servidor.
+3. Las [pruebas específicas](../apps/server/test/person-profile.test.ts) cubren permisos, fotos de grupo, correcciones de voz, discrepancias entre fechas, hechos colectivos y coincidencias de identificadores entre documentos y audios. Pasaron 360 pruebas, TypeScript, lint, formato y exportaciones web, iOS y Android.
+4. Se utilizaron datos sintéticos y micrófono simulado. La captura de Grabar a 390 × 844 coincide byte a byte con la de 3.17. Las pruebas en dispositivos físicos siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_PROFILE=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="archivo-319"></a>
+### Comprobaciones de 3.19 · Archivo comprensible
+
+- **[Preguntar](interfaz/3.19-preguntar.png)** distingue respuestas de conversaciones, documentos y consultas al árbol. Las [citas](../apps/mobile/src/components/ArchiveAnswer.tsx) abren el fragmento del recuerdo o la cita del documento. Los avisos explican cuándo hay una deducción, una hipótesis, un dato aproximado o [pendiente de revisión](interfaz/3.19-pendiente.png), una corrección o una contradicción.
+- **[Consultar el árbol](interfaz/3.19-arbol.png)** admite «¿Qué familiares tiene Eva Pérez en el árbol?» con nombre completo o alias. Si hay homónimos se pide elegir la ficha. Las [respuestas](../apps/mobile/src/lib/archive-responses.ts) distinguen vínculos registrados y deducciones. «Ver vínculos y fuentes» abre la familia cercana de la persona. Las preguntas habituales y las limitadas a un recuerdo conservan la búsqueda de citas.
+- **[Explorar](interfaz/3.19-explorar.png)** busca personas por nombre o alias sin distinguir mayúsculas ni tildes. Desde [5.5](#busqueda-55) también busca por parentesco y en las demás fuentes. Al borrar la consulta vuelve la lista de documentos. Se mantienen los nombres diferenciados de 3.17.
+- **[Aportar](interfaz/3.19-aportar.png)** permite elegir una de las seis categorías y abre el formulario con esa opción seleccionada. Cambiar de sección conserva la pregunta y la búsqueda. La previsualización y el tratamiento de duplicados quedan en 3.20.
+
+**Verificación local**
+
+1. En Chromium, consultar una familia con una relación documentada y otra deducida. Abrir la ficha, seguir una cita documental y reproducir un fragmento de conversación. Comprobar el aviso de revisión a 320 × 640 y la ausencia de escrituras durante estas consultas.
+2. Buscar «madre», «eva perez» y «evita». Verificar el estado vacío, el nombre sin tilde y el alias, abrir la ficha y volver sin perder la consulta. Elegir «Carta» en Aportar, comprobar la categoría en el formulario y volver sin subir archivos.
+3. El recorrido de listas verificó 500 recuerdos, 1.000 personas y 100 documentos en orden. Al volver del recuerdo se conservó la búsqueda y la posición varió 0 px.
+4. Pasaron 364 pruebas, incluidas [cuatro específicas](../apps/server/test/archive-responses.test.ts), TypeScript, lint, formato de los archivos revisados y exportaciones web, iOS y Android. Se usaron datos sintéticos y micrófono simulado. La captura de Grabar a 390 × 844 coincide byte a byte con la de 3.18. Las pruebas físicas siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_ARCHIVE=1 MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-319.json"
+```
+
+<a id="importacion-320"></a>
+### Comprobaciones de 3.20 · Importación documental
+
+**Importación individual**
+
+- El [formulario](../apps/mobile/src/app/relic.tsx) muestra una [vista previa local](interfaz/3.20-previa.png) antes del envío. Incluye nombre, formato y tamaño cuando está disponible. Muestra imágenes y extractos de TXT, Markdown y GEDCOM. La versión web también permite previsualizar MP4 y PDF identificados por el navegador. Para DOCX y formatos sin visor se muestran los datos del archivo.
+- La [sugerencia de categoría](../apps/mobile/src/lib/document-import.ts) usa el formato y el nombre del archivo. Se acepta de forma explícita. Cada documento admite una fecha aproximada opcional en texto libre de hasta 80 caracteres, por ejemplo «Primavera de 1960». La ficha distingue esta fecha del día de incorporación.
+- Con la protección de duplicados activa, el servidor compara el contenido dentro de la misma familia y categoría al guardar. Si hay coincidencia devuelve el identificador de la copia más antigua y permite [abrir el original](interfaz/3.20-duplicado.png). No se crea otro documento ni se encola otro análisis. La comprobación requiere enviar el archivo.
+
+**Selección múltiple**
+
+- Al elegir varios archivos se puede revisar cada uno, corregir sus datos y guardar uno o todos los que estén listos. El [progreso del lote](interfaz/3.20-lote.png) indica el total guardado y el estado de cada archivo. El envío es secuencial. Los errores se pueden reintentar por separado mientras el formulario siga abierto.
+- Los archivos guardados y repetidos quedan fuera de los siguientes envíos del lote. Un cambio de cuenta, un problema de autorización o el límite de solicitudes detienen la cola. Se mantiene el límite de diez solicitudes de importación por minuto.
+
+**Verificación local**
+
+1. Pasaron 366 pruebas, incluidas las de [formatos y límites](../apps/server/test/document-file.test.ts), [sugerencias y validación](../apps/server/test/document-import.test.ts) y [fecha y duplicado en la API](../apps/server/test/api.test.ts). Se aceptó un PDF de 20 MB exactos y se rechazó otro con un byte adicional.
+2. En Chromium a 320 × 640, con letra muy grande y contraste alto, se importó una carta, se comprobó su fecha y se seleccionó un lote de tres archivos. El primero era la misma carta, el segundo falló por un corte simulado y el tercero se guardó. Tras reintentar el segundo se comprobaron cuatro envíos del lote, dos documentos nuevos y el enlace a la carta original.
+3. Pasaron TypeScript, lint, formato de los archivos revisados, comprobación del diff y exportaciones web, iOS y Android. La captura de Grabar a 390 × 844 coincide con la de 3.19. Se usaron datos sintéticos y micrófono simulado. Las pruebas físicas siguen pendientes en 1.14.
+4. SQLite incorporó la columna al abrir una base anterior y conservó el autor tras dos aperturas. Antes de desplegar el servidor se debe aplicar la [migración de PostgreSQL](../supabase/migrations/202701010001_document_dates.sql). No se modificó ninguna base remota.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_ARCHIVE=1 CHECK_IMPORT=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="escaneo-321"></a>
+### Comprobaciones de 3.21 · Fotografías y escaneo
+
+**Uso**
+
+1. En Archivo IA → Aportar, elegir una categoría de imagen o documento y abrir «Cámara y escáner». También se puede elegir un archivo de imagen y pulsar «Editar foto o escanear». El [selector](../apps/mobile/src/lib/scan-picker.ts) pide permiso de cámara al pulsar «Hacer foto» en móvil. En web, el navegador decide si ofrece cámara o selector de archivos.
+2. En el [editor](../apps/mobile/src/components/PhotoStudio.tsx), girar en pasos de 90°, marcar dos esquinas opuestas para [recortar](interfaz/3.21-recorte.png) o las cuatro en sentido horario para [corregir la perspectiva](interfaz/3.21-perspectiva.png). Se puede deshacer un punto, cancelar el ajuste o restaurar la imagen de origen.
+3. Elegir «Usar fotografía» o añadir y [ordenar páginas](interfaz/3.21-paginas.png) antes de preparar un PDF. El editor trabaja en local y devuelve el resultado a Importar. Guardar sigue siendo una acción explícita. Las copias se procesan con un lado máximo de entrada de 1.800 píxeles y el archivo final admite hasta 20 MB.
+4. El archivo seleccionado queda intacto. Las capturas son temporales y no se añaden automáticamente a la galería. Para archivar también las imágenes de origen junto a la copia o al PDF, activar «Añadir originales» antes de volver al formulario y guardar los archivos del lote.
+5. En la ficha de una foto, abrir [Etiquetar personas y revisar permisos](interfaz/3.21-etiquetas.png). Buscar por nombre o alias, vincular o quitar fichas y guardar. El [etiquetado manual](../apps/mobile/src/components/MediaAccess.tsx) funciona en «Solo archivo» y no activa la autorización de uso multimedia.
+
+**Verificación local**
+
+- Pasaron 370 pruebas, incluidas las de [permisos y cancelación](../apps/server/test/scan-picker.test.ts) y [geometría](../apps/server/test/scan-geometry.test.ts). Se comprobaron el permiso denegado, la galería sin permiso de cámara, la conservación de píxeles, el recorte inverso, la proyección y el rechazo de esquinas cruzadas.
+- En [Chromium](../scripts/check-mobile-web.mts), girar, restaurar, recortar y cancelar dejó la biblioteca sin nuevas copias. Se guardó un PDF de dos páginas tras corregir la perspectiva y cambiar el orden. Se reabrió el PDF para comprobar las proporciones de ambas páginas. El JPEG original coincidió byte a byte con la entrada y se detectó la copia repetida. Se corrigió la etiqueta de Eva a Rosa, se recargó la ficha y se verificó que seguía en «Solo archivo».
+- Pasaron TypeScript, lint, formato de los archivos revisados, comprobación del diff y exportaciones web, iOS y Android. Se revisó la configuración de permisos de Expo. Grabar a 390 × 844 coincide con 3.20. El código Hermes exportado aumentó aproximadamente 1 MB por plataforma móvil.
+- Se usaron imágenes sintéticas, cámara simulada y micrófono simulado. Los nuevos módulos de cámara y edición requieren una nueva compilación de desarrollo. Quedan en 1.14 la prueba real de permisos, la orientación y calidad de capturas y el rendimiento en dispositivos físicos.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_SCAN=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="paleta-322"></a>
+### Comprobaciones de 3.22 · Paleta y tipografía
+
+**Cambios de interfaz**
+
+- La [paleta](../apps/mobile/src/components/theme.ts) define el texto y el fondo de avisos, errores, éxitos, información, datos pendientes, conflictos, grabación y acciones destructivas. Los [componentes compartidos](../apps/mobile/src/components/ui.tsx) usan el tema activo en tarjetas, insignias, campos de texto y botones. Las tarjetas conservan el fondo elegido para su función al cambiar de tema.
+- Los controles de [selección en Archivo IA](interfaz/3.22-seleccion.png), Recuerdos e Importar comparten los colores del estado activo e inactivo. Los [avisos de finalización](../apps/mobile/src/components/DeviceNotices.tsx) distinguen el éxito del error. La [confirmación de borrado](interfaz/3.22-eliminar.png) mantiene el color de peligro al aumentar el contraste. Se corrigió el singular de persona y relación en los documentos del archivo.
+- La opción «Letra sencilla» aplica Plus Jakarta Sans a títulos, citas con cursiva explícita, campos, etiquetas y pestañas. Se conservan las jerarquías de tamaño y peso. Comparar el mismo ejemplo en [claro](interfaz/3.22-claro.png), [oscuro](interfaz/3.22-oscuro.png), [claro con alto contraste y letra sencilla](interfaz/3.22-claro-alto.png) y [oscuro con alto contraste y letra sencilla](interfaz/3.22-oscuro-alto.png).
+
+**Verificación local**
+
+1. Las [cinco pruebas de paleta y tipografía](../apps/server/test/theme.test.ts) exigen una relación mínima de 4,5 a 1 en los pares de texto y fondo evaluados, 7 a 1 con alto contraste y 3 a 1 en el borde del campo sobre la tarjeta. Estos umbrales se comprobaron en los colores base de los componentes.
+2. En [Chromium](../scripts/check-mobile-web.mts), comprobar los estilos aplicados en los cuatro casos, cambiar de Preguntar a Explorar, abrir la confirmación de eliminación sin ejecutarla y verificar que el documento sigue disponible. Recargar con letra muy grande, contraste, letra sencilla y movimiento reducido.
+3. Grabar conserva su distribución. En el tema claro predeterminado, siete de las ocho capturas entre 320 y 768 píxeles coinciden píxel a píxel con 3.21. En 320 × 640 solo variaron 21 píxeles de los bordes redondeados de Escuchar y Participantes, como máximo 5 niveles sobre 255 por canal. El ajuste de la barra inferior se aborda en 3.23.
+4. Pasaron 375 pruebas, TypeScript, lint, formato de los archivos revisados, comprobación del diff y exportaciones web, iOS y Android. Se usaron datos sintéticos y micrófono simulado. Las pruebas físicas siguen pendientes en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_THEME=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="navegacion-323"></a>
+### Comprobaciones de 3.23 · Navegación inferior
+
+**Cambios y decisión sobre el nombre**
+
+- La [barra inferior](../apps/mobile/src/app/%28tabs%29/_layout.tsx) mantiene Grabar, Recuerdos, Familia y Archivo IA en ese orden. El [cálculo de tamaño](../apps/mobile/src/lib/tab-layout.ts) usa el ancho disponible, los márgenes seguros y las escalas de la app y del sistema. La altura depende de la configuración actual. En horizontal y tableta el icono se sitúa junto al texto cuando cabe.
+- A 320 × 640, [antes](interfaz/3.23-antes.png) «Recuerdos» necesitaba 78,3 px y disponía de 70 px con letra muy grande. Al volver a Normal, la barra seguía midiendo 96 px en lugar de 70 px. [Ahora](interfaz/3.23-movil.png) las etiquetas disponen de 76 px y se ajustan a una línea. En ese ancho, la letra muy grande de la barra se limita a 14,21 px. El contenido de Grabar conserva su diseño.
+- Se mantiene [Archivo IA](interfaz/3.23-archivo.png). Con la fuente real de la barra a 320 px y escala máxima de la app, «Archivo IA» ocupa 69 px, «Explorar» 57 px y «Preguntar» 68 px, redondeando hacia arriba. Caben las tres opciones. La pestaña agrupa Preguntar, Explorar y Aportar, por lo que conservar el nombre general evita destacar una sola función. Es una decisión de diseño basada en las medidas y en el recorrido, sin estudio con usuarios.
+- El indicador verde sigue la pestaña activa al cambiar de sección y al volver desde Ajustes. Se comprobó su posición en las cuatro pestañas.
+
+**Verificación local**
+
+| Ventana en Chromium | Normal | Grande | Muy grande y letra sencilla | Vuelta a Grande | Vuelta a Normal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Móvil de 320 × 640](interfaz/3.23-normal.png) | 70 px | 72 px | 75 px | 72 px | 70 px |
+| [Tableta de 768 × 1024](interfaz/3.23-tableta.png) | 70 px | 72 px | 75 px | 72 px | 70 px |
+
+1. En [el recorrido web](../scripts/check-mobile-web.mts), cambiar la escala y activar o desactivar Letra sencilla desde Ajustes → Accesibilidad. Verificar que la sesión de la página sigue abierta sin recarga y que se recuperan las alturas iniciales. Con letra muy grande, comprobar los anchos de 320, 360, 375, 390, 430, 640, 768 y 1024 px, el ancho real del texto, el alto de línea y los límites de cada pestaña.
+2. Abrir Archivo IA y entrar en Explorar, Preguntar y Aportar. Recorrer Recuerdos, Familia y Grabar. Comprobar que el centro del indicador coincide con el de la pestaña seleccionada.
+3. Pasaron 378 pruebas, incluidas [tres de navegación](../apps/server/test/tab-layout.test.ts) con márgenes seguros y escalas del sistema simuladas. También pasaron TypeScript, lint, formato de los archivos revisados, comprobación del diff y exportaciones web, iOS y Android. Las pruebas usaron datos sintéticos y micrófono simulado. La comprobación física sigue pendiente en 1.14.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_TABS=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+```
+
+<a id="lectores-324"></a>
+### Comprobaciones de 3.24 · Lectores de pantalla
+
+**Implementado y verificado en local.** La casilla queda abierta hasta escuchar los anuncios con VoiceOver y TalkBack. Las exportaciones móviles y el árbol de accesibilidad de Chromium no verifican la locución ni los gestos de los lectores nativos.
+
+Antes, dos tarjetas con el mismo título y estado podían anunciarse igual. La [descripción compartida](../apps/mobile/src/lib/memory-status.ts) incluye título, estado actual, fecha y hora de registro, duración en palabras y disponibilidad del audio cuando corresponde. La fecha histórica sigue separada. Se aplica al abrir un recuerdo, usar favoritos y destacados, seleccionar por lotes y elegir grabaciones pendientes. Se conserva el diseño de Grabar.
+
+**Pruebas con datos ficticios**
+
+| Comprobación | Resultado local |
+| --- | --- |
+| Tres recuerdos «Verano» con estado «Listo» | En el árbol de accesibilidad se distinguieron el 12, 11 y 10 de julio de 2030, con «1 minuto, 1 segundo», «1 hora» y «Duración desconocida». Cada favorito identificó su recuerdo. |
+| Teclado y botones de icono | Desde Buscar recuerdos, Tab llegó a la [primera tarjeta con foco visible](interfaz/3.24-teclado.png) y después a su favorito. Mayús + Tab volvió a la tarjeta e Intro abrió el identificador esperado. Ajustes y Actualizar recuerdos tenían nombre. Ningún botón expuesto en esa vista quedó vacío o con símbolos de la fuente de iconos. |
+| Movimiento y errores | Con movimiento reducido, la transición del botón duró 0 s. Un error simulado de sincronización HTTP 503 actualizó la región de alerta web. Espacio cerró el aviso y retiró el mensaje. Android mantiene el anuncio prioritario e iOS solicita la lectura al cambiar el error. |
+| Alternativas sin voz | Se probaron la búsqueda escrita y la apertura con teclado. También se recorrieron Familia y Recuerdos y se usaron pausa, continuación y descarte con botones y comandos simulados. Sin micrófono real. |
+| Regresión | Pasaron 380 pruebas, incluidas las de [duración, estado y metadatos ausentes](../apps/server/test/memory-status.test.ts), TypeScript, lint y exportaciones web, iOS y Android. El recorrido de listas verificó 500 recuerdos, 1.000 personas y 100 documentos. La captura de Grabar a 390 px fue idéntica a la de 3.23. |
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_ACCESSIBILITY=1 CHECK_ORGANIZATION=1 CHECK_BATCH=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 M0_TOOLS="$M0_TOOLS" node --import tsx scripts/check-live-web.mts "$salida/voz"
+M0_TOOLS="$M0_TOOLS" npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-324.json"
+```
+
+**Pendiente para cerrar 3.24 junto con las pruebas físicas de 1.14**
+
+1. Repetir en iPhone con VoiceOver y en Android con TalkBack. Anotar dispositivo, sistema, versión de la app y lector. Usar una biblioteca de prueba con tres títulos iguales y fechas y duraciones distintas, sin abrir el micrófono.
+2. Deslizar en ambos sentidos por las tarjetas y sus acciones. Escuchar fecha, duración y estado aun con las sugerencias desactivadas. Abrir la segunda con doble toque, volver y comprobar la posición del foco. Seleccionar solo esa grabación por lotes.
+3. Activar reducción de movimiento, recorrer pestañas, identificar Ajustes y Volver, y aclarar un dato por escrito. Simular pérdida de conexión, comprobar que el aviso se anuncia una vez y que se puede cerrar y reintentar.
+4. Registrar los resultados de ambos sistemas y corregir cualquier incidencia antes de marcar la casilla.
+
+<a id="lenguaje-325"></a>
+### Comprobaciones de 3.25 · Lenguaje
+
+**Pendiente de validar con usuarios.** Los cambios se han probado en la aplicación. Aún falta observar cómo los entienden personas poco familiarizadas con genealogía. La tabla de 3.25 conserva los términos de la auditoría para poder comparar las variantes.
+
+**Cambios y comprobaciones locales**
+
+- En [Posible coincidencia](interfaz/3.25-coincidencia.png), la pregunta se refiere a si las dos fichas corresponden a una misma persona. Se puede dejar la revisión pendiente. Al hacerlo, las dos personas de prueba siguieron en la biblioteca.
+- [Mi lugar en el árbol](interfaz/3.25-ficha.png) explica qué ficha representa al usuario. El buscador distingue [Centrar y Ver desde aquí](interfaz/3.25-buscar.png). Se eligió «Ver desde aquí» porque la acción aparece debajo del nombre de cada resultado. Al elegir a Rosa cambiaron los parentescos mostrados. «Volver a mí» recuperó la vista propia y «Centrar» solo desplazó el mapa.
+- En Familia → Editar, «Revisar vínculos familiares» abre la revisión de propuestas. Se mantienen los términos específicos «Analizar transcripciones», «Ver fragmento» y «Añadir al árbol». «Perspectiva» se conserva en la corrección de imágenes. La [guía de uso](USO.md) recoge los nuevos nombres.
+- Tras simular un fallo del servidor, «Volver a actualizar» permitió recuperar la información y desapareció al terminar. El recorrido ampliado agotó inicialmente el límite local de solicitudes. Se añadió una espera en la prueba sin modificar el servidor.
+- En Chromium a 320 × 640 con los textos del diálogo al doble del tamaño calculado, [Centrar se partía en tres líneas](interfaz/3.25-antes.png). Los controles ahora se distribuyen según el espacio disponible y la explicación se desplaza junto con los resultados. [Buscador corregido](interfaz/3.25-ampliado.png). Esta simulación web no sustituye la prueba con tamaño de texto del sistema en dispositivos.
+- Pasaron 380 pruebas, TypeScript, lint y exportaciones web, iOS y Android. El recorrido de árbol incluyó una vista completa de 1.000 personas. Las pruebas usaron datos ficticios y micrófono simulado.
+
+Para repetir con el entorno de [3.1](#inicio-31) y una exportación web nueva, ejecutar desde la raíz.
+
+```bash
+npm run security:voice:mac
+CHECK_FAMILY=1 MOBILE_SHOTS="$salida" MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+M0_TOOLS="$M0_TOOLS" npm run benchmark -- --web "$salida/voz" --journey tree --out "$salida/arbol-325.json"
+```
+
+**Guion para validar el lenguaje sin dar pistas**
+
+Usar fichas y documentos ficticios. Alternar entre participantes qué versión de cada frase se enseña primero. Antes de pulsar, preguntar «¿Qué crees que ocurrirá?». Observar el primer intento sin explicar los botones. Después, pedir que describan qué cambió y qué quedó igual.
+
+| Tarea que se lee al participante | Qué observar |
+| --- | --- |
+| Dos fichas se parecen y te faltan datos. Averigua qué puedes comprobar y sal sin unirlas. | Distingue una posible identidad compartida de un parentesco y sabe dejarla pendiente. |
+| Indica quién eres en esta familia. | Encuentra su ficha y entiende que la elección se guarda. |
+| Busca a Rosa y ponla en el centro. Después averigua quién sería su abuela. Vuelve a tu vista. | Distingue mover el mapa, cambiar desde quién se calculan los parentescos y cambiar su propia ficha. |
+| Dos grabaciones sugieren que Ana es hermana de Eva. Comprueba qué se dijo antes de decidir. | Encuentra la propuesta y abre la cita sin añadir el vínculo por error. |
+| La conexión ha vuelto. Comprueba si ya aparecen los últimos cambios. | Identifica el reintento y reconoce que ha terminado. |
+
+Registrar por sesión y tarea el código anónimo, plataforma, tamaño de pantalla y texto, variante presentada, primera acción, resultado sin ayuda, dudas literales y cambio propuesto. Repetir las tareas que hayan causado confusión tras corregirlas. Cerrar 3.25 cuando se hayan documentado las observaciones y la decisión sobre cada alternativa. El cierre global de fase requiere además los recorridos indicados al final de la tabla de 3.25.
+<a id="biblioteca-41"></a>
+### Comprobaciones de 4.1 · Biblioteca y grabación
+
+**Alcance.** [LibraryProvider](../apps/mobile/src/state/LibraryProvider.tsx) tenía 775 líneas al iniciar esta tarea, frente a las 642 de la auditoría. Ahora tiene 135 y reúne los módulos que alimentan el contexto. Una comparación con el compilador de TypeScript confirmó las mismas 56 propiedades de `useLibrary()` y tipos asignables en ambos sentidos. No hubo que modificar las pantallas, el formato de almacenamiento ni la API del servidor.
+
+| Responsabilidad | Dónde se mantiene ahora | Qué se conserva |
+| --- | --- | --- |
+| Combinación de datos | [library-changes.ts](../apps/mobile/src/lib/library-changes.ts) | Funciones puras para participantes, subidas, estados de procesamiento y relaciones de pareja. Se mantienen los identificadores que la sincronización debe volver a comprobar. |
+| Persistencia | [library-store.ts](../apps/mobile/src/lib/library-store.ts) | Una cola por biblioteca desbloqueada. Las escrituras se publican tras guardarse. Un fallo llega a quien inició la operación y permite continuar la cola. Las etapas temporales pasan por la misma cola sin escribir en disco. |
+| Sesión | [useLibrarySession.ts](../apps/mobile/src/state/useLibrarySession.ts) | Carga por cuenta, restauración de tomas y borradores, comprobación de revocación y seguimiento de bajas. Al cerrar una sesión se invalidan sus operaciones pendientes. |
+| Sincronización | [useLibrarySync.ts](../apps/mobile/src/state/useLibrarySync.ts) | Se descartan respuestas antiguas, se respeta la cola de escritura y el sondeo se detiene al terminar el procesamiento. |
+| Grabación y voz | [useLibraryRecording.ts](../apps/mobile/src/state/useLibraryRecording.ts) | Coordina [guardado](../apps/mobile/src/state/useAudioSave.ts), [voz](../apps/mobile/src/state/useListenVoice.tsx), notas, participantes y calidad. El reloj convencional conserva el intervalo de 250 ms y manos libres usa los eventos de voz. |
+| Acciones y copias | [useLibraryActions.ts](../apps/mobile/src/state/useLibraryActions.ts) y [libraryExports.ts](../apps/mobile/src/state/libraryExports.ts) | Edición y envío, comprobación del consentimiento automático, limpieza de copias locales y exportación. |
+
+**Repetición de 1.8.** Pasaron 71 escenarios de interrupción y control (34 web y 37 de la rama nativa simulada) y 18 de reapertura (10 web y 8 simulados). Se cubrieron grabación, importación, manos libres y entrevistas en directo y por turnos. El [simulador](../scripts/audio-interruptions/ports.jsx) ahora proporciona estado del grabador, entrada y espacio disponible. Abre la entrevista después de seleccionar participantes, igual que la app. Se mantuvieron las comprobaciones de copias, reintentos, borradores y aislamiento por cuenta.
+
+**Repetición de 2.8.** En Chromium se midieron cinco segundos por pantalla con 500 recuerdos y 1.000 personas. Los dos modos conservaron el avance del contador, la pausa, la reanudación, la onda y el guardado del audio. La prueba decodificó la copia de IndexedDB. Se limpió la caché de Expo al activar el piloto de voz para que la segunda exportación incluyera manos libres.
+
+| Modo | Renderizados de Recuerdos | Renderizados de Familia | Actualizaciones de React por intervalo | Duración guardada / decodificada |
+| --- | ---: | ---: | ---: | ---: |
+| [Convencional](rendimiento/4.1-grabacion.json) | 0 | 0 | 5 | 13,891 / 13,920 s |
+| [Manos libres](rendimiento/4.1-manos-libres.json) | 0 | 0 | 5 | 13,734 / 13,740 s |
+
+**Regresión.** Pasaron 384 pruebas, incluidas [cuatro nuevas](../apps/server/test/library-store.test.ts) de cola y combinación de datos. Se verificaron los siete recorridos de [navegador compartido](../scripts/check-shared-browser.mts), incluidos cambio de cuenta, revocación, respuesta tardía, fin del sondeo, baja, permisos, exportación y envío interrumpido. La captura de Grabar a 390 px coincide con la de 3.25. También pasaron TypeScript, lint, formato de los archivos modificados y exportaciones web, iOS y Android. Las pruebas usaron audio simulado. Las pruebas físicas de 1.14 siguen pendientes.
+
+**Reproducción.** Usar Chromium, `M0_TOOLS` y la función `exportar_banco_origins` de [2.1](#banco-21) desde la raíz. Cada ejecución necesita un directorio de salida nuevo.
+
+```bash
+salida=$(mktemp -d)
+npm run typecheck && npm run lint && npm run security:voice:mac
+node scripts/audio-interruptions/check.mjs
+exportar_banco_origins "$salida/web"
+EXPO_PUBLIC_LISTEN_PILOT=web=wake exportar_banco_origins "$salida/voz"
+npm run benchmark -- --web "$salida/web" --journey interactions --out "$salida/grabacion.json"
+BENCHMARK_HANDS_FREE=1 npm run benchmark -- --web "$salida/voz" --journey interactions --out "$salida/manos-libres.json"
+node --import tsx scripts/check-shared-browser.mts "$salida/web"
+for opcion in sync processing deletion providers pending; do
+  node --import tsx scripts/check-shared-browser.mts "$salida/web" "--$opcion"
+done
+node --import tsx scripts/check-shared-browser.mts "$salida/web" --pending --interrupt
+MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+```
+
+<a id="rutas-42"></a>
+### Comprobaciones de 4.2 · Rutas del servidor
+
+**Alcance.** [app.ts](../apps/server/src/app.ts) pasó de 1.654 líneas al iniciar esta tarea a 671. Las 1.622 líneas de la auditoría correspondían a una versión anterior. Se trasladaron 43 registros de rutas a siete módulos. Se mantuvieron `createApp(db)`, las URL, los métodos, los contratos de respuesta y la base de datos. La [guía de arquitectura](ARQUITECTURA.md) describe la separación entre descargas firmadas y operaciones con sesión.
+
+| Módulo | Rutas trasladadas | Responsabilidad |
+| --- | ---: | --- |
+| [Exportaciones](../apps/server/src/routes/exports.ts) | 1 | Generar el JSON de la familia respetando las exclusiones del archivo. |
+| [Conversaciones](../apps/server/src/routes/conversations.ts) | 7 | Subida, edición, hablantes, reintento, borrado y reproducción por rangos. |
+| [Documentos](../apps/server/src/routes/documents.ts) | 9 | Importación, duplicados, archivos, revisión de fuentes, confirmación y borrado. |
+| [Personas](../apps/server/src/routes/people.ts) | 9 | Fichas, búsquedas documentales, fusión y resolución de coincidencias. Se conservan tres puntos de registro para respetar el orden de las rutas. |
+| [Relaciones](../apps/server/src/routes/relationships.ts) | 4 | Familiares, ficha propia, vínculos y cambios de pareja. |
+| [Entrevistas](../apps/server/src/routes/interviews.ts) | 8 | Directo, turnos, guardado y voz compartida con Archivo y Familia. |
+| [Revisiones](../apps/server/src/routes/reviews.ts) | 5 | Transcripción, propuestas, correcciones y respuesta para clientes antiguos. |
+
+**Controles conservados.** Las descargas de audio, documentos y voz validan sus enlaces antes de la autenticación general. La [firma](../apps/server/src/routes/signed-media.ts) y la caché de preguntas siguen siendo propias de cada instancia. Las operaciones privadas se registran después de resolver la sesión y la familia, aplicar la cuota y comprobar el consentimiento de IA cuando procede. Se mantiene la reanudación del contexto de cuota tras la lectura de formularios multipart y el tratamiento común de errores al final.
+
+**Resultados locales**
+
+- Se empezó por `GET /export` con una prueba de acceso previo a la extracción. Tras cada dominio se repitieron las pruebas de acceso y se comparó el registro de Express con la versión inicial. Coincidieron las 113 rutas, su orden, los métodos y la secuencia de intermediarios. La comparación del código de las 67 declaraciones HTTP originales de `app.ts` tampoco encontró cambios funcionales en los manejadores.
+- La [prueba de acceso](../apps/server/test/route-access.test.ts) utiliza dos familias ficticias y SQLite en memoria. Comprueba resultados permitidos, ausencia de sesión (401), consentimiento o firma ausentes (403), datos de otra familia (404), validación (400), conflictos (409), exceso de archivos (413) y límite de solicitudes (429). También verifica que agotar el límite de documentos no impide enviar una conversación.
+- Pasaron 394 pruebas, TypeScript, lint, Prettier en los archivos TypeScript modificados y `git diff --check`. Pasaron los siete recorridos de Chromium de [4.1](#biblioteca-41) con el servidor actualizado, incluidos revocación, respuesta tardía, fin del sondeo, exportación y envío interrumpido. Se reutilizó el cliente web de 4.1. Sin despliegue ni cambios de datos reales.
+
+Para repetir desde la raíz con el entorno local de 4.1, ejecutar los siguientes comandos y los siete recorridos de `check-shared-browser.mts` indicados en ese apartado.
+
+```bash
+node --import tsx --test apps/server/test/route-access.test.ts
+npm run typecheck && npm run lint && npm run security:voice:mac
+node_modules/.bin/prettier --check apps/server/src/app.ts apps/server/src/routes/*.ts apps/server/test/route-access.test.ts
+git diff --check
+```
+
+<a id="datos-43"></a>
+### Comprobaciones de 4.3 · Datos y procesamiento
+
+Se mantuvieron los puntos de entrada del servidor y el esquema de datos. Cada entrega se comprobó con TypeScript y su grupo de pruebas antes de continuar. Los grupos comparten pruebas.
+
+| Entrega | Responsabilidades separadas | Regresión comprobada |
+| --- | --- | --- |
+| 1 · [Biblioteca](../apps/server/src/store.ts) · 45 pruebas | [Consultas y restauración](../apps/server/src/library-query.ts) y [transformación sin SQL](../apps/server/src/library-view.ts). La biblioteca incorpora la evidencia antes de señalar conflictos. | [Restauración interrumpida](../apps/server/test/library-rows.test.ts). Se revierte la transacción, se conserva la propuesta y el reintento mantiene fuera del árbol a las personas sin confirmar. |
+| 2 · [Correcciones](../apps/server/src/corrections.ts) · 27 pruebas | [Captura y diferencias](../apps/server/src/correction-snapshot.ts), [validación y vista previa](../apps/server/src/correction-plan.ts), [aplicación](../apps/server/src/correction-apply.ts) e [historial y deshacer](../apps/server/src/correction-history.ts). | [Fallo al registrar el historial](../apps/server/test/correction-apply.test.ts). Se conserva el texto anterior y la misma vista previa permite reintentar una sola edición. También se comprueba la conservación de [citas y transcripción](../apps/server/test/review-quotes.test.ts). |
+| 3 · [Reconstrucción del árbol](../apps/server/src/tree-rebuild.ts) · 22 pruebas | [Fuentes](../apps/server/src/tree-sources.ts), [reserva y publicación](../apps/server/src/tree-jobs.ts), [análisis](../apps/server/src/tree-analysis.ts) y [revisión](../apps/server/src/tree-review.ts). | [Trabajo caducado](../apps/server/test/global-tree.test.ts). Se respeta la reserva vigente, se recupera al vencer y se publica una sola propuesta pendiente de confirmación. |
+| 4 · [Documentos](../apps/server/src/documents.ts) · 29 pruebas | [Almacenamiento](../apps/server/src/document-storage.ts), [análisis y reintentos](../apps/server/src/document-analysis.ts) y [guardado transaccional de la extracción](../apps/server/src/document-extraction.ts). | [Fallo al insertar eventos](../apps/server/test/documents.test.ts). Se revierten personas y afirmaciones. El reintento conserva la ruta, reutiliza el texto sin releer el archivo y deja una sola afirmación con la cita original. |
+
+**Comparación de la biblioteca**
+
+Los informes de [antes](rendimiento/4.3-antes.json) y [después](rendimiento/4.3-despues.json) coinciden en contenido, identificadores, permisos, fuentes, búsqueda y grafo. En frío y en caliente se mantienen 31 consultas por carga y el mismo tamaño de respuesta para cada perfil (61.677, 370.011 y 1.855.915 bytes). El tiempo hasta disponer de la biblioteca grande en caliente pasó de 41,036 a 41,280 ms. Una ejecución por versión no permite atribuir las variaciones de tiempo al cambio.
+
+**Validación local**
+
+Pasaron las 398 pruebas sin omisiones, TypeScript, lint, Prettier en los archivos TypeScript de 4.3 y `git diff --check`. También pasaron los siete recorridos de Chromium de [4.1](#biblioteca-41) con el cliente web de esa entrega y el servidor actualizado, incluidos sincronización, fin del sondeo, cambio y baja de cuenta, proveedores, exportación y envío interrumpido. Se usaron SQLite, datos ficticios y proveedores simulados, sin micrófono real, PostgreSQL remoto ni despliegue.
+
+Para repetir desde la raíz en macOS, utilizar una ruta de salida nueva para cada informe.
+
+```bash
+node --import tsx --test apps/server/test/{library-rows,correction-apply,global-tree,documents}.test.ts
+npm run typecheck && npm run lint && npm run security:voice:mac
+npm run benchmark -- --compare docs/rendimiento/4.3-antes.json --out /tmp/origins-4.3-control.json
+git diff --check
+```
+
+<a id="pantallas-44"></a>
+### Comprobaciones de 4.4 · Pantallas de voz y árbol
+
+Se conservaron las rutas, los controles y el diseño de Grabar. La comparación usó el cliente web anterior de 4.1 y una exportación nueva contra la misma API local, con cuentas ficticias, SQLite en memoria y micrófono simulado.
+
+| Pantalla | Separación | Verificación |
+| --- | --- | --- |
+| [Editar con voz](../apps/mobile/src/app/voice-tree.tsx) | [Dictado y audio temporal](../apps/mobile/src/state/useVoiceDictation.ts), [aclaraciones](../apps/mobile/src/state/useVoiceDialogue.ts), [vista previa](../apps/mobile/src/components/VoicePreview.tsx) y [confirmación y deshacer](../apps/mobile/src/state/useVoiceChanges.ts). | Descartar no envía audio. Una transcripción interrumpida se reintenta. La respuesta aparece en la vista previa y cancelar vuelve a Familia sin crear fichas. Cancelar el deshacer conserva la ficha y confirmarlo la retira. |
+| [Mapa familiar](../apps/mobile/src/components/FamilyTreeMap.tsx) | [Gestos y seguimiento](../apps/mobile/src/components/useTreeGestures.ts), [geometría](../apps/mobile/src/components/tree-geometry.ts) y [representación](../apps/mobile/src/components/FamilyTreeCanvas.tsx). El contenedor conserva la selección y la pantalla completa. | [Tres pruebas](../apps/server/test/tree-geometry.test.ts) cubren el anclaje del zoom, los límites del arrastre y el encuadre. En Chromium se comprobaron plegado, generaciones, recorridos, centrado y pantalla completa sin escrituras. |
+| [Entrevista](../apps/mobile/src/app/interview.tsx) | [Sesión y recuperación](../apps/mobile/src/state/useInterviewSession.ts), [audio y avance automático](../apps/mobile/src/state/useInterviewAudio.ts) y [presentación por turnos](../apps/mobile/src/components/InterviewTurns.tsx). La ruta conserva la selección inicial de participantes y el cambio de modo. | Tras un fallo en directo se pasa a turnos. Se interrumpe la lectura para responder, se recupera el borrador tras un corte y se repite el guardado tras perder la confirmación. Se conservan exactamente dos originales para dos respuestas. |
+
+El nuevo [recorrido de voz y entrevista](../scripts/check-sessions-web.mts) pasó antes y después. Se simulan las respuestas de los proveedores y los cortes. La aplicación, el deshacer y el guardado utilizan el servidor local. También pasaron las 401 pruebas sin omisiones, TypeScript, lint, Prettier para los archivos modificados y `git diff --check`.
+
+Pasaron los 89 escenarios de [interrupciones y reinicios](../scripts/audio-interruptions/check.mjs) con web e iOS simulados, incluidos fallos al detener, copiar e indexar respuestas. Se generaron las exportaciones de Expo para web, Android e iOS. Las pruebas no utilizaron dispositivos físicos, micrófonos reales ni servicios de voz externos.
+
+**Reproducción local**
+
+Usar Chromium y la función `exportar_banco_origins` de [2.1](#banco-21), con `M0_TOOLS` apuntando al directorio de Playwright.
+
+```bash
+salida=$(mktemp -d)
+npm run typecheck && npm run lint && npm run security:voice:mac
+EXPO_PUBLIC_LISTEN_PILOT=web=wake exportar_banco_origins "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" node --import tsx scripts/check-sessions-web.mts "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" CHECK_FAMILY=1 CHECK_VIEWS=1 node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+M0_TOOLS="$M0_TOOLS" CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+M0_TOOLS="$M0_TOOLS" node scripts/audio-interruptions/check.mjs
+git diff --check
+```
+
+<a id="componentes-45"></a>
+### Comprobaciones de 4.5 · Componentes compartidos
+
+| Área | Cambios y comprobaciones |
+| --- | --- |
+| [Interfaz común](../apps/mobile/src/components/ui.tsx) | Se conserva el punto de importación y sus 12 exportaciones. Se separan [controles y textos](../apps/mobile/src/components/UiElements.tsx), [estilos](../apps/mobile/src/components/ui-styles.ts), [barra de grabación](../apps/mobile/src/components/RecordingBar.tsx) y [pantalla y navegación](../apps/mobile/src/components/Screen.tsx). Se comprobaron el foco por teclado, la grabación minimizada y las acciones de pausa y reanudación. |
+| [Ficha personal](../apps/mobile/src/app/person/%5Bid%5D.tsx) | Se extraen [historias y cronología](../apps/mobile/src/components/PersonHistory.tsx), [familia cercana](../apps/mobile/src/components/PersonRelations.tsx), [coincidencias y apellidos](../apps/mobile/src/components/PersonMatches.tsx) y [búsqueda de fuentes](../apps/mobile/src/components/SourceResearch.tsx). Se probaron fichas completas y parciales, fotografía, voz, archivos, vínculo documentado y navegación a la fuente y de vuelta. |
+| [Detalle del recuerdo](../apps/mobile/src/app/memory/%5Bid%5D.tsx) | Se separan [resumen](../apps/mobile/src/components/MemorySummary.tsx), [personas](../apps/mobile/src/components/MemoryPeople.tsx), [datos](../apps/mobile/src/components/MemoryFacts.tsx), [transcripción](../apps/mobile/src/components/MemoryTranscript.tsx) y [herramientas](../apps/mobile/src/components/MemoryTools.tsx). El reproductor y los borradores siguen en la pantalla principal. Se verificaron posición y continuidad del audio, texto original y corregido, cambio de pestaña con edición pendiente, historial, permisos y recuerdos sin audio. |
+| [Selector de modo](../apps/mobile/src/components/RecordingModeSelector.tsx) | [Grabar](../apps/mobile/src/app/%28tabs%29/index.tsx) y [Modo grabación](../apps/mobile/src/app/conversation-mode.tsx) comparten opciones y selección. Se mantienen los botones compactos y las tarjetas explicativas. Las tarjetas indican la opción marcada mediante `aria-checked` en web. Elegir otro modo para una conversación respeta la preferencia guardada. |
+
+**Rutas y diseño**
+
+- Se conserva `/conversation-mode`. La acción «Elegir modo de grabación» de [coincidencias](../apps/mobile/src/app/candidate.tsx) sigue utilizándola desde 1.5. Se revisaron las referencias del repositorio y los esquemas [raices](../apps/mobile/app.json) y [raices-staging](../apps/mobile/app.config.js). El acceso directo web funciona. «Volver» recupera la coincidencia con su identificador o abre Inicio cuando no hay historial. No se retiró ninguna ruta.
+- Se compararon capturas de Grabar con las de 4.1 en ocho anchos entre 320 y 768 px. Cuatro coincidieron píxel a píxel y las otras cuatro presentaron diferencias de 2 a 21 píxeles en los bordes, sin desplazamientos de los controles.
+
+Pasaron las 401 pruebas sin omisiones, TypeScript, lint, Prettier en los archivos modificados y `git diff --check`. Se generaron las exportaciones web, Android e iOS. Los recorridos usaron Chromium, datos ficticios y audio simulado. No se probaron dispositivos físicos ni enlaces abiertos desde otras aplicaciones.
+
+**Reproducción local**
+
+Usar Chromium y la función de [2.1](#banco-21) con `M0_TOOLS` apuntando al directorio de Playwright. Los recorridos de [interfaz móvil](../scripts/check-mobile-web.mts) se ejecutan por separado con datos de prueba independientes.
+
+```bash
+salida=$(mktemp -d)
+npm run typecheck && npm run lint && npm run security:voice:mac
+EXPO_PUBLIC_LISTEN_PILOT=web=wake exportar_banco_origins "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" MOBILE_SHOTS="$salida" CHECK_MODE=1 CHECK_DETAIL=1 CHECK_THEME=1 node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" CHECK_PROFILE=1 node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+M0_TOOLS="$M0_TOOLS" CHECK_VOICE_UI=1 node --import tsx scripts/check-live-web.mts "$salida/voz"
+git diff --check
+```
+
+<a id="limpieza-46"></a>
+### Comprobaciones de 4.6 · Limpieza de TypeScript
+
+- En [audio-links.ts](../apps/server/src/audio-links.ts) se quitó la importación de `randomUUID`. Se mantienen los identificadores de los vínculos y sus citas.
+- En [SourceResearch](../apps/mobile/src/components/SourceResearch.tsx) se recorren los índices originales de las citas. El resumen sigue ordenando una copia por posición en el texto. Cada [resultado](../apps/mobile/src/components/ResearchResult.tsx) recibe el índice de la respuesta original para abrir y revisar la fuente correcta.
+- Se reprodujeron los dos diagnósticos TS6133 y se repitió TypeScript con ambas opciones en móvil, servidor (incluido el código compartido) y banco de rendimiento. Los tres proyectos terminaron sin diagnósticos.
+- El [recorrido de ficha en Chromium](../scripts/check-mobile-web.mts) simula dos citas en orden inverso. Se verificaron los dos enlaces del resumen y los dos botones «Abrir fuente externa» interceptando la dirección solicitada sin visitar páginas externas. Pasaron las 401 pruebas sin omisiones, TypeScript, lint y `git diff --check`.
+
+Para repetir desde la raíz se utiliza el entorno de [2.1](#banco-21) con Chromium.
+
+```bash
+for proyecto in apps/mobile apps/server scripts/benchmark; do
+  node_modules/.bin/tsc -p "$proyecto" --noEmit --noUnusedLocals --noUnusedParameters || exit 1
+done
+npm run typecheck && npm run lint && npm run security:voice:mac
+salida=$(mktemp -d)
+EXPO_PUBLIC_LISTEN_PILOT=web=wake exportar_banco_origins "$salida/voz"
+MOBILE_TOOLS="$M0_TOOLS" CHECK_PROFILE=1 node --import tsx scripts/check-mobile-web.mts "$salida/voz"
+git diff --check
+```
+
+<a id="exportaciones-47"></a>
+### Comprobaciones de 4.7 · Exportaciones candidatas
+
+La búsqueda en código, pruebas, scripts y documentación encontró únicamente las declaraciones y el inventario inicial. Se revisaron las entradas de los paquetes, las reexportaciones, las importaciones dinámicas y el acceso por nombre. No se identificaron consumidores dinámicos en el repositorio. La [aplicación móvil](../apps/mobile/package.json) es privada y arranca desde Expo Router. El [paquete compartido](../packages/shared/package.json) también es privado, pero declara `src/index.ts` como interfaz para los demás paquetes.
+
+| Símbolo | Decisión | Motivo y verificación |
+| --- | --- | --- |
+| [`probeCount`](../apps/mobile/src/lib/voice-pilot.ts) | Retirado | Nadie leía el contador. El piloto sigue recorriendo las cinco señales de prueba y calculando sus métricas. El resultado completo coincidió antes y después. |
+| [`usernameAvailable`](../apps/mobile/src/lib/api.ts) | Retirado del cliente | El alta usa correo y código. Los formularios de cuenta no llaman a esta función. Se conserva la ruta [`GET /auth/username-available`](../apps/server/src/app.ts) para clientes compatibles. Pasaron las [pruebas de cuentas y duplicados](../apps/server/test/auth.test.ts). |
+| [`demoFamilyGenerations`](../apps/mobile/src/lib/demo.ts) | Retirado | Era un agrupamiento estático sin uso. El [mapa](../apps/mobile/src/components/FamilyTreeCanvas.tsx) y la [ficha](../apps/mobile/src/components/PersonRelations.tsx) utilizan los padres y las parejas. La biblioteca de ejemplo y ambas colecciones coincidieron antes y después. |
+| [`identityCandidates`](../packages/shared/src/index.ts) | Conservado | Es una función de la interfaz de `@raices/shared`. Se comprobó la coincidencia por nombre normalizado y alias, y el rechazo de un nombre parcial. |
+| [`singleWordCorrection`](../packages/shared/src/index.ts) | Conservado | Forma parte de la misma interfaz. Se comprobó que devuelve la sustitución de una sola palabra y devuelve `null` cuando no hay cambios o cambian dos palabras. |
+
+**Validación local**
+
+Se retiraron 65 líneas de móvil. Pasaron 401 pruebas sin omisiones, TypeScript, lint y `git diff --check`. También se repitió la detección de elementos sin uso de [4.6](#limpieza-46) en los tres proyectos. Se exportó la demo web sin API y se comprobó en Chromium que aparecen 28 personas, que «Ver todo el árbol» ajusta la vista y que se puede abrir la ficha de Elena, entrar en «Familia cercana», abrir la de Manuel y volver a Elena. Solo se usaron datos locales y señales sintéticas.
+
+Para repetir las comprobaciones generales y generar la demo desde la raíz en macOS, ejecutar lo siguiente.
+
+```bash
+npm run typecheck && npm run lint && npm run security:voice:mac
+git diff --check
+salida=$(mktemp -d)
+(cd apps/mobile && EXPO_NO_DOTENV=1 EXPO_OFFLINE=1 EXPO_PUBLIC_DEMO_MODE=true EXPO_PUBLIC_API_URL= ../../node_modules/.bin/expo export --platform web --clear --output-dir "$salida/demo")
+```
+
+<a id="dependencias-48"></a>
+### Comprobaciones de 4.8 · Dependencias y recursos
+
+| Elemento | Decisión y evidencia |
+| --- | --- |
+| `@supabase/server` | Retirado del [manifiesto raíz](../package.json). No había importaciones, carga dinámica ni comandos que lo usaran. El [bloqueo de versiones](../package-lock.json) perdió cuatro entradas, incluida la dependencia directa y sus dependencias exclusivas `@supabase/middleware`, `jose` y `std-env`. No cambiaron las versiones restantes. |
+| `@supabase/supabase-js` | Se mantienen las declaraciones existentes. [audio.ts](../apps/server/src/audio.ts) usa `createClient` para el almacenamiento. El cliente móvil no mostró una importación directa. Su retirada queda fuera de esta limpieza. |
+| ESLint y `eslint-config-expo` | Pasaron a desarrollo en [móvil](../apps/mobile/package.json). Se siguen instalando para [lint](../apps/mobile/eslint.config.js) y la integración continua. Se comprobó su ausencia en el árbol de producción con `npm ls --omit=dev`. |
+| `fflate` | Se conserva. [backup.ts](../apps/mobile/src/lib/backup.ts) crea el ZIP interior por bloques. El [servidor](../apps/server/src/digital-document.ts) también lo usa para leer DOCX. |
+| `@zip.js/zip.js` | Se conserva. [encrypted-export.ts](../apps/mobile/src/lib/encrypted-export.ts) lo carga bajo demanda para cifrar el ZIP interior en una única entrada `Origins.zip`. Consolidar las bibliotecas requeriría mantener el procesamiento por bloques, la compatibilidad nativa y la lectura de copias anteriores. |
+| Diseño | Se movieron al [archivo de diseño](archivo-diseno/README.md) las dos entregas de Stitch, `origins-logo.png` y `origins-voice.svg`. Se verificaron las 26 huellas SHA-256 antes y después. Se mantiene `origins-voice.png` en [la configuración de Expo](../apps/mobile/app.json). |
+
+**Resultados locales**
+
+- Instalación limpia en un directorio aislado, sin copiar `node_modules`, credenciales ni datos de usuario. Con Node 26.12.1 y npm 11.20.0 se instalaron 943 paquetes desde la caché. npm avisó de las versiones obsoletas de ESLint 9.39.5 y `uuid` 7.0.3 (transitiva de Xcode), y de scripts de instalación sin aprobación explícita para esbuild, fsevents y unrs-resolver. No se modificaron las políticas de instalación.
+- Pasaron TypeScript, lint, 401 pruebas sin omisiones, la compilación web con sus páginas de privacidad y eliminación de cuenta, y las exportaciones de iOS y Android. Se usaron modelos locales y voces sintéticas. No se ejecutó en dispositivos físicos.
+- En [Chromium](../scripts/check-shared-browser.mts) se canceló la copia sin descarga y se repitió con tres WAV sintéticos distintos. Se rechazó una contraseña errónea y se abrió la copia válida con comprobación de integridad. Se recuperaron los datos de cuenta, recuerdos e inventario en memoria. Cada identificador coincidió con su archivo, tamaño y contenido original. Se repitió el recorrido con interrupción del envío posterior. La [copia de consulta](CONFIGURACION.md) permite extraer los archivos y no ofrece reimportación automática en la app.
+
+**Reproducción**
+
+Usar una copia de trabajo aislada sin datos privados, los modelos de prueba de macOS y `M0_TOOLS` de [2.1](#banco-21). La opción `--offline` de npm solo procede si la caché está completa.
+
+```bash
+npm ci --no-audit --no-fund
+npm ls --depth=0 --omit=dev
+npm run typecheck && npm run lint && npm run security:voice:mac
+EXPO_NO_DOTENV=1 EXPO_OFFLINE=1 EXPO_PUBLIC_DEMO_MODE=false EXPO_PUBLIC_API_URL=https://origins.test/api npm run build:web
+M0_TOOLS="$M0_TOOLS" node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --pending
+M0_TOOLS="$M0_TOOLS" node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --pending --interrupt
+git diff --check
+```
+
+<a id="calidad-49"></a>
+### Comprobaciones de 4.9 · Calidad continua
+
+**Resultado local del 1 de enero de 2027.** Instalación limpia con `npm ci --offline`, tipos, ESLint, exportación web y `git diff --check` correctos. La ejecución de GitHub Actions en Ubuntu con Node 24 queda para el próximo envío autorizado.
+
+| Control | Resultado y alcance |
+| --- | --- |
+| Navegación | Expo genera las declaraciones antes de `npm run typecheck` incluso sin caché. Se retiraron seis conversiones en Archivo, Recuerdos, cronología, ajustes y coincidencias. TypeScript rechazó una ruta inventada en la copia de prueba. |
+| Formato | `npm run format:check` examina código, pruebas, scripts y flujos sin escribir. Se comprobó el rechazo de un archivo mal formateado y se comparó su contenido byte a byte. |
+| Servidor | 400 pruebas superadas y una omitida en la instalación limpia. Con el modelo local de CAMPPlus y las voces sintéticas de macOS pasaron las 401. |
+| [Activación](../scripts/check-wake-phrase.mts) | Las 30 secuencias de referencia activaron el detector. El silencio y los tonos de 440 y 1000 Hz no lo activaron. Esto verifica la coherencia del detector con sus referencias. En la prueba acústica separada de macOS hubo 50 detecciones de 50 con cinco voces sintéticas y cero falsos positivos. |
+| [Recorridos web](../scripts/test-web.mjs) | Los cuatro pasaron en Chromium 149 con cuentas ficticias, API local y audio simulado. [Móvil](../scripts/check-mobile-web.mts) cubre navegación, preferencias, grabación y recuperación. [Voz](../scripts/check-live-web.mts) cubre pausa, reproducción y reintento. [Sesiones](../scripts/check-sessions-web.mts) verifica dictado y guardado sin duplicados. [Navegador compartido](../scripts/check-shared-browser.mts) comprueba la restauración del ZIP y una subida interrumpida. |
+
+**Formato pendiente.** Los [89 archivos heredados](../scripts/format-baseline.txt) se controlan por ruta. Mientras sigan en la lista, el control no distingue cambios de estilo dentro de esos archivos. Para corregirlos, trabajar por lotes separados de los cambios funcionales y retirar las rutas resueltas en la misma entrega. El control falla ante rutas nuevas con diferencias o entradas obsoletas. `npm run format:check:all` muestra todas las diferencias y devuelve un código de error mientras queden pendientes.
+
+**Repetición local.** Usar una copia limpia, FFmpeg y un entorno sin credenciales de servicios. El navegador corresponde a la versión de Playwright fijada en el proyecto. En Ubuntu, CI añade `--with-deps` al instalar Chromium.
+
+```sh
+npm ci
+npm run format:check
+npm run typecheck && npm run lint
+npm test && npm run test:wake
+node_modules/.bin/playwright-core install --only-shell chromium
+EXPO_NO_DOTENV=1 EXPO_OFFLINE=1 EXPO_PUBLIC_DEMO_MODE=false EXPO_PUBLIC_API_URL=https://origins.test/api EXPO_PUBLIC_LISTEN_PILOT=web=wake npm run build:web
+npm run test:web
+git diff --check
+```
+
+**Fuera de la ejecución automática.** En macOS, `npm run test:wake:mac` requiere las voces de `say` y FFmpeg. `npm run security:voice:mac` incluye el modelo local. Los micrófonos físicos, Bluetooth, VoiceOver, TalkBack y las integraciones con proveedores reales requieren validaciones independientes. No se abrió el micrófono ni se enviaron datos a proveedores.
+
+<a id="bandeja-51"></a>
+### Comprobaciones de 5.1 · Bandeja de revisión
+
+**Acceso.** En Recuerdos, abrir [Bandeja de revisión](../apps/mobile/src/app/inbox.tsx). Se conservan los accesos rápidos para revisar datos y recuperar aplazamientos. La pantalla Grabar no cambia.
+
+- **Prioridad.** Las contradicciones aparecen primero. Siguen las posibles coincidencias, los parentescos, las incidencias de documentos, las voces sin identificar y los demás datos pendientes. Cada tarea enlaza con su fragmento, documento o ficha. La revisión de un dato desde la bandeja se limita al dato elegido.
+- **Filtros.** Solo esta persona incluye los casos en los que interviene. Su rama añade los descendientes del árbol, sin incluir automáticamente a sus parejas. Las voces sin identificar se asocian a los participantes de la grabación. Los casos sin persona asociada se ven al elegir Cualquiera.
+- **Recuento.** La [agrupación](../apps/mobile/src/lib/review-inbox.ts) diferencia audio y documento aunque coincidan sus identificadores. Un dato con varios vínculos cuenta una vez. Los años incompatibles de nacimiento o fallecimiento con cita literal se reúnen en una tarea con sus fuentes. Una pareja de fichas se cuenta una vez en ambos sentidos, los archivos idénticos forman un grupo y cada voz etiquetada cuenta una vez por grabación salvo excepciones explícitas por fragmento.
+- **Progreso.** El recuento refleja las fuentes actuales con el filtro aplicado. El historial muestra datos confirmados y voces identificadas. Las incidencias que dejan de existir desaparecen del recuento. El historial de correcciones de toda la familia se consulta por separado bajo demanda. Los aplazamientos siguen vinculados a la cuenta y al dispositivo.
+- **Alcance.** La bandeja se calcula con la biblioteca ya cargada. Abrirla no modifica registros ni solicita un nuevo análisis. Comparar fichas o consultar versiones no une personas ni cambia parentescos.
+
+**Validación local.** Pasaron las 409 pruebas de la suite de macOS, los cuatro recorridos web, la exportación, TypeScript, ESLint, el control de formato y `git diff --check`. Ocho [pruebas específicas](../apps/server/test/review-inbox.test.ts) cubren duplicados, prioridad, fechas, aplazamientos, voces, candidatos y ramas con ciclos. En Chromium se comprobaron el filtro de Rosa y su hija Eva, el regreso a la bandeja con el filtro intacto, la apertura de citas y fragmentos, el acceso a la identificación de voz, las correcciones y el aislamiento de aplazamientos entre dos cuentas de la misma familia. Se usaron datos ficticios y micrófono simulado.
+
+**Repetición.** Usar la exportación de [4.9](#calidad-49) y ejecutar desde la raíz, en orden, para que las pruebas no compartan puertos.
+
+```sh
+node --import tsx --test apps/server/test/review-inbox.test.ts
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+CHECK_REVIEW=1 CHECK_DEFERRALS=1 node --import tsx scripts/check-mobile-web.mts apps/mobile/dist
+git diff --check
+```
+
+<a id="preguntas-52"></a>
+### Comprobaciones de 5.2 · Preguntas pendientes
+
+**Uso.** En Recuerdos → Bandeja de revisión → [Preguntas pendientes](../apps/mobile/src/app/questions.tsx), elegir «Nueva pregunta» y seleccionar una persona. También se puede pulsar «Preparar pregunta» en una ficha biográfica o en una coincidencia. En este último caso se propone una pregunta con los dos nombres y se incorpora el motivo de la comparación cuando está disponible.
+
+- **Guardar y editar.** El texto es obligatorio. El contexto y el fragmento que originó la pregunta son opcionales. Se conservan las referencias a las fichas. Para la misma persona o pareja, se rechaza repetir la misma pregunta aunque se invierta el orden de las fichas.
+- **Aplazar y reabrir.** Las pestañas muestran los recuentos de pendientes, aplazadas y respondidas. Al reabrir se conservan la última respuesta y su enlace. Si se guarda otra respuesta, esta sustituye a la anterior.
+- **Responder.** Escribir la respuesta, buscar por título o palabras del recuerdo y elegir un fragmento de una transcripción terminada. «Abrir testimonio» lleva a ese fragmento. El [enlace](../apps/mobile/src/components/QuestionSource.tsx) guarda los identificadores del recuerdo y del segmento. Si falta la fuente, se avisa sin atribuir la respuesta a otro testimonio.
+- **Alcance.** La [copia local](../apps/mobile/src/state/useQuestions.ts) pertenece a la cuenta en este dispositivo. En móvil utiliza la bóveda cifrada y en web el almacenamiento del navegador. No se sincroniza entre dispositivos. Borrar la copia local elimina también sus preguntas. Eliminar una pregunta individual exige confirmación y conserva el recuerdo. Ninguna de estas acciones une personas, altera el árbol o inicia una grabación.
+
+**Comprobaciones locales.** Pasaron 414 pruebas en macOS, incluidas las de [preguntas](../apps/server/test/questions.test.ts), [bóveda](../apps/server/test/vault.test.ts) y [limpieza por cuenta](../apps/server/test/local-cleanup.test.ts). También pasaron TypeScript, ESLint, formato, exportación web y `git diff --check`.
+
+En Chromium se simuló un fallo de escritura y se comprobó que el borrador se podía guardar al reintentar. Se editaron y aplazaron preguntas, se recargó antes y después de responder y se comprobó que la respuesta exigía un fragmento. Se abrió el segmento exacto, se reabrió la pregunta y se verificó que ambas fichas seguían separadas y que no hubo escrituras en la API. Se probó además la eliminación y la creación para una sola persona con un fragmento de origen. Se usaron cuentas ficticias y micrófono simulado.
+
+**Repetición.** Usar la exportación de [4.9](#calidad-49). El recorrido de preguntas se incluye en `npm run test:web`. El ensayo de reinicio utiliza recargas del navegador y la reapertura simulada de la bóveda móvil.
+
+```sh
+node --import tsx --test apps/server/test/questions.test.ts apps/server/test/vault.test.ts apps/server/test/local-cleanup.test.ts
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+git diff --check
+```
+
+<a id="entrevistas-53"></a>
+### Comprobaciones de 5.3 · Preparar entrevistas
+
+**Antes de empezar.** En Entrevista familiar, elegir [Preparar entrevista](../apps/mobile/src/components/InterviewPreparation.tsx). Si solo se seleccionó un participante, aparece preseleccionado. Se puede elegir otra persona, que se añade a los participantes de la entrevista. Cambiar de persona vacía el guion en edición. Se puede cancelar la preparación o empezar directamente sin preguntas.
+
+- **Sugerencias.** Se calculan en el dispositivo a partir de las preguntas pendientes de 5.2, fotos vinculadas con permiso de inclusión, recuerdos, acontecimientos y dudas sobre identidad o datos. También hay temas generales de infancia y familia. Se pueden añadir preguntas propias, cambiar el texto, subirlas, bajarlas o quitarlas. Editar el guion conserva el texto original de la pregunta en la bandeja.
+- **Límites y proveedores.** Hasta diez preguntas de 8 a 240 caracteres, sin repetir texto. En directo, OpenAI recibe las preguntas como guía y puede adaptar la conversación. Por turnos, ElevenLabs las lee en el orden elegido. Al terminar el guion, se retoman las preguntas automáticas con el historial reciente. La preparación envía únicamente el texto de las preguntas seleccionadas, sin adjuntar fotos, fichas ni notas de contexto.
+- **Recuperación.** El guion aplicado se conserva con el borrador por turnos desde el guardado de las respuestas. Recuperar un borrador utiliza su propio guion. Al guardar la entrevista se conserva el guion por cuenta y recuerdo en este dispositivo, con la bóveda cifrada en móvil. Se retira al eliminar el recuerdo desde la app o borrar la copia de la cuenta. La preparación previa a la grabación no se sincroniza ni se guarda como borrador independiente.
+- **Revisión.** Con la transcripción disponible, abrir el resumen de guardado o la ficha del recuerdo. Las [sugerencias de respuesta](../apps/mobile/src/lib/interview-plan.ts) se basan en la duración de cada turno o en palabras compartidas en directo. Son aproximadas. El usuario puede elegir otro fragmento de esa entrevista o dejar la pregunta abierta. Solo [Confirmar respuesta](../apps/mobile/src/components/InterviewReview.tsx) guarda el texto y su enlace en 5.2. Una pregunta nueva pasa entonces a Respondidas. Si se ha borrado o modificado la pregunta original, la revisión no la recrea ni la sustituye.
+
+**Verificación local.** Pasaron 420 pruebas en macOS, TypeScript, ESLint, formato, exportación web y `git diff --check`. Las [pruebas del guion](../apps/server/test/interview-plan.test.ts) cubren la selección de persona, fotos permitidas y excluidas, preguntas activas, orden, entrevista libre y respuestas dudosas. La [prueba de la API](../apps/server/test/interview-prepared-api.test.ts) envía un turno con audio sintético y comprueba la primera y segunda preguntas y el orden del guion en directo. También se ensayaron la bóveda y la limpieza independiente de dos cuentas.
+
+**Repetición.** Usar la exportación de [4.9](#calidad-49). El recorrido por turnos se ejecuta con y sin preguntas. Incluye cortes de red, recarga y guardado sin duplicar. Con guion se comprueban además la edición, ordenación, retirada, conservación de una pregunta pendiente al cancelar y enlace al fragmento tras confirmar. La ejecución adicional de directo simula la conexión, un reintento y el guardado local. Se utilizaron cuentas ficticias, micrófono simulado y respuestas de proveedores simuladas. El comportamiento de la conversación con servicios reales y dispositivos físicos queda fuera de esta validación.
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+node --import tsx scripts/check-live-web.mts apps/mobile/dist
+git diff --check
+```
+
+<a id="contradicciones-54"></a>
+### Comprobaciones de 5.4 · Contradicciones
+
+**Cómo revisar un caso.** En la bandeja o en Datos de un recuerdo, abrir [Comparar versiones](../apps/mobile/src/app/contrast.tsx). Cada año incluye la cita original, la fuente y las fechas disponibles. «Abrir cita» lleva al fragmento del testimonio o al pasaje del documento.
+
+- **Criterio.** El [comparador](../packages/shared/src/claim-contrast.ts) agrupa por identificador de persona y por nacimiento o fallecimiento. Exige una sola persona en el acontecimiento y años distintos que aparezcan en citas literales de las fuentes originales. Distingue homónimos, señala fechas aproximadas y evita duplicar una misma evidencia. Otros tipos de contradicción quedan fuera de esta comparación.
+- **Decisión.** Elegir una fuente, añadir un motivo opcional y pulsar «Guardar decisión» mueve el caso al Historial de la bandeja. «Mantener la duda» lo deja pendiente o lo reabre. Cambiar la elección conserva las decisiones anteriores, con fecha y motivo. Si cambia el conjunto de versiones y sigue habiendo contradicción, se pide otra revisión.
+- **Alcance.** La referencia es personal. La ficha familiar, las citas y los acontecimientos originales se conservan. El [historial](../apps/mobile/src/lib/date-decisions.ts) queda en la cuenta de este dispositivo, cifrado en la bóveda móvil y local en el navegador. Se elimina al borrar la copia local de la cuenta y no se sincroniza entre dispositivos.
+
+**Verificación local.** Pasaron las 426 pruebas en macOS, TypeScript, ESLint, exportación web y `git diff --check`. El control de formato mantuvo los 89 archivos pendientes de la lista previa. Las [pruebas de decisiones](../apps/server/test/date-decisions.test.ts) cubren duplicados, separación por persona, nuevas versiones e historial inválido. Una cita que incluye nacimiento y fallecimiento participa en las dos revisiones de forma independiente. También se comprobó el aislamiento y borrado por cuenta.
+
+**Recorrido en Chromium.** La [prueba de sesiones](../scripts/check-sessions-web.mts) compara dos testimonios de 1932 y 1934 con un documento de 1933. Abre las fuentes, guarda 1933 como referencia, recarga, recupera el caso desde Historial y vuelve a dejar la duda abierta. Tras otra recarga se comprueban las tres versiones y los dos motivos. Se usaron cuentas ficticias, audio simulado y servidores locales, sin micrófono real ni pruebas en dispositivos físicos.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+git diff --check
+```
+
+<a id="busqueda-55"></a>
+### Comprobaciones de 5.5 · Búsqueda universal
+
+**Dónde buscar.** En Recuerdos, «Buscar en todo» amplía la consulta a toda la biblioteca. Al cerrar se recuperan la búsqueda y los filtros de Recuerdos. Familia ofrece el mismo acceso junto al título del árbol. En Archivo IA → Explorar se usa directamente el [buscador compartido](../apps/mobile/src/components/UniversalSearch.tsx). Borrar la consulta vuelve a mostrar los documentos.
+
+- **Resultados.** El [motor local](../apps/mobile/src/lib/universal-search.ts) normaliza espacios, mayúsculas y tildes. Agrupa personas, recuerdos, fragmentos, documentos y acontecimientos en una lista virtualizada. Prioriza el parentesco solicitado, las coincidencias exactas y los prefijos frente a menciones parciales o vínculos indirectos. Una consulta vacía evita leer transcripciones.
+- **Perspectiva.** «Mi abuela» usa la perspectiva temporal del árbol o, en su defecto, la persona de referencia. Centrar el mapa no cambia esa perspectiva. «Mi abuela materna» y «mi abuela paterna» distinguen las ramas cuando hay datos suficientes. Sin referencia no se deducen parentescos. Una mención literal en el relato puede hablar de la familia del narrador.
+- **Fuentes y permisos.** Los fragmentos abren el momento de la grabación. Los documentos abren la cita cuando se identifica, o el documento si la coincidencia solo está en sus datos o texto. Los acontecimientos necesitan una cita comprobable en su propia fuente. Se usa la biblioteca de la cuenta activa y se omiten las piezas con política de exclusión en los resultados universales. Los originales siguen disponibles en sus listados según los permisos de la cuenta.
+- **Sin conexión.** Se busca en los datos presentes en el dispositivo. Los cambios remotos de permisos o contenido se reflejan al sincronizar. Abrir archivos o reproducir audios sin copia local puede requerir conexión. La consulta no se envía al servidor ni se incorpora a un historial.
+
+**Verificación local.** Pasaron 431 pruebas en macOS, TypeScript, ESLint, exportación web, formato y `git diff --check`. Se mantienen los 89 archivos de la lista previa de formato. Las [pruebas del buscador](../apps/server/test/universal-search.test.ts) cubren dos perspectivas, ambas ramas, ausencia de referencia, homónimos, orden, permisos, otra biblioteca y citas inexistentes o con identificadores compartidos entre audio y documento.
+
+**Recorrido en Chromium.** La [prueba de sesiones](../scripts/check-sessions-web.mts) busca «Granada» en dos testimonios y un registro documental, comprueba los tres acontecimientos, abre el fragmento y la cita documental y verifica el regreso al filtro de Recuerdos. En Familia busca «mi abuela» y, tras desconectar la red, repite «Granada» y busca «mi madre». El recorrido de Archivo comprobó también los alias, la vuelta desde una ficha y la aportación de documentos. Se emplearon cuentas ficticias, audio simulado y servidores locales. No se usó el micrófono real ni se probaron dispositivos físicos.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+CHECK_ARCHIVE=1 node --import tsx scripts/check-mobile-web.mts apps/mobile/dist
+git diff --check
+```
+
+<a id="historial-56"></a>
+### Comprobaciones de 5.6 · Historial de preguntas
+
+**Uso.** En Archivo IA → Preguntar, enviar una consulta y pulsar «Guardar consulta». Abrir [Historial de preguntas](../apps/mobile/src/components/ArchiveHistory.tsx) para reabrirla o continuar editando su texto. Las preguntas con nombres ambiguos vuelven a pedir la ficha si es necesario.
+
+- **Privacidad.** El guardado automático empieza desactivado. Al activarlo se conservan hasta 50 consultas recientes, además de las guardadas expresamente. Repetir el mismo texto actualiza su fecha. Desactivar el guardado automático conserva las entradas anteriores. Se puede eliminar una consulta o vaciar todo el historial con confirmación.
+- **Datos locales.** El [historial](../apps/mobile/src/lib/archive-history.ts) guarda el texto, la fecha y si la consulta se guardó manualmente. Las respuestas y citas se calculan de nuevo. Los datos se separan por cuenta y dispositivo, se cifran en la bóveda móvil y permanecen en almacenamiento local en la web. El borrado de la copia de la cuenta incluye el historial. No está disponible en el ejemplo.
+- **Permisos y referencias.** Para reabrir una consulta de una cuenta conectada se actualiza la biblioteca. Sin conexión se puede recuperar el texto para editarlo. Las piezas excluidas se omiten en la búsqueda de citas. La [vista previa](../apps/mobile/src/components/ArchiveActions.tsx) exige una respuesta respaldada y permiso de inclusión en todas sus fuentes. Se vuelven a comprobar la cuenta, los permisos y el texto antes de compartir. Si la comprobación falla o cambia la respuesta, se detiene la salida. El texto incluye títulos, citas, minutos del audio y avisos de revisión. La web descarga un TXT y la app móvil abre el menú de compartir.
+- **Preguntas pendientes.** Si falta una respuesta, «Crear pregunta pendiente» permite editar el texto y elegir a quién preguntar. Se reutiliza la lista de [5.2](../apps/mobile/src/app/questions.tsx) con su control de duplicados. Vaciar el historial no borra las tareas.
+
+**Verificación local.** Pasaron 435 pruebas de macOS, TypeScript, ESLint, exportación web, formato y `git diff --check`. El control de formato mantiene los 89 archivos de la lista previa. Se comprobaron los [límites y permisos](../apps/server/test/archive-responses.test.ts), el [aislamiento entre cuentas](../apps/server/test/vault.test.ts) y la [limpieza local](../apps/server/test/local-cleanup.test.ts).
+
+**Recorrido en Chromium.** La [prueba de sesiones](../scripts/check-sessions-web.mts) guarda una pregunta sobre Eva Pérez, recarga y abre la respuesta. Verifica el TXT con el testimonio y su minuto, retira el permiso tras la vista previa y comprueba que no hay una segunda descarga. Al restablecer y volver a retirar el permiso, verifica que la respuesta cambia en cada reapertura. También ensaya la edición, la creación de una tarea, la desactivación del guardado y el borrado del historial sin perder la tarea. Se usaron cuentas ficticias, servidores locales y audio simulado. No se enviaron datos a destinatarios externos ni se probó el menú de compartir en un teléfono físico.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+git diff --check
+```
+
+<a id="capitulos-57"></a>
+### Comprobaciones de 5.7 · Capítulos y destacados
+
+**Uso.** En Recuerdos → abrir un recuerdo → Resumen, el [índice de capítulos](../apps/mobile/src/components/ChapterIndex.tsx) muestra el inicio, el límite final, el origen y, cuando se reconoce, el tema. Tocar el título reproduce el audio desde el inicio del capítulo y continúa por el resto de la grabación. Si el audio no está disponible, los títulos siguen siendo legibles cuando hay una duración conocida. Se muestran seis entradas inicialmente y se puede ampliar la lista.
+
+- **Origen.** Las marcas manuales tienen prioridad. Los destacados automáticos se apoyan en fragmentos de la transcripción. El [índice local](../apps/mobile/src/lib/chapters.ts) añade capítulos a partir de cambios de tema, pausas largas y reanudaciones tras intervenciones del asistente. Usa palabras clave en español y títulos extraídos del texto, sin llamadas adicionales a proveedores. Los temas son orientativos. Los capítulos generados localmente no alteran el filtro «Con destacados».
+- **Tiempo y voces.** Se descartan inicios negativos, fuera del audio o coincidentes con las consultas de voz. Los capítulos terminan al comenzar el siguiente, al llegar a una intervención identificada del asistente o al final de la grabación. Se excluyen del índice los fragmentos mixtos que se solapan con los intervalos registrados. Sin esos intervalos ni etiquetas de voz no se puede identificar de forma fiable una intervención antigua. Si falta la duración registrada se espera a la lectura del reproductor. Se comprueba tanto el instante en que se hizo la marca como el comienzo del fragmento al que se ancló. Así se evita que una marca posterior al final convierta la última frase en un destacado manual.
+- **Correcciones.** Pulsar «Editar títulos», elegir el minuto y guardar hasta 90 caracteres. Se puede cancelar o restaurar el original. La corrección de un destacado también aparece al desplegarlo en Recuerdos. Se conserva por cuenta y recuerdo en este dispositivo, cifrada en la bóveda móvil y en almacenamiento local en la web. Cambiar el instante, el origen manual o el título de partida evita reutilizar una corrección sobre otro fragmento. Eliminar el recuerdo desde la app o borrar la copia de la cuenta retira sus títulos locales. La transcripción y la página de Grabar permanecen intactas.
+
+**Verificación local.** Pasaron 442 pruebas en macOS, TypeScript, ESLint, exportación web, formato y `git diff --check`. El control de formato mantiene los 89 archivos de la lista previa. Se comprobaron [duración, cambios de tema, marcas, solapamientos y correcciones](../apps/server/test/chapters.test.ts), [aislamiento por cuenta y recuerdo](../apps/server/test/vault.test.ts) y [limpieza local](../apps/server/test/local-cleanup.test.ts).
+
+**Recorrido en Chromium.** La [prueba del reproductor](../scripts/check-live-web.mts) usa un audio sintético de 90 segundos. Verifica una marca manual a 00:10, un destacado automático a 00:49 y un capítulo de trabajo a 01:15. Comprueba los tres saltos, la exclusión de una intervención del asistente y de marcas fuera de duración, el rechazo de un título vacío, la persistencia tras recargar y la restauración del original. Además se verificó el título corregido en la lista de Recuerdos, la duración detectada por el reproductor en una importación sin duración registrada y el índice sin controles de reproducción al retirar el audio. Se emplearon cuentas ficticias, servidores locales y entradas de audio simuladas. No se abrió el micrófono real ni se usaron dispositivos físicos.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+git diff --check
+```
+
+<a id="descubrimientos-58"></a>
+### Comprobaciones de 5.8 · Resumen de descubrimientos
+
+**Uso.** Al guardar se muestra [Descubrimientos](../apps/mobile/src/components/DiscoverySummary.tsx). Para volver, abrir el recuerdo y pulsar «Ver descubrimientos» en Resumen. «Comparar antes y después» muestra la biblioteca previa y cómo queda al añadir únicamente la aportación actual de ese recuerdo. La pantalla Grabar conserva su diseño.
+
+- **Audio e historias.** Cada identificador de recuerdo cuenta una vez, aunque tenga varios capítulos o se repita el análisis. Si se retira el audio, se mantiene la historia y se descuentan sus minutos. Las duraciones desconocidas se indican y se excluyen del total.
+- **Personas y dudas.** Tras el análisis se distinguen menciones y fichas nuevas. Las identidades pendientes son dudas. Un dato y el acontecimiento que lo respalda cuentan una sola vez si comparten la duda. Los enlaces abren la ficha, la transcripción, el fragmento original o la sección de revisión cuando falta una cita.
+- **Alcance.** El [cálculo](../apps/mobile/src/lib/discoveries.ts) conserva las cifras previas y los identificadores de fichas nuevas en la copia local de la cuenta. Las cifras se eliminan con el recuerdo y se excluyen de la exportación. Si falta el histórico en este dispositivo, solo se muestran los resultados del recuerdo. Un nuevo archivo con otro identificador cuenta como otra historia.
+
+**Verificación local.** Pasaron 444 pruebas en macOS, TypeScript, ESLint, exportación web, formato y `git diff --check`. El control de formato conserva los 89 archivos pendientes previos. Las [pruebas del cálculo](../apps/server/test/discoveries.test.ts) cubren guardado fallido, primera descarga, cambios ajenos, duración desconocida, duplicados, retirada de audio y borrado.
+
+**Recorrido en Chromium.** La [prueba de entrevista](../scripts/check-sessions-web.mts) parte de una historia y una persona. Tras guardar y analizar 75 segundos, verifica dos historias, dos personas y una duda. Abre la ficha y el fragmento, simula otro análisis con el dato repetido y comprueba que las cifras se mantienen al retirar el audio. Usa una sesión independiente con datos ficticios y audio simulado. Pasaron el recorrido web completo y la [prueba de guardado](../scripts/check-mobile-web.mts) con comparación tras recargar, aviso de histórico ausente, fases de análisis, reproducción, fallo y recuerdo inexistente.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+CHECK_SAVED=1 node --import tsx scripts/check-mobile-web.mts apps/mobile/dist
+git diff --check
+```
+
+<a id="actividad-59"></a>
+### Comprobaciones de 5.9 · Centro de actividad
+
+**Uso.** Abrir Recuerdos → [Centro de actividad](../apps/mobile/src/app/activity.tsx). «Decisiones familiares» enlaza con la [bandeja de revisión](#bandeja-51). Una duda familiar puede seguir pendiente aunque el procesamiento haya terminado correctamente.
+
+- **Estados.** «Todos» muestra primero los errores técnicos, después los trabajos en curso, las copias pendientes y los completados. Los filtros incluyen recuentos. Dentro de cada grupo se ordena por fecha de creación, con lo más reciente primero. Cada fila abre el recuerdo o documento correspondiente. Se muestra el estado actual de cada elemento, sin generar una entrada por intento.
+- **Copias pendientes.** «Gestionar copias pendientes» abre Sincronización para crear un ZIP cifrado o enviar los audios elegidos. Durante la subida el audio pasa a «En curso». Actualizar la biblioteca no envía archivos locales.
+- **Conexión y reintentos.** El centro reutiliza el seguimiento de trabajos activos. «Actualizar actividad» permite consultar cambios manualmente. Ante un fallo de sincronización, se conserva la última copia y se avisa. El [reintento compartido](../apps/mobile/src/state/useLibraryActions.ts) bloquea solicitudes simultáneas del mismo trabajo y comprueba su estado en el servidor antes de solicitar el análisis. Si el primer envío se aceptó pero se perdió la respuesta, al volver a pulsar se recupera el estado sin reenviar la orden. Los audios sin permiso de reintento no ofrecen esa acción.
+
+**Verificación local.** Pasaron 446 pruebas en macOS, TypeScript, ESLint, exportación web, formato y `git diff --check`. El control de formato mantiene los 89 archivos pendientes previos. Las [pruebas de agrupación](../apps/server/test/activity.test.ts) cubren duplicados, identificadores iguales entre audio y documento, subidas, dudas familiares y restricciones de reintento.
+
+**Chromium.** Con datos ficticios y audio simulado, la [prueba de actividad](../scripts/check-sessions-web.mts) corta la conexión antes de enviar y después de aceptar un reintento documental. Comprueba una única solicitud aceptada, un único trabajo en cola, actualización automática al terminar, reintento de audio y acceso a la bandeja. La [prueba de copias](../scripts/check-shared-browser.mts) verifica tres audios locales, actualización sin envío, ZIP restaurable y envío de dos audios seleccionados con uno pendiente. No se usaron cuentas reales ni micrófono físico.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49).
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+npm run test:web
+git diff --check
+```
+
+<a id="familiar-510"></a>
+### Comprobaciones de 5.10 · Modo familiar simplificado
+
+**Uso.** En Ajustes, activar «Modo familiar» y pulsar «Ir al inicio familiar». La preferencia viene desactivada y se guarda en el dispositivo. Si lo comparten varias cuentas, todas usan el mismo tipo de inicio. No cambia los permisos, el envío de audio ni la configuración de accesibilidad.
+
+- El [inicio familiar](interfaz/5.10-inicio.png) ofrece tres botones grandes. «Grabar una historia» abre la pantalla habitual de Grabar sin solicitar el micrófono. «Escuchar recuerdos» abre Recuerdos para elegir qué escuchar. «Ver mi familia» abre el árbol.
+- La primera pestaña se llama «Inicio». Permite regresar al menú incluso desde la pantalla de preparación. Una grabación en curso conserva sus controles habituales.
+- «Opciones avanzadas» abre Ajustes. «Privacidad y permisos» lleva a los controles de la cuenta. En la vista de ejemplo o sin cuenta se ofrece la política de privacidad. «Salir del modo familiar» restaura el inicio habitual sin cerrar la sesión. También se puede desactivar en Ajustes.
+- En la [vista de 320 × 640 con texto muy grande](interfaz/5.10-texto.png) las tres acciones principales quedan visibles. Al desplazarse se accede a privacidad y salida.
+
+**Verificación local.** Pasaron 447 pruebas en macOS, TypeScript, ESLint, exportaciones web, iOS y Android, formato y `git diff --check`. Las exportaciones móviles se generaron sin ejecutar la aplicación en dispositivos físicos. El control de formato conserva los 89 archivos pendientes previos. La [prueba de preferencias](../apps/server/test/device-preferences.test.ts) cubre los ajustes antiguos, valores inválidos y la conservación del tamaño, la letra y el contraste. El [recorrido de Chromium](../scripts/check-shared-browser.mts) comprueba los tres destinos, el regreso a Inicio, los accesos secundarios, la persistencia tras recargar y la salida. Si falla la escritura local, aparece un aviso, el modo permanece activo y se puede reintentar. Se usaron cuentas ficticias y se comprobó que abrir Grabar no solicita el micrófono.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49). El recorrido específico también está incluido en `npm run test:web`.
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --family-home
+npm run test:web
+git diff --check
+```
+
+**Pendiente de validación sin asistencia.** Preparar una cuenta de prueba con un audio sintético y un árbol ficticio. Usar el tamaño de letra habitual de cada participante. Empezar con el modo activado y leer una tarea cada vez sin señalar controles ni anticipar los pasos.
+
+| Tarea para la persona participante | Qué observar |
+| --- | --- |
+| Prepara la app para contar una historia y vuelve al inicio sin grabar. | Encuentra la pantalla correcta, distingue preparar de grabar y regresa sin activar el micrófono. |
+| Busca el recuerdo de prueba, escúchalo y páralo. | Llega a la reproducción y puede detenerla sin ayuda. |
+| Averigua dónde aparece tu familia y vuelve al principio. | Abre el árbol y localiza Inicio. |
+| Busca quién puede encontrarte y después dónde cambiarías el tamaño de letra. | Localiza privacidad y ajustes avanzados sin alterar permisos. |
+| Vuelve a la presentación habitual de la aplicación sin cerrar la sesión. | Distingue salir del modo de cerrar la sesión. |
+
+Registrar por tarea el primer intento, las dudas, la necesidad de ayuda y el resultado, sin datos personales. Si se necesita una pista, anotar la tarea como asistida. Antes de cerrar 5.10, documentar las sesiones y repetir sin ayuda las tareas que requieran correcciones.
+
+<a id="biografias-511"></a>
+### Comprobaciones de 5.11 · Biografías
+
+**Uso.** Desde Familia, abrir una ficha y pulsar «Ver biografía». «Perfil multimedia e historia» → «Abrir borrador privado» conduce al mismo [borrador](../apps/mobile/src/app/biography.tsx). Se necesita conexión para abrirlo, actualizarlo y guardar cambios. Se conserva la selección de los borradores anteriores.
+
+- **Fuentes y fechas.** La [cronología](../packages/shared/src/media.ts) se construye con citas comprobadas en la transcripción o el documento original, de piezas autorizadas y vinculadas a la ficha. Cada párrafo permite abrir el fragmento o la cita. Solo se muestra un año cuando la cita respalda el año del acontecimiento. Se avisa de incertidumbre, revisiones y versiones contradictorias. Los párrafos sin fecha quedan al final.
+- **Comparación.** En caso de años de nacimiento o fallecimiento incompatibles, «Comparar versiones» lleva a [5.4](#contradicciones-54) cuando todas las fuentes de la comparación están autorizadas y vinculadas. La referencia elegida en el dispositivo se indica junto a las versiones en conflicto.
+- **Imágenes y voz.** Se puede recorrer y abrir las fotografías vinculadas. «Escuchar su voz» reproduce el audio desde un fragmento atribuido a esa persona cuando se conserva la grabación. Una mención por otra persona no basta para atribuirle la voz.
+- **Correcciones.** «Corregir párrafo» permite guardar, modificar o retirar una aclaración personal de hasta 800 caracteres. Se muestra junto a la cita sin cambiar el original. El [borrador privado](../apps/server/src/story-draft.ts) conserva la corrección por cuenta y persona. Si el análisis cambia el identificador, solo se recupera mediante una cita idéntica y única en la misma fuente. Si se retira el acceso o la coincidencia es ambigua, la corrección queda fuera de la biografía.
+- **Lectura y exportación.** Incluir o excluir párrafos y pulsar «Leer biografía» para ver la selección. Guardar la selección antes de actualizar o descartarla explícitamente. Las correcciones guardadas se mantienen al actualizar. La [exportación](../apps/server/src/media.ts) requiere revisar las fuentes y autorizar la selección vigente. El TXT incluye citas, referencias, advertencias y correcciones. Las fotos y la voz se consultan en la aplicación.
+
+**Verificación local.** Pasaron 448 pruebas en macOS, TypeScript, ESLint, formato, `git diff --check` y las exportaciones web, iOS y Android. El control de formato mantiene los 89 archivos pendientes previos. Las [pruebas del servidor](../apps/server/test/m4.test.ts) cubren aislamiento entre cuentas, actualización con identificadores nuevos, citas ambiguas, retirada de correcciones, revisión caducada y revocación de permisos.
+
+**Chromium.** Con una ficha ficticia, una imagen de prueba y audio sintético se comprobaron los dos accesos al borrador, reproducción y pausa, fechas de 1952 y 1953, elección de referencia y apertura de ambas citas. El [recorrido](../scripts/check-shared-browser.mts) guarda una corrección, cambia el título de la fuente, actualiza y recarga. Verifica la lectura de la selección, la descarga revisada y la desaparición del párrafo y la voz al retirar el permiso. Pasaron el recorrido web completo y la prueba adicional de la ficha personal, incluida una ficha sin fotografía ni voz. Se comprobó el ancho de 320 píxeles. No se utilizó el micrófono real ni se ejecutó la app en dispositivos físicos.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49). El recorrido específico está incluido en `npm run test:web`.
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --biography
+CHECK_PROFILE=1 node --import tsx scripts/check-mobile-web.mts apps/mobile/dist
+npm run test:web
+git diff --check
+```
+
+<a id="mapa-512"></a>
+### Comprobaciones de 5.12 · Mapa familiar
+
+**Uso.** Abrir Recuerdos → Cronología familiar → Mapa familiar. Desde una ficha, abrir Cronología personal → Mapa familiar para limitar la vista a esa persona. El [mapa de ejemplo](interfaz/5.12-mapa.png) muestra un traslado entre Jaén y Madrid con datos ficticios.
+
+1. Elegir una categoría o «Sin ubicar». Abrir la cita, historia o fotografía para comprobar la fuente. Solo aparecen piezas listas y autorizadas para incluirse. Los acontecimientos requieren una cita localizable. En la vista personal también se comprueba la vinculación a la ficha.
+2. Pulsar «Revisar lugar», buscar una localidad y comprobar la región y el país. Incluso una coincidencia única exige seleccionarla y pulsar «Confirmar localidad». Cancelar conserva el estado anterior. En migraciones se puede indicar el origen además del destino.
+3. «Acercar», «Siguiente lugar» y «Ver conjunto» permiten recorrer las marcas. Los números corresponden a la lista. Las líneas unen los centros de las localidades y solo representan la relación entre origen y destino. «Solo lista» mantiene los filtros, fechas, dudas, fuentes y controles de edición. «Quitar del mapa» elimina la ubicación de esa entrada sin modificar la fuente.
+
+**Privacidad y alcance.** El [catálogo local](../apps/mobile/assets/atlas/README.md) contiene 7.342 localidades y límites simplificados de [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). La aplicación web carga la cartografía al abrir el mapa. No se solicita GPS ni se envían búsquedas a un geocodificador. El catálogo es parcial. Si falta un municipio, se puede dejar sin ubicar. El mapa representa centros urbanos aproximados y no guarda domicilios.
+
+El [registro del mapa](../apps/mobile/src/lib/family-map.ts) guarda identificadores por cuenta en este dispositivo. Las confirmaciones no se sincronizan entre dispositivos. En móvil se usa la bóveda de la cuenta y en web el almacenamiento local del navegador. En un navegador compartido, utilizar «Borrar copia y cerrar sesión» para retirar también esas marcas. Al actualizar la biblioteca, las fuentes excluidas dejan de aparecer en el mapa y la lista.
+
+**Verificación local.** Pasaron 451 pruebas en macOS, TypeScript, ESLint, formato, `git diff --check` y las exportaciones web, iOS y Android. El control de formato mantiene los 89 archivos pendientes previos. Se comprobaron [categorías, citas y ambigüedades](../apps/server/test/person-profile.test.ts), [cifrado por cuenta](../apps/server/test/vault.test.ts) y [borrado interrumpido y reanudado](../apps/server/test/local-cleanup.test.ts).
+
+**Chromium.** El [recorrido del mapa](../scripts/check-shared-browser.mts) verifica la elección entre Jaén en España y en Perú, cancelación, confirmación, traslado, fotos, historias, recarga, lista, enlace al fragmento, retirada manual y cambio de permisos. Comprueba que una dirección ficticia no se propone como localidad, las búsquedas no salen en las peticiones y el mapa cabe en 320 píxeles. Se utilizaron datos de prueba sin micrófono real. No se ejecutó en dispositivos físicos con VoiceOver o TalkBack.
+
+**Repetición.** Usar la exportación web aislada de [4.9](#calidad-49). El recorrido específico también está incluido en `npm run test:web`.
+
+```sh
+npm run typecheck && npm run lint && npm run format:check
+npm run security:voice:mac
+node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --family-map
+npm run test:web
+git diff --check
+```
+
+<a id="libro-513"></a>
+### Comprobaciones de 5.13 · Libro de recuerdos
+
+**Decisión.** Mantener la exportación manual como archivo HTML autónomo. Se puede leer sin conexión, imprimir en A4 o guardar como PDF desde el navegador. La vista previa y la exportación requieren conexión.
+
+1. En **Recuerdos → Libro de recuerdos**, escribir un título y elegir historias, fotos y documentos en el orden de lectura. Solo aparecen piezas preparadas y autorizadas para incluirse. La selección se descarta al salir.
+2. En **Personas**, elegir los nombres de portada entre quienes estén vinculados a las piezas seleccionadas. Quitar un nombre de la portada no borra menciones en el texto ni rostros en las fotos. Revisar cada capítulo y retirar cualquier pieza que no deba salir.
+3. Preparar la vista previa y revisar la cronología, las versiones discrepantes, las citas y sus fuentes. Las fotos se integran en JPEG de hasta 1080 píxeles. Las referencias de audio indican el minuto y segundo cuando se conserva la grabación. El archivo omite las grabaciones y las notas privadas.
+4. Marcar **He revisado el libro** y solicitar la descarga en web o abrir el selector del sistema en móvil. La app vuelve a consultar los permisos y comprueba que la selección coincide con lo revisado. No hay envío automático. Retirar permisos después no elimina las copias ya descargadas.
+
+**Pruebas reproducibles con datos ficticios**
+
+- Ejecutar `node --import tsx --test apps/server/test/memory-book.test.ts` para comprobar la exclusión de material ajeno, notas e identificadores, la disponibilidad del audio y la invalidación por cambios de contenido o permisos.
+- Sobre la exportación web aislada de 4.9, ejecutar `node --import tsx scripts/check-shared-browser.mts apps/mobile/dist --book` sustituyendo la ruta si procede. Comprobar el índice, fechas discrepantes, foto, citas, texto con etiquetas literales, lectura a 320 px e impresión en A4.
+- En la misma prueba, retirar el permiso de una pieza entre la vista previa y la descarga y repetir con un corte de red. Solo se genera el primer archivo autorizado. Las piezas excluidas y las que no se seleccionaron quedan fuera.
+
+**Resultado local.** Pasaron las 453 pruebas de `npm run security:voice:mac`, el control de tipos, lint, formato (89 archivos pendientes ya registrados) y `git diff --check`. Se completaron los escenarios de `npm run test:web` en Chromium tras repetir los cinco de `check-shared-browser.mts` con un ajuste para esperar las peticiones pendientes antes del cierre. Expo generó los paquetes de iOS y Android. Queda sin probar el selector de archivos en dispositivos físicos.
+
 ### Plantilla para una entrega con varias comprobaciones
 
 ```md
@@ -1189,4 +2270,4 @@ npm run benchmark -- --web "$salida/voz" --journey lists --out "$salida/listas-3
 - Próxima tarea:
 ```
 
-**Siguiente sesión sugerida.** Continuar con 3.8 para seleccionar varios recuerdos y comprobar la cancelación y los fallos parciales. Retomar 1.14 al disponer de preproducción y dispositivos físicos.
+**Siguiente sesión sugerida.** Validar 5.10 con personas mayores sin asistencia y 3.25 con usuarios. Retomar 1.14 y 3.24 cuando haya preproducción y dispositivos físicos.

@@ -128,7 +128,7 @@ export function GenderField({ personId }: { personId: string }) {
         </>
       )}
       {!!error && (
-        <Copy accessibilityRole="alert" style={{ color: palette.terra }}>
+        <Copy accessibilityRole="alert" style={{ color: palette.error }}>
           {error}
         </Copy>
       )}

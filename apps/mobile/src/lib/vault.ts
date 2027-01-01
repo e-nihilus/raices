@@ -10,6 +10,13 @@ import {
 import {
   draftKey,
   favoritesKey,
+  deferralsKey,
+  questionsKey,
+  archiveHistoryKey,
+  decisionsKey,
+  mapKey,
+  chapterPrefix,
+  planPrefix,
   libraryKey,
   isManagedAudio,
   takeKey,
@@ -216,9 +223,17 @@ export function createVault<Secret, D extends Folder>(
       key === libraryKey(user) ||
       key === draftKey(user) ||
       key === favoritesKey(user) ||
+      key === deferralsKey(user) ||
+      key === questionsKey(user) ||
+      key === archiveHistoryKey(user) ||
+      key === decisionsKey(user) ||
+      key === mapKey(user) ||
+      key.startsWith(chapterPrefix(user)) ||
+      key.startsWith(planPrefix(user)) ||
       key === takeKey(user) ||
       key === "origins-skipped-v1/" + user ||
-      key.startsWith("origins-history-pilot-v1/" + user + "/")
+      key.startsWith("origins-history-pilot-v1/" + user + "/") ||
+      key.startsWith("origins-playback-v1/" + encodeURIComponent(user) + "/")
     );
   }
   type Index = { vault: number; user: string; recordId?: string; id: string };

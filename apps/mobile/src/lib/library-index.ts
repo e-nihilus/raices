@@ -1,3 +1,6 @@
+import { familyGraph, normalizeName } from "@raices/shared";
+import { kinshipLabels } from "../components/family-kinship";
+import { homonymLabels } from "./person-labels";
 import { createMemorySearch } from "./memory-filters";
 import type {
   Conversation,
@@ -55,15 +58,33 @@ export function libraryIndex(data: Library, search = createMemorySearch()) {
   const documents = lazy(() => byId(data.documents ?? []));
   const relationships = lazy(() => byId(data.relationships ?? []));
   const incident = lazy(() => incidentLinks(data.relationships ?? []));
+  const graph = lazy(() => familyGraph(data.people, data.relationships ?? []));
+  const kinship = lazy(() =>
+    kinshipLabels(
+      data.referencePersonId,
+      data.relationships ?? [],
+      graph(),
+      data.genderOverrides,
+    ),
+  );
   const duplicateNames = lazy(() => {
-    const seen = new Set<string>(),
+    const seen = new Map<string, string>(),
       repeated = new Set<string>();
     for (const { name } of data.people) {
-      if (seen.has(name)) repeated.add(name);
-      seen.add(name);
+      const key = normalizeName(name);
+      const first = seen.get(key);
+      if (first !== undefined) {
+        repeated.add(first);
+        repeated.add(name);
+      } else seen.set(key, name);
     }
     return repeated;
   });
+  const labels = lazy(() =>
+    duplicateNames().size
+      ? homonymLabels(data, duplicateNames(), kinship())
+      : new Map<string, string>(),
+  );
   // Source objects are the keys, not raw IDs. An audio and a document may
   // have both the same source ID and the same claim ID.
   const audioClaims = sourceIndex((item: Conversation) => item.claims);
@@ -111,6 +132,25 @@ export function libraryIndex(data: Library, search = createMemorySearch()) {
     },
     get relationships() {
       return relationships();
+    },
+    get familyGraph() {
+      return graph();
+    },
+    get kinship() {
+      return kinship();
+    },
+    personName(id: string) {
+      return labels().get(id) ?? people().get(id)?.name;
+    },
+    personOption(id: string, showKinship = false) {
+      const person = people().get(id);
+      if (!person) return "";
+      return (
+        labels().get(id) ??
+        [person.name, showKinship && kinship().get(id), ...person.aliases]
+          .filter(Boolean)
+          .join(" · ")
+      );
     },
     get duplicateNames() {
       return duplicateNames();

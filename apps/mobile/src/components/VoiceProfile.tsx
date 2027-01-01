@@ -173,7 +173,7 @@ export function VoiceProfile() {
       )}
       {status?.available && !person && (
         <Copy>
-          Elige tu ficha de referencia en el árbol para registrar tu voz.
+          Para registrar tu voz, elige tu ficha en «Mi lugar en el árbol».
         </Copy>
       )}
       {mode === "idle" && status?.available && person && (

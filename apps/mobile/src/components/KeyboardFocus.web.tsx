@@ -1,9 +1,9 @@
 import { useDevice } from "../state/DevicePreferences";
 export function KeyboardFocus() {
-  const { reduced } = useDevice();
+  const { reduced, palette } = useDevice();
   return (
     <style>{`
- :focus-visible {outline:3px solid #244938 !important;outline-offset:2px;box-shadow:0 0 0 2px #fff !important;scroll-margin-block:12px}
+ :focus-visible {outline:3px solid ${palette.primary} !important;outline-offset:2px;box-shadow:0 0 0 2px ${palette.card} !important;scroll-margin-block:12px}
  [dir="auto"],[role="heading"] {overflow-wrap:anywhere}
  [data-testid^="record-mode-"] {min-width:min-content}
  [data-testid^="record-mode-"] [dir="auto"] {overflow-wrap:normal}

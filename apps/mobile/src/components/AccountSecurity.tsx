@@ -196,7 +196,7 @@ function SecurityPanel() {
     </View>
   );
   const problem = message && (
-    <Copy accessibilityLiveRegion="polite" style={{ color: colors.terra }}>
+    <Copy accessibilityLiveRegion="polite" style={{ color: colors.warning }}>
       {message}
     </Copy>
   );
@@ -242,7 +242,7 @@ function SecurityPanel() {
         )}
         {action === "delete" && (
           <>
-            <Copy style={{ color: colors.terra }}>
+            <Copy style={{ color: colors.danger }}>
               Esta acción es irreversible. Se eliminarán tu cuenta, tus
               conexiones y los árboles, documentos y grabaciones de tus espacios
               personales. Los espacios con otros miembros se conservarán.

@@ -26,9 +26,10 @@ Prueba a preguntar «¿Qué documentos tenemos?» en **Archivo IA**. Abre la fue
 
 ## Explorar y completar la familia
 
-- **Buscar persona → Centrar** desplaza el mapa hasta una ficha. **Cambiar perspectiva** muestra los parentescos desde esa persona sin sustituir tu ficha de referencia. Para regresar, pulsa **Volver a mí** o **Vista inicial**.
-- **Editar árbol con voz** permite escribir o dictar vínculos. Si el árbol está vacío, crea primero tu ficha. Comprueba quién habla y revisa la vista previa antes de pulsar **Aplicar cambios**. El dictado sirve para editar el árbol y no se guarda como recuerdo.
-- **Revisar parentescos entre conversaciones** aparece en **Familia** con una sesión conectada y al menos dos conversaciones procesadas con transcripción. Abre **Ver fragmento** para comprobar cada cita, en especial si hay personas con el mismo nombre. Elige **Añadir al árbol** o **Descartar**. Puedes salir mientras el servidor termina el análisis.
+- En **Ajustes → Mi lugar en el árbol**, elige la ficha que te representa. Si falla la actualización de Familia, pulsa **Volver a actualizar**.
+- **Buscar persona → Centrar** desplaza el mapa hasta una ficha. **Ver desde aquí** muestra los parentescos desde esa persona sin cambiar tu ficha. Para regresar, pulsa **Volver a mí** o **Vista inicial**.
+- **Familia → Editar → Editar con voz** permite escribir o dictar vínculos. Si el árbol está vacío, crea primero tu ficha. Comprueba quién habla y revisa la vista previa antes de pulsar **Aplicar cambios**. El dictado sirve para editar el árbol y no se guarda como recuerdo.
+- **Familia → Editar → Revisar vínculos familiares** permite comprobar los parentescos propuestos a partir de las transcripciones. Abre **Ver fragmento** para comprobar cada cita, en especial si hay personas con el mismo nombre. Elige **Añadir al árbol** o **Descartar**. Puedes salir mientras el servidor termina el análisis.
 
 Si corriges una transcripción, revisa las propuestas que quieras conservar antes de pulsar **Analizar transcripciones**. Un análisis nuevo sustituye las propuestas pendientes.
 

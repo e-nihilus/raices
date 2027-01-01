@@ -1,3 +1,4 @@
+import { Excerpts } from "./ClaimSource";
 import { useState } from "react";
 import {
   gedcomFamilies,
@@ -172,7 +173,7 @@ export function ImportPreview({
               {selected.includes(c.id) ? "Seleccionado" : "Pendiente"}
             </Badge>
             <Copy>{c.statement}</Copy>
-            <Copy kind="small">«{c.originalQuote ?? c.quote}»</Copy>
+            <Excerpts claim={c} source={doc} />
             {doc.relationships
               .filter((r) => r.claimId === c.id)
               .map((r) => (

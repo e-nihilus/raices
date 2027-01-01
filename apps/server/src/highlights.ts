@@ -51,6 +51,7 @@ export function selectHighlights(
       (text.length > 90 ? text.slice(0, 87).trimEnd() + "…" : text);
     result.push({
       start: segment.start,
+      markedAt: time,
       title: title || "Momento marcado",
       marked: true,
     });

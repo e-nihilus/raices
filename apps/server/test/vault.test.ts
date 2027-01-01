@@ -14,6 +14,13 @@ import {
 } from "../../mobile/src/lib/vault-format.ts";
 import {
   libraryKey,
+  deferralsKey,
+  questionsKey,
+  archiveHistoryKey,
+  decisionsKey,
+  mapKey,
+  chapterTitlesKey,
+  planPrefix,
   draftKey,
   takeKey,
 } from "../../mobile/src/lib/local-cleanup.ts";
@@ -515,4 +522,88 @@ test("los favoritos pertenecen a la cuenta y no figuran en el índice público",
   assert(!values.get(key)?.includes("recuerdo-privado"));
   assert.equal(await boot().readPrivate(key), '["recuerdo-privado"]');
   await assert.rejects(boot().writePrivate("b", key, "[]"), /cuenta/);
+});
+
+test("los aplazamientos se cifran y se recuperan solo en la bóveda de su cuenta", async () => {
+  const { boot, values } = fixture();
+  const key = deferralsKey("a");
+  await boot().writePrivate("a", key, '["dato-privado"]');
+  assert(!values.get(key)?.includes("dato-privado"));
+  assert.equal(await boot().readPrivate(key), '["dato-privado"]');
+  assert.equal(await boot().readPrivate(deferralsKey("b")), null);
+  await assert.rejects(boot().writePrivate("b", key, "[]"), /cuenta/);
+});
+
+test("preguntas y respuestas se recuperan al reiniciar la bóveda de su cuenta", async () => {
+  const { boot, values } = fixture();
+  const key = questionsKey("a");
+  const content = JSON.stringify([
+    { text: "Pregunta privada", answer: "Respuesta privada" },
+  ]);
+  await boot().writePrivate("a", key, content);
+  assert(!values.get(key)?.includes("privada"));
+  assert.equal(await boot().readPrivate(key), content);
+  assert.equal(await boot().readPrivate(questionsKey("b")), null);
+  await assert.rejects(boot().writePrivate("b", key, "[]"), /cuenta/);
+});
+
+test("la preparación de entrevistas se cifra por cuenta y puede retirarse al borrar el recuerdo", async () => {
+  const { boot, values } = fixture();
+  const key = planPrefix("a") + "audio";
+  const content = JSON.stringify({
+    personId: "p",
+    items: [{ topic: "Infancia", text: "¿Cómo era la casa?" }],
+  });
+  await boot().writePrivate("a", key, content);
+  assert(!values.get(key)?.includes("Infancia"));
+  assert.equal(await boot().readPrivate(key), content);
+  await assert.rejects(boot().writePrivate("b", key, content), /cuenta/);
+  await boot().removePrivate(key);
+  assert.equal(await boot().readPrivate(key), null);
+});
+
+test("las decisiones de fechas solo se recuperan en la bóveda de su cuenta", async () => {
+  const { boot, values } = fixture();
+  const key = decisionsKey("a");
+  const raw = JSON.stringify([{ note: "Consultar el registro de 1933" }]);
+  await boot().writePrivate("a", key, raw);
+  assert(!values.get(key)?.includes("1933"));
+  assert.equal(await boot().readPrivate(key), raw);
+  assert.equal(await boot().readPrivate(decisionsKey("b")), null);
+  await assert.rejects(boot().writePrivate("b", key, raw), /cuenta/);
+});
+
+test("las preguntas de Archivo solo se recuperan en la bóveda de su cuenta", async () => {
+  const { boot, values } = fixture();
+  const key = archiveHistoryKey("a");
+  const raw = JSON.stringify([{ text: "¿Quién nació en 1933?" }]);
+  await boot().writePrivate("a", key, raw);
+  assert(!values.get(key)?.includes("1933"));
+  assert.equal(await boot().readPrivate(key), raw);
+  assert.equal(await boot().readPrivate(archiveHistoryKey("b")), null);
+  await assert.rejects(boot().writePrivate("b", key, raw), /cuenta/);
+});
+
+test("los títulos de capítulos se cifran y se aíslan por recuerdo y cuenta", async () => {
+  const { boot, values } = fixture();
+  const key = chapterTitlesKey("a", "uno"),
+    raw = JSON.stringify({ inicio: "Verano de 1937" });
+  await boot().writePrivate("a", key, raw);
+  assert(!values.get(key)?.includes("1937"));
+  assert.equal(await boot().readPrivate(key), raw);
+  assert.equal(await boot().readPrivate(chapterTitlesKey("b", "uno")), null);
+  assert.equal(await boot().readPrivate(chapterTitlesKey("a", "dos")), null);
+  await assert.rejects(boot().writePrivate("b", key, raw), /cuenta/);
+  await boot().removePrivate(key);
+  assert.equal(await boot().readPrivate(key), null);
+});
+
+test("el mapa privado se cifra y se aísla por cuenta", async () => {
+  const { boot, values } = fixture();
+  const raw = JSON.stringify({ evento: { city: 1159133781 } });
+  await boot().writePrivate("a", mapKey("a"), raw);
+  assert(!values.get(mapKey("a"))?.includes("1159133781"));
+  assert.equal(await boot().readPrivate(mapKey("a")), raw);
+  assert.equal(await boot().readPrivate(mapKey("b")), null);
+  await assert.rejects(boot().writePrivate("b", mapKey("a"), raw), /cuenta/);
 });

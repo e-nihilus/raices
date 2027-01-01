@@ -205,11 +205,11 @@ export const MapPerson = memo(function MapPerson({
   const role = subtitle;
   const longRole = (role?.length ?? 0) * prefs.scale > 15;
   const border = proposed
-    ? "#338458"
+    ? palette.success
     : linked
-      ? "#648bbc"
+      ? palette.info
       : dark
-        ? "#204939"
+        ? palette.control
         : palette.control;
   return (
     <Pressable
@@ -235,13 +235,13 @@ export const MapPerson = memo(function MapPerson({
         gap: longRole ? 2 : 3,
         borderRadius: 14,
         borderWidth: located ? 3 : proposed || linked || dark ? 2 : 1,
-        borderColor: located ? palette.terra : border,
+        borderColor: located ? palette.warning : border,
         backgroundColor: proposed
-          ? "#d4f1dc"
+          ? palette.mint
           : linked
-            ? "#e0edff"
+            ? palette.infoSurface
             : dark
-              ? colors.primary
+              ? palette.accent
               : palette.card,
         boxShadow: "0 2px 4px rgba(26,48,40,0.06)",
         opacity: pressed ? 0.78 : 1,
@@ -290,11 +290,7 @@ export const MapPerson = memo(function MapPerson({
           lineHeight: labelSize + 3,
           textAlign: "center",
           width: 130,
-          color: dark
-            ? colors.white
-            : proposed || linked
-              ? "#203a30"
-              : palette.ink,
+          color: dark ? palette.onAccent : palette.ink,
         }}
       >
         {inferredName ? "* " : ""}
@@ -311,11 +307,7 @@ export const MapPerson = memo(function MapPerson({
             lineHeight: longRole ? 17 : 18,
             textAlign: "center",
             width: 130,
-            color: dark
-              ? "#fff3cf"
-              : proposed || linked
-                ? "#345044"
-                : palette.muted,
+            color: dark ? palette.onAccent : palette.muted,
           }}
         >
           {role}

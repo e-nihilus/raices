@@ -9,18 +9,22 @@ export function PersonSection({
   icon,
   children,
   keepMounted = false,
+  initiallyOpen = false,
+  onNavigate,
   first = false,
 }: {
   title: string;
   summary?: string;
   icon?: ComponentProps<typeof Icon>["name"];
-  children: ReactNode;
+  children?: ReactNode;
+  onNavigate?: () => void;
   keepMounted?: boolean;
+  initiallyOpen?: boolean;
   first?: boolean;
 }) {
   const { palette } = useDevice();
-  const [expanded, setExpanded] = useState(false);
-  const [visited, setVisited] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const [visited, setVisited] = useState(initiallyOpen);
   return (
     <View
       style={{ borderTopWidth: first ? 0 : 1, borderTopColor: palette.line }}
@@ -28,11 +32,14 @@ export function PersonSection({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[title, summary].filter(Boolean).join(", ")}
-        accessibilityState={{ expanded }}
-        onPress={() => {
-          setVisited(true);
-          setExpanded(!expanded);
-        }}
+        accessibilityState={onNavigate ? undefined : { expanded }}
+        onPress={
+          onNavigate ??
+          (() => {
+            setVisited(true);
+            setExpanded(!expanded);
+          })
+        }
         style={({ pressed }) => [
           styles.row,
           { minHeight: 52, paddingVertical: 10, opacity: pressed ? 0.65 : 1 },
@@ -48,7 +55,16 @@ export function PersonSection({
           </Copy>
           {!!summary && <Copy kind="small">{summary}</Copy>}
         </View>
-        <Icon name={expanded ? "chevron-up" : "chevron-down"} size={19} />
+        <Icon
+          name={
+            onNavigate
+              ? "chevron-right"
+              : expanded
+                ? "chevron-up"
+                : "chevron-down"
+          }
+          size={19}
+        />
       </Pressable>
       {/* Preserve unfinished forms after the first visit. */}
       {(expanded || (keepMounted && visited)) && (

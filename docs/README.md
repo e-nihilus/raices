@@ -10,6 +10,7 @@ Para instalar la aplicación o probar la demo, empieza por el [README del proyec
 | Preparar la API y los clientes de prueba | [Preproducción](PREPRODUCCION.md) |
 | Configurar cuentas, móvil, web o servidor | [Configuración y uso](CONFIGURACION.md) |
 | Entender dónde se guardan los datos y cómo se procesan | [Arquitectura](ARQUITECTURA.md) |
+| Consultar los prototipos y recursos gráficos originales | [Archivo de diseño](archivo-diseno/README.md) |
 | Elegir modelos, revisar el consumo o estimar un presupuesto | [IA y costes](AUDITORIA-IA-ORIGINS.md) |
 | Comprobar una versión antes de publicarla | [Validación](VALIDACION.md) |
 | Revisar la seguridad de iOS, Android y el servidor | [Auditoría móvil](AUDITORIA-SEGURIDAD-MOVIL.md), [plan de corrección](PLAN-SEGURIDAD-MOVIL.md) y [validación de publicación](SEGURIDAD-FASE-4.md) |

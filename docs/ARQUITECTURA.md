@@ -5,7 +5,8 @@
 | Componente | Responsabilidad |
 | --- | --- |
 | [Aplicación Expo](../apps/mobile/src) | Interfaz web, iOS y Android, grabación, biblioteca local y sincronización. |
-| [API de Express](../apps/server/src/app.ts) | Sesiones, permisos familiares, archivos, consultas y acciones de revisión. |
+| [API de Express](../apps/server/src/app.ts) | Configuración de Express, sesiones, permisos familiares, cuotas y errores comunes. |
+| [Rutas por dominio](../apps/server/src/routes) | Conversaciones, documentos, personas, relaciones, entrevistas, revisiones y exportaciones. |
 | [Procesamiento](../apps/server/src/worker.ts) | Cola de audio, reintentos y coordinación de la extracción. |
 | [Código compartido](../packages/shared/src) | Tipos y validación de datos entre cliente y servidor. |
 | [Persistencia](../apps/server/src/db.ts) | SQLite y archivos en disco para desarrollo o PostgreSQL y almacenamiento privado de Supabase. |
@@ -53,6 +54,8 @@ Si el elemento sigue en `local`, revisa el envío en [LibraryProvider](../apps/m
 ## Rutas principales de la API
 
 El [cliente](../apps/mobile/src/lib/api.ts) envía la sesión en `Authorization: Bearer <token>`. Salvo las rutas públicas de estado y acceso, las operaciones de biblioteca requieren autenticación. La [API](../apps/server/src/app.ts) resuelve la familia a partir de la sesión. Sin sesión válida, `GET /library` devuelve 401.
+
+Las descargas locales de audio, documentos y preguntas de entrevista usan enlaces firmados con caducidad para los reproductores que no pueden enviar la cabecera de sesión. Se registran antes de la autenticación. La emisión de esos enlaces sí requiere sesión. Cada instancia conserva su propia clave de firma y su caché de preguntas. Las [pruebas de acceso](../apps/server/test/route-access.test.ts) comprueban los permisos con dos familias independientes.
 
 | Operación | Método y ruta | Comportamiento |
 | --- | --- | --- |

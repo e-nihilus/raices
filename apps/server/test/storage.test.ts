@@ -84,6 +84,20 @@ test("almacenamiento y exportación protegen a cada familia, permisos y respuest
       const file = await get(url, "");
       assert.match(file.headers.get("cache-control") ?? "", /no-store/);
       assert.equal(await file.text(), content);
+      if (path.includes("/audio-url")) {
+        const part = await fetch(file.url, { headers: { Range: "bytes=1-2" } });
+        assert.equal(part.status, 206);
+        assert.equal(part.headers.get("accept-ranges"), "bytes");
+        assert.equal(
+          part.headers.get("content-range"),
+          `bytes 1-2/${content.length}`,
+        );
+        assert.equal(await part.text(), content.slice(1, 3));
+        const outside = await fetch(file.url, {
+          headers: { Range: "bytes=999-" },
+        });
+        assert.equal(outside.status, 416);
+      }
       links.push(url);
     }
     timer.mock.mockImplementation(() => now + 600_000);

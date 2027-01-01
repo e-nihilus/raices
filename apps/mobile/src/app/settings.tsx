@@ -1,3 +1,5 @@
+import { FamilyHomeSetting } from "../components/DeviceSettings";
+import { useDevice } from "../state/DevicePreferences";
 import { pendingSummary } from "../lib/pending-recordings";
 import { BrowserCopy } from "../components/BrowserCopy";
 import { useCallback, useState, type ReactNode } from "react";
@@ -39,6 +41,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 export default function Settings() {
+  const { palette } = useDevice();
   const lib = useLibrary();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -92,7 +95,7 @@ export default function Settings() {
             style={({ pressed }) => [
               styles.row,
               {
-                backgroundColor: pressed ? colors.pressed : colors.primary,
+                backgroundColor: pressed ? palette.pressed : palette.accent,
                 gap: 15,
                 borderRadius: 18,
                 padding: 20,
@@ -101,14 +104,14 @@ export default function Settings() {
           >
             <Avatar name={name} jpeg={photo} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Copy kind="heading" style={{ color: colors.white }}>
+              <Copy kind="heading" style={{ color: palette.onAccent }}>
                 {name}
               </Copy>
-              <Copy kind="small" style={{ color: "#d4e8d8" }}>
+              <Copy kind="small" style={{ color: palette.onAccent }}>
                 {profile ? "@" + lib.username : "Completar mi perfil"}
               </Copy>
             </View>
-            <Icon name="chevron-right" color={colors.white} size={20} />
+            <Icon name="chevron-right" color={palette.onAccent} size={20} />
           </Pressable>
           <Group title="Cuenta">
             <SettingsRow section="profile" icon="user" />
@@ -150,6 +153,7 @@ export default function Settings() {
           onPress={() => lib.setDemo(false)}
         />
       )}
+      <FamilyHomeSetting />
       <Group title="En este dispositivo">
         <SettingsRow section="appearance" icon="moon" detail="Tema claro, oscuro o del sistema" />
         <SettingsRow section="accessibility" icon="type" detail="Texto, contraste y movimiento" />
@@ -169,7 +173,7 @@ export default function Settings() {
         <Button
           secondary
           label="Pruebas de archivo y voces"
-          onPress={() => router.push("/pilots" as never)}
+          onPress={() => router.push("/pilots")}
         />
       )}
       {!!lib.user && (Platform.OS === "web" ? (

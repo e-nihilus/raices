@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Switch, View } from "react-native";
-import { Field as TextInput , Button, Card, Copy, colors, styles } from "./ui";
+import { Field as TextInput , Button, Card, Copy, styles } from "./ui";
 import {
   familyGraph,
   relativeTypes,
@@ -24,7 +24,6 @@ export function ReferencePerson() {
       <TextInput
         accessibilityLabel="Tu nombre"
         placeholder="Tu nombre y apellidos"
-        placeholderTextColor={colors.muted}
         style={styles.input}
         value={name}
         onChangeText={setName}
@@ -48,9 +47,9 @@ export function ReferencePerson() {
   );
 }
 
-export function AddRelative({ person }: { person: Person }) {
+export function AddRelative({ person, initiallyOpen = false }: { person: Person; initiallyOpen?: boolean }) {
   const lib = useLibrary();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [type, setType] = useState<(typeof types)[number] | null>(null);
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [name, setName] = useState("");
@@ -62,6 +61,16 @@ export function AddRelative({ person }: { person: Person }) {
   const [sharedParentType, setSharedParentType] = useState<
     "padre" | "madre" | "progenitor"
   >("progenitor");
+  const toggle = (
+    <Button
+      secondary
+      icon={open ? "x" : "user-plus"}
+      label={open ? "Cerrar formulario" : "Añadir familiar"}
+      expanded={open}
+      onPress={() => setOpen(!open)}
+    />
+  );
+  if (!open) return toggle;
   const people = lib.data.people.filter((item) => item.id !== person.id);
   const graph = familyGraph(lib.data.people, lib.data.relationships || []);
   const half = familyVariant(type ?? "") === "half";
@@ -98,14 +107,8 @@ export function AddRelative({ person }: { person: Person }) {
       : undefined;
   return (
     <View style={{ gap: 10 }}>
-      <Button
-        secondary
-        icon="user-plus"
-        label={open ? "Cerrar" : "Añadir familiar directo"}
-        onPress={() => setOpen(!open)}
-      />
-      {open && (
-        <Card>
+      {toggle}
+      <Card>
           <Copy kind="heading">Añadir familiar de {person.name}</Copy>
           <Copy kind="small">
             Selecciona el parentesco de la persona que vas a añadir respecto a{" "}
@@ -148,7 +151,6 @@ export function AddRelative({ person }: { person: Person }) {
               <TextInput
                 accessibilityLabel="Nombre del familiar"
                 placeholder="Nombre y apellidos"
-                placeholderTextColor={colors.muted}
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
@@ -157,7 +159,6 @@ export function AddRelative({ person }: { person: Person }) {
               <TextInput
                 accessibilityLabel="Apodos del familiar"
                 placeholder="Apodos, separados por comas (opcional)"
-                placeholderTextColor={colors.muted}
                 style={styles.input}
                 value={aliases}
                 onChangeText={setAliases}
@@ -339,8 +340,7 @@ export function AddRelative({ person }: { person: Person }) {
             Para añadir un abuelo o un primo, abre primero la ficha de su
             familiar directo.
           </Copy>
-        </Card>
-      )}
+      </Card>
     </View>
   );
 }

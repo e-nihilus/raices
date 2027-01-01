@@ -1,3 +1,5 @@
+import type { InterviewPlan } from "../lib/interview-plan";
+import { storePlan } from "../lib/interview-storage";
 import { useCallback, useRef, useState } from "react";
 import {
   checkMetadata,
@@ -35,6 +37,7 @@ type Take = {
   source: Source;
   item: AudioItem;
   subject?: string;
+  guide?: InterviewPlan;
   generation: number;
   staged: boolean;
   planned?: string;
@@ -94,6 +97,7 @@ export function useAudioSave({
         source: data.source,
         item: data.item,
         subject: data.subject,
+        guide: data.guide,
         generation: scope.current,
         staged: true,
         planned: data.planned,
@@ -191,7 +195,15 @@ export function useAudioSave({
       }
       if (!take.staged) {
         setPhase("protecting");
-        await rememberTake(owner, item, uri, take.subject);
+        await rememberTake(
+          owner,
+          item,
+          uri,
+          take.subject,
+          undefined,
+          false,
+          take.guide,
+        );
         if (!current(take)) return;
         take.staged = true;
       }
@@ -209,7 +221,15 @@ export function useAudioSave({
           owner,
           async (ref) => {
             if (!current(take)) throw Error("Sesión cerrada");
-            await rememberTake(owner, item, uri, take.subject, ref);
+            await rememberTake(
+              owner,
+              item,
+              uri,
+              take.subject,
+              ref,
+              false,
+              take.guide,
+            );
             take.planned = ref;
           },
         );
@@ -245,6 +265,12 @@ export function useAudioSave({
       if (!entry || entry.audioUri !== audioUri)
         throw Error("Falta la ficha guardada.");
       checkMetadata(item, entry);
+      if (take.guide) {
+        await storePlan(owner, item.id, take.guide).catch(() =>
+          warn("No se pudo conservar el guion en este dispositivo."),
+        );
+        if (!current(take)) return;
+      }
       await cleanup.finishTake(owner, item.id);
       if (!current(take)) return;
       take.committed = true;
@@ -283,12 +309,14 @@ export function useAudioSave({
     item: Omit<AudioItem, "id" | "createdAt">,
     subject?: string,
     defer = false,
+    guide?: InterviewPlan,
   ) {
     if (active.current) return Promise.resolve();
     active.current = {
       source,
       item: { ...item, id: randomUUID(), createdAt: new Date().toISOString() },
       subject,
+      guide,
       generation: scope.current,
       staged: false,
       committed: false,

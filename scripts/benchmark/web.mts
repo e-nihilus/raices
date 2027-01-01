@@ -53,7 +53,16 @@ export async function measureWeb(
     async function run() {
       const start = performance.now();
       await page.goto(origin + "/memories", { waitUntil: "domcontentloaded" });
-      await page.getByText("Todos (" + count + ")", { exact: true }).waitFor();
+      await page
+        .getByRole("button", { name: "Ordenar y filtrar", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Audios", exact: true }).click();
+      await page
+        .getByText("Todos los estados · " + count, { exact: true })
+        .waitFor();
+      await page
+        .getByRole("button", { name: "Cerrar opciones", exact: true })
+        .click();
       const input = page.getByLabel("Buscar recuerdos", { exact: true });
       await input.waitFor();
       const readyMs = Math.round(performance.now() - start);
@@ -71,8 +80,9 @@ export async function measureWeb(
           '[aria-label^="Abrir Recuerdo "]',
         );
         return (
-          cards[0]?.getAttribute("aria-label") ===
-            "Abrir Recuerdo " + (n - 1) * 5 + ". Listo" &&
+          cards[0]
+            ?.getAttribute("aria-label")
+            ?.startsWith("Abrir Recuerdo " + (n - 1) * 5 + ". Listo.") &&
           (cards.length === n ||
             document.body.innerText.includes(n + " resultados"))
         );
@@ -99,7 +109,7 @@ export async function measureWeb(
       );
       assert(
         cards.length === ordered.length &&
-          ordered.every((label, i) => cards[i] === label),
+          ordered.every((label, i) => cards[i]?.startsWith(label + ".")),
         "Resultados de búsqueda web diferentes",
       );
       assert.deepEqual(errors, []);

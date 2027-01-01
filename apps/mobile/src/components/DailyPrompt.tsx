@@ -1,3 +1,4 @@
+import { useDevice } from "../state/DevicePreferences";
 import { cleanup } from "../lib/cleanup-device";
 import { useEffect, useMemo, useState } from "react";
 import {readPrivate} from "../lib/private-store";
@@ -12,6 +13,7 @@ function localDay() {
 }
 
 export function DailyPrompt() {
+  const { palette } = useDevice();
   const { data, user, demo, setError } = useLibrary();
   const key = "origins-skipped-v1/" + (demo ? "demo" : (user ?? "local"));
   const [day, setDay] = useState(localDay);
@@ -52,7 +54,7 @@ export function DailyPrompt() {
   const prompt = nextPrompt(pool, skipped);
   const hidden = pool.some((p) => skipped.includes(p.id));
   return (
-    <Card style={{ backgroundColor: colors.mint, borderWidth: 0 }}>
+    <Card style={{ backgroundColor: palette.mint, borderWidth: 0 }}>
       <View style={[styles.row, { alignItems: "flex-start" }]}>
         <Icon name="message-square" color={colors.primary} />
         <View style={{ flex: 1, gap: 6 }}>

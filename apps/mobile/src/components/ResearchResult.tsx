@@ -1,6 +1,7 @@
+import { useDevice } from "../state/DevicePreferences";
 import { useState } from "react";
 import { Linking, View } from "react-native";
-import { Field as TextInput , Badge, Button, Copy, styles, colors } from "./ui";
+import { Field as TextInput , Badge, Button, Copy, styles } from "./ui";
 import { router } from "expo-router";
 import type {
   SourceSearch,
@@ -27,6 +28,7 @@ export function ResearchResult({
   refresh: () => Promise<void>;
 }) {
   const lib = useLibrary();
+  const { palette } = useDevice();
   const citation = search.citations[index],
     review = citation.review;
   const [facts, setFacts] = useState<InternalEvidence[]>();
@@ -55,7 +57,7 @@ export function ResearchResult({
       style={{
         gap: 8,
         borderTopWidth: 1,
-        borderTopColor: colors.line,
+        borderTopColor: palette.line,
         paddingTop: 12,
       }}
     >

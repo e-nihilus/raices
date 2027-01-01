@@ -75,7 +75,21 @@ export async function shareAudio(uri: string) {
   download(url, "origins-audio");
 }
 
-export async function shareCopy(content: string, kind: "clip" | "story") {
+export async function shareCopy(
+  content: string,
+  kind: "clip" | "story" | "answer" | "book",
+  check?: () => void,
+) {
+  check?.();
+  if (kind === "book") {
+    download(
+      URL.createObjectURL(
+        new Blob([content], { type: "text/html;charset=utf-8" }),
+      ),
+      "origins-libro.html",
+    );
+    return;
+  }
   const blob =
     kind === "clip"
       ? new Blob([Uint8Array.from(atob(content), (c) => c.charCodeAt(0))], {
@@ -84,7 +98,11 @@ export async function shareCopy(content: string, kind: "clip" | "story") {
       : new Blob([content], { type: "text/plain;charset=utf-8" });
   download(
     URL.createObjectURL(blob),
-    kind === "clip" ? "origins-clip.mp3" : "origins-historia.txt",
+    kind === "clip"
+      ? "origins-clip.mp3"
+      : kind === "answer"
+        ? "origins-respuesta.txt"
+        : "origins-historia.txt",
   );
 }
 

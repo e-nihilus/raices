@@ -1,12 +1,12 @@
-import { RecordingNotice } from "../../components/RecordingNotice";
-import { assistantName, followSeconds } from "../../lib/voice-dialogue";
-import { wakePhrase } from "../../lib/wake-phrase";
-import { useState } from "react";
-import { useDevice } from "../../state/DevicePreferences";
-import { Participants } from "../../components/Participants";
-import { useRecordingMode } from "../../state/usePreferences";
-import { Pressable, View } from "react-native";
+import { FamilyHome } from "../../components/FamilyHome";
 import { router } from "expo-router";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { DailyPrompt } from "../../components/DailyPrompt";
+import { MemoryCard } from "../../components/MemoryCard";
+import { Participants } from "../../components/Participants";
+import { RecordingModeSelector } from "../../components/RecordingModeSelector";
+import { RecordingNotice } from "../../components/RecordingNotice";
 import {
   Button,
   Card,
@@ -16,11 +16,23 @@ import {
   colors,
   styles,
 } from "../../components/ui";
-import { MemoryCard } from "../../components/MemoryCard";
 import { demoUser } from "../../lib/demo";
+import { assistantName, followSeconds } from "../../lib/voice-dialogue";
+import { wakePhrase } from "../../lib/wake-phrase";
+import { useDevice } from "../../state/DevicePreferences";
 import { useLibrary } from "../../state/LibraryProvider";
-import { DailyPrompt } from "../../components/DailyPrompt";
+import { useRecordingMode } from "../../state/usePreferences";
+
 export default function Home() {
+  const { prefs, loaded } = useDevice();
+  const { recording } = useLibrary();
+  if (!loaded) return null;
+  if (prefs.familyHome && !recording)
+    return <FamilyHome recorder={<RecordingHome />} />;
+  return <RecordingHome />;
+}
+
+function RecordingHome() {
   const { palette, prefs, reduced } = useDevice();
   const lib = useLibrary();
   const [showHelp, setShowHelp] = useState(false);
@@ -96,79 +108,7 @@ export default function Home() {
     <Screen>
       <View style={{ gap: 14 }}>
         <Copy kind="title">Grabar un recuerdo</Copy>
-        <View
-          style={{
-            width: "100%",
-            gap: 10,
-            flexDirection: "row",
-            flexWrap: "wrap",
-          }}
-        >
-          {(
-            [
-              {
-                value: "listen",
-                label: "Escuchar",
-                icon: "headphones",
-                detail: "Graba sin interrupciones",
-              },
-              {
-                value: "interview",
-                label: "Entrevistar",
-                icon: "message-circle",
-                detail: "Origins conversa contigo",
-              },
-            ] as const
-          ).map((option) => {
-            const active = mode === option.value;
-            return (
-              <Pressable
-                testID={"record-mode-" + option.value}
-                key={option.value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={option.label}
-                accessibilityHint={option.detail}
-                onPress={() => setMode(option.value)}
-                style={({ pressed }) => ({
-                  flexGrow: 1,
-                  flexBasis: 132,
-                  alignItems: "center",
-                  padding: 10,
-                  borderRadius: 16,
-                  borderWidth: 2,
-                  borderColor: active ? palette.primary : palette.control,
-                  backgroundColor:
-                    pressed || active ? palette.mint : palette.card,
-                  gap: 5,
-                })}
-              >
-                <Icon name={option.icon} size={24} />
-                {active && (
-                  <View style={{ position: "absolute", top: 10, right: 10 }}>
-                    <Icon name="check-circle" size={16} />
-                  </View>
-                )}
-                <Copy
-                  kind="label"
-                  style={{
-                    textAlign: "center",
-                    color: colors.primary,
-                    fontSize: 17,
-                  }}
-                >
-                  {option.label}
-                </Copy>
-                <Copy
-                  kind="small"
-                  style={{ textAlign: "center", fontSize: 14, lineHeight: 20 }}
-                >
-                  {option.detail}
-                </Copy>
-              </Pressable>
-            );
-          })}
-        </View>
+        <RecordingModeSelector mode={mode} onSelect={setMode} />
         {!lib.demo && (
           <Participants
             people={lib.data.people}

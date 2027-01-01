@@ -1,3 +1,5 @@
+import { Excerpts } from "./ClaimSource";
+import { useLibrary } from "../state/LibraryProvider";
 import { PersonSection } from "./PersonSection";
 import { router } from "expo-router";
 import {
@@ -37,6 +39,7 @@ export function PersonArchive({
   sources: Sources;
   tab: "history" | "sources";
 }) {
+  const { index } = useLibrary();
   const events = sources
     .flatMap((source) => source.events.map((entry) => ({ ...entry, source })))
     .sort((a, b) => (a.event.year ?? Infinity) - (b.event.year ?? Infinity));
@@ -63,7 +66,7 @@ export function PersonArchive({
             )}
             <Button
               secondary
-              label="Ver fuente y cita"
+              label={citation ? "Ver fuente y cita" : "Abrir fuente"}
               onPress={() => open(source, citation)}
             />
           </PersonSection>
@@ -99,7 +102,15 @@ export function PersonArchive({
               <PersonSection
                 key={claim.id}
                 title={claim.statement}
-                summary={certaintyLabels[claim.certainty]}
+                summary={
+                  (claim.originalStatement
+                    ? "Interpretación corregida"
+                    : "Dato interpretado") +
+                  " · " +
+                  (claim.certainty === "confirmed"
+                    ? "Confirmado por la familia"
+                    : certaintyLabels[claim.certainty])
+                }
               >
                 <Copy kind="small">
                   {tags.map((t) => roleNames[t]).join(" · ")}
@@ -111,7 +122,16 @@ export function PersonArchive({
                   </Copy>
                 )}
 
-                <Copy kind="small">“{claim.originalQuote ?? claim.quote}”</Copy>
+                <Excerpts
+                  claim={claim}
+                  source={
+                    audio
+                      ? "segmentId" in claim
+                        ? index.segments(item).get(claim.segmentId)
+                        : undefined
+                      : item
+                  }
+                />
                 <Button
                   secondary
                   label={

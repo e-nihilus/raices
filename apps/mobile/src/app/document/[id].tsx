@@ -1,3 +1,8 @@
+import {
+  Excerpts,
+  Interpretation,
+  OpenDocument,
+} from "../../components/ClaimSource";
 import { ImportPreview } from "../../components/ImportPreview";
 import { Manuscript } from "../../components/Manuscript";
 import { MediaAccess } from "../../components/MediaAccess";
@@ -5,11 +10,11 @@ import { DocumentPassages } from "../../components/DocumentPassages";
 import { DocumentAudit } from "../../components/DocumentAudit";
 import { History, EvidencePanel } from "../../components/Corrections";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Badge, Button, Card, Copy, Screen, colors } from "../../components/ui";
 import { documentAudit, relationshipIdentityKey } from "@raices/shared";
-import { documentUrl, request } from "../../lib/api";
+import { request } from "../../lib/api";
 import { useLibrary } from "../../state/LibraryProvider";
 
 export default function DocumentDetail() {
@@ -28,7 +33,9 @@ export default function DocumentDetail() {
         <Copy>No se encuentra el documento.</Copy>
       </Screen>
     );
-  const source = citation ? lib.index.documentClaims(doc).get(citation) : undefined;
+  const source = citation
+    ? lib.index.documentClaims(doc).get(citation)
+    : undefined;
   const tree = lib.index.people;
   const known = new Set(
     (lib.data.relationships || []).map(relationshipIdentityKey),
@@ -60,8 +67,11 @@ export default function DocumentDetail() {
         <Badge warm>{doc.kind === "other" ? "Documento" : doc.kind}</Badge>
         <Copy kind="title">{doc.title}</Copy>
         <Copy kind="small">
-          {doc.fileName} · {new Date(doc.createdAt).toLocaleDateString("es-ES")}
+          {doc.fileName} · Añadido el {new Date(doc.createdAt).toLocaleDateString("es-ES")}
         </Copy>
+        {!!doc.approximateDate && (
+          <Copy>Fecha aproximada · {doc.approximateDate}</Copy>
+        )}
         <View style={{ gap: 8 }}>
           <Copy kind="label">Estado del análisis</Copy>
           <Badge
@@ -86,7 +96,7 @@ export default function DocumentDetail() {
             }
           </Badge>
           {!!doc.error && (
-            <Copy kind="small" style={{ color: colors.terra }}>
+            <Copy kind="small" style={{ color: colors.error }}>
               {doc.error}
             </Copy>
           )}
@@ -95,34 +105,27 @@ export default function DocumentDetail() {
       {source && (
         <Card>
           <Copy kind="label">Cita del archivo</Copy>
-          <Copy>{source.originalQuote ?? source.quote}</Copy>
+          <Interpretation claim={source} />
+          <Excerpts claim={source} source={doc} />
           {source.passages?.map((p, i) => (
             <Copy key={i}>
-              Página {p.page} · {p.zone} · «{p.quote}»
+              Página {p.page} · {p.zone}
             </Copy>
           ))}
         </Card>
       )}
-      <Button
-        secondary
-        label="Abrir original privado"
-        icon="folder"
-        onPress={() =>
-          void lib.run(async () => {
-            await Linking.openURL(await documentUrl(doc.id));
-          })
-        }
-      />
+      {citation && !source && (
+        <Copy>
+          No se encuentra la cita vinculada. Puedes consultar el documento
+          original.
+        </Copy>
+      )}
+      <OpenDocument doc={doc} page={source?.passages?.[0]?.page} />
       {doc.status === "failed" && (
         <Button
           secondary
           label="Reintentar análisis"
-          onPress={() =>
-            void lib.run(async () => {
-              await request(`/documents/${doc.id}/retry`, { method: "POST" });
-              await lib.refresh();
-            })
-          }
+          onPress={() => void lib.run(() => lib.retry(doc))}
         />
       )}
       {!!doc.summary && (
@@ -155,9 +158,8 @@ export default function DocumentDetail() {
       </View>
       {doc.identicalFiles?.map((id) => (
         <Copy key={id}>
-          Archivo idéntico a «
-          {lib.index.documents.get(id)?.title}». Ambas copias
-          cuentan como una sola fuente.
+          Archivo idéntico a «{lib.index.documents.get(id)?.title}». Ambas
+          copias cuentan como una sola fuente.
         </Copy>
       ))}
       {doc.status === "ready" && (
@@ -201,19 +203,16 @@ export default function DocumentDetail() {
                 <Copy kind="label">
                   C{String(audit.claims.indexOf(claim) + 1).padStart(2, "0")}
                 </Copy>
-                <Copy>{claim.statement}</Copy>
+                <Interpretation claim={claim} />
+                <Copy kind="small">Documento · {doc.title}</Copy>
+                <Excerpts claim={claim} source={doc} />
+                {!claim.passages?.length && <OpenDocument doc={doc} />}
                 <DocumentPassages
                   key={claim.id + "-" + claim.passageRevision}
                   doc={doc}
                   claim={claim}
                 />
                 <EvidencePanel info={claim.evidence} id={claim.id} />
-                <Copy kind="small">“{claim.quote}”</Copy>
-                {claim.originalQuote && (
-                  <Copy kind="small">
-                    Cita conservada · “{claim.originalQuote}”
-                  </Copy>
-                )}
                 {links.map((r) => (
                   <Copy key={r.id} kind="label">
                     {name(r.fromId)} · {r.type} de {name(r.toId)}
@@ -222,10 +221,8 @@ export default function DocumentDetail() {
                       : ""}
                   </Copy>
                 ))}
-                {claim.certainty === "confirmed" ? (
-                  <Badge>Confirmado</Badge>
-                ) : reason ? (
-                  <Copy kind="small" style={{ color: colors.terra }}>
+                {claim.certainty === "confirmed" ? null : reason ? (
+                  <Copy kind="small" style={{ color: colors.warning }}>
                     {reason}
                   </Copy>
                 ) : (
@@ -280,14 +277,18 @@ export default function DocumentDetail() {
               {event.claimIds.map((claimId) => {
                 const claim = lib.index.documentClaims(doc).get(claimId);
                 return claim ? (
+                  <Excerpts key={claimId} claim={claim} source={doc} />
+                ) : (
                   <Copy key={claimId} kind="small">
-                    “{claim.quote}”
+                    La cita vinculada ya no está disponible.
                   </Copy>
-                ) : null;
+                );
               })}
               {event.claimIds.length > 0 &&
-              event.claimIds.every((id) =>
-                lib.index.documentClaims(doc).get(id)?.certainty === "confirmed",
+              event.claimIds.every(
+                (id) =>
+                  lib.index.documentClaims(doc).get(id)?.certainty ===
+                  "confirmed",
               ) ? (
                 <Badge>Confirmado</Badge>
               ) : (
@@ -329,7 +330,7 @@ export default function DocumentDetail() {
         />
       )}
       {deleting && (
-        <Card style={{ backgroundColor: "#fff0e8" }}>
+        <Card tone="danger">
           <Copy>
             Se eliminarán el original y los datos extraídos de este documento.
           </Copy>

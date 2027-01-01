@@ -27,3 +27,13 @@ test("solo avisa de transiciones nuevas con permiso para cada resultado", () => 
   assert.deepEqual(completion(previous, items, enabled), { ready: 2, failed: 2 });
   assert.deepEqual(completion(previous, items, { ...enabled, ready: false }), { ready: 0, failed: 2 });
 });
+
+test("el inicio familiar es opcional, compatible con ajustes antiguos y conserva la accesibilidad", () => {
+  assert.equal(defaults.familyHome, false);
+  assert.equal(deviceSchema.parse({ theme: "dark" }).familyHome, false);
+  assert.equal(deviceSchema.parse({ familyHome: "true" }).familyHome, false);
+  const old = { ...defaults, scale: 1.3, contrast: true, simpleFont: true };
+  const enabled = deviceSchema.parse({ ...old, familyHome: true });
+  assert.equal(enabled.familyHome, true);
+  assert.deepEqual(deviceSchema.parse({ ...enabled, familyHome: false }), old);
+});

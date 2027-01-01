@@ -54,6 +54,8 @@ export function profilePieces(data: Library, id: string) {
   );
 }
 export type Paragraph = {
+  correction?: string;
+  approximate?: boolean;
   id: string;
   source: string;
   title: string;
@@ -127,6 +129,13 @@ export function biography(data: Library, id: string) {
         segment: segment?.id,
         claim: c.id,
         year,
+        approximate:
+          year &&
+          [event?.certainty, c.certainty].some(
+            (v) => v === "approximate" || v === "inferred",
+          )
+            ? true
+            : undefined,
         text:
           (audio ? "En el testimonio se recuerda" : "En el documento consta") +
           " «" +
@@ -164,5 +173,32 @@ export function biography(data: Library, id: string) {
   return rows.sort(
     (a, b) =>
       (a.year ?? Infinity) - (b.year ?? Infinity) || a.id.localeCompare(b.id),
+  );
+}
+
+export function readingText(
+  title: string,
+  summary: string,
+  paragraphs: string[],
+) {
+  return [title, summary, ...paragraphs]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export function readingPhotos(
+  memory: Conversation,
+  documents: FamilyDocument[],
+) {
+  if (memory.status !== "ready" || memory.media?.policy !== "include")
+    return [];
+  const subjects = new Set(memory.media.subjects);
+  return documents.filter(
+    (doc) =>
+      doc.status === "ready" &&
+      photo(doc) &&
+      doc.media?.policy === "include" &&
+      doc.media.subjects.some((id) => subjects.has(id)),
   );
 }

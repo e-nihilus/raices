@@ -1,3 +1,4 @@
+import type { InterviewPlan } from "./interview-plan";
 import { recordingNotesSchema, type Conversation } from "@raices/shared";
 import { Platform } from "react-native";
 import { recoverySource } from "./audio-files";
@@ -12,6 +13,7 @@ export type PendingTake = {
   id: string;
   item: AudioItem;
   subject?: string;
+  guide?: InterviewPlan;
   source: string;
   planned?: string;
   discarding: boolean;
@@ -51,6 +53,7 @@ export async function rememberTake(
   subject?: string,
   planned?: string,
   discarding = false,
+  guide?: InterviewPlan,
 ) {
   const source = recoverySource(uri);
   const data: PendingTake = {
@@ -58,6 +61,7 @@ export async function rememberTake(
     id: item.id,
     item,
     subject,
+    guide,
     source,
     planned,
     discarding,

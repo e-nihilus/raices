@@ -21,7 +21,7 @@ export function LiveVoiceTree({
   finish: (text: string, interrupted: boolean) => void;
   cancel: () => void;
 }) {
-  const { data } = useLibrary();
+  const { data, index } = useLibrary();
   const navigation = useNavigation();
   const [phase, setPhase] = useState<Phase>("ready");
   const [seconds, setSeconds] = useState(0);
@@ -248,7 +248,7 @@ export function LiveVoiceTree({
         referencePersonId={speaker.id}
         onOpenPerson={setFocus}
       />
-      {focus && <Copy>{tree.people.find((p) => p.id === focus)?.name}</Copy>}
+      {focus && <Copy>{index.personName(focus) ?? tree.people.find((p) => p.id === focus)?.name}</Copy>}
       <Card>
         {active ? (
           <>
@@ -277,7 +277,7 @@ export function LiveVoiceTree({
           </>
         ) : (
           <>
-            <Copy kind="heading">Habla como {speaker.name}</Copy>
+            <Copy kind="heading">Habla como {index.personName(speaker.id)}</Copy>
             <Copy>
               Prueba con «Mi madre se llama Ana». Cuando veas el cambio, sigue
               con otra relación o corrígela con tu voz.
@@ -289,7 +289,7 @@ export function LiveVoiceTree({
             </Copy>
           </>
         )}
-        {!!error && <Copy style={{ color: colors.terra }}>{error}</Copy>}
+        {!!error && <Copy style={{ color: colors.error }}>{error}</Copy>}
         <Button
           secondary
           label={active ? "Descartar directo" : "Volver al dictado"}

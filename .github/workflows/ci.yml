@@ -1,8 +1,11 @@
 name: Comprobaciones
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -10,9 +13,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run format:check
       - run: npm run typecheck
       - run: npm run lint
       - name: Install FFmpeg for interview audio tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm test
+      - run: npm run test:wake
       - run: npm run build:web
+        env:
+          EXPO_NO_DOTENV: "1"
+          EXPO_OFFLINE: "1"
+          EXPO_PUBLIC_DEMO_MODE: "false"
+          EXPO_PUBLIC_API_URL: https://origins.test/api
+          EXPO_PUBLIC_LISTEN_PILOT: web=wake
+      - run: node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+      - run: npm run test:web

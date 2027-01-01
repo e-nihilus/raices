@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Field as TextInput, Button, Card, Copy, colors } from "./ui";
+import { Field as TextInput, Button, Card, Copy } from "./ui";
 import {
   normalizeName,
   photo,
@@ -15,7 +15,6 @@ const labels = {
 };
 const input = {
   padding: 12,
-  borderColor: colors.primary,
   borderWidth: 1,
   borderRadius: 12,
   fontSize: 16,
@@ -78,6 +77,15 @@ export function MediaAccess({
             : "Solo archivo"}
       </Copy>
       {!!current?.tags.length && <Copy>{current.tags.join(" · ")}</Copy>}
+      {photo(item) && !open && (
+        <Copy kind="small">
+          Personas en la foto ·{" "}
+          {lib.data.people
+            .filter((p) => current?.subjects.includes(p.id))
+            .map((p) => p.name)
+            .join(", ") || "Sin etiquetas"}
+        </Copy>
+      )}
       {current?.canEdit === false ? (
         <Copy kind="small">
           El responsable de esta pieza gestiona sus permisos.
@@ -85,7 +93,11 @@ export function MediaAccess({
       ) : !open ? (
         <Button
           secondary
-          label="Revisar permisos y perfiles"
+          label={
+            photo(item)
+              ? "Etiquetar personas y revisar permisos"
+              : "Revisar permisos y perfiles"
+          }
           onPress={() => setOpen(true)}
         />
       ) : (
@@ -109,13 +121,21 @@ export function MediaAccess({
               onPress={() => setPolicy(k)}
             />
           ))}
-          {policy === "include" && (
+          {(policy === "include" || photo(item)) && (
             <>
-              <Copy>
-                Autorizo el uso en perfiles, historias y, si hay audio, clips.
-                Elige las fichas que correspondan. Solo la familia identifica a
-                las personas.
-              </Copy>
+              {photo(item) && <Copy kind="label">Personas en la foto</Copy>}
+              {policy === "include" ? (
+                <Copy>
+                  Autorizo el uso en perfiles, historias y, si hay audio, clips.
+                  Elige las fichas que correspondan. Solo la familia identifica
+                  a las personas.
+                </Copy>
+              ) : (
+                <Copy>
+                  Etiquetar a una persona no autoriza el uso de la foto en
+                  perfiles ni historias.
+                </Copy>
+              )}
               <TextInput
                 style={input}
                 accessibilityLabel="Buscar fichas para esta pieza"

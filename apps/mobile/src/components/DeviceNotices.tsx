@@ -9,6 +9,7 @@ import {
   reminderText,
 } from "../lib/device-preferences";
 import { useLibrary } from "../state/LibraryProvider";
+import { toneColors } from "./theme";
 import { Copy, Icon, styles } from "./ui";
 
 const key = "origins-reminder-day";
@@ -17,7 +18,10 @@ export function DeviceNotices() {
   const { prefs, palette, loaded } = useDevice();
   const insets = useSafeAreaInsets();
   const previous = useRef(new Map<string, string>());
-  const [message, setMessage] = useState<{ text: string } | null>(null),
+  const [message, setMessage] = useState<{
+      text: string;
+      tone: "error" | "success";
+    } | null>(null),
     [day, setDay] = useState<string | null>(null);
   useEffect(() => {
     if (!loaded || Platform.OS !== "web" || prefs.reminder === "off") return;
@@ -52,7 +56,10 @@ export function DeviceNotices() {
     ]
       .filter(Boolean)
       .join("   ");
-    const show = setTimeout(() => setMessage({ text: notice }), 0);
+    const show = setTimeout(
+      () => setMessage({ text: notice, tone: failed ? "error" : "success" }),
+      0,
+    );
     return () => clearTimeout(show);
   }, [actualData, prefs]);
   useEffect(() => {
@@ -63,6 +70,10 @@ export function DeviceNotices() {
   const reminder = day && day === reminderDay(prefs, new Date());
   if (demo || recording || (!message && !reminder)) return null;
   const text = message?.text || reminderText;
+  const { color, backgroundColor } = toneColors(
+    palette,
+    message?.tone ?? "info",
+  );
   return (
     <View
       style={{
@@ -84,10 +95,10 @@ export function DeviceNotices() {
             padding: 16,
             width: "100%",
             maxWidth: 510,
-            backgroundColor: palette.mint,
+            backgroundColor,
             borderRadius: 20,
             borderWidth: 1,
-            borderColor: palette.primary,
+            borderColor: color,
           },
         ]}
         onPress={() => {
@@ -98,11 +109,11 @@ export function DeviceNotices() {
           }
         }}
       >
-        <Icon name="bell" />
-        <Copy kind="label" style={{ flex: 1 }}>
+        <Icon name="bell" color={color} />
+        <Copy kind="label" style={{ flex: 1, color }}>
           {text}
         </Copy>
-        <Icon name="x" />
+        <Icon name="x" color={color} />
       </Pressable>
     </View>
   );

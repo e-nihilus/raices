@@ -197,7 +197,7 @@ export function VoicePilot() {
               {view.pending} pendientes · {view.confirmed} confirmadas ·{" "}
               {view.confirmedErrors} confirmaciones erróneas
             </Copy>
-            <Copy style={{ color: colors.terra }}>
+            <Copy style={{ color: colors.warning }}>
               Estas medidas describen tonos de prueba. No miden la precisión con
               voces humanas.
             </Copy>
@@ -205,7 +205,7 @@ export function VoicePilot() {
         </>
       )}
       {start !== undefined && (
-        <Button secondary label="Borrar ensayo y permisos" onPress={clear} />
+        <Button secondary destructive label="Borrar ensayo y permisos" onPress={clear} />
       )}
     </>
   );

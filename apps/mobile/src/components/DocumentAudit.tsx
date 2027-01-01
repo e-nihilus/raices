@@ -1,3 +1,5 @@
+import { useDevice } from "../state/DevicePreferences";
+import { Excerpts } from "./ClaimSource";
 import { useState } from "react";
 import { View } from "react-native";
 import {
@@ -6,7 +8,6 @@ import {
   Card,
   Copy,
   Badge,
-  colors,
   styles,
 } from "./ui";
 import { router } from "expo-router";
@@ -41,6 +42,7 @@ export function DocumentAudit({
   link: (id: string, target: string) => void;
 }) {
   const { data } = useLibrary();
+  const { palette } = useDevice();
   const [kind, select] = useState<"persons" | "relations">("persons");
   const [filter, set] = useState<Filter>("all"),
     [query, search] = useState(""),
@@ -137,7 +139,7 @@ export function DocumentAudit({
             gap: 10,
             paddingTop: 14,
             borderTopWidth: 1,
-            borderColor: colors.line,
+            borderColor: palette.line,
           }}
         >
           <Button
@@ -178,7 +180,7 @@ export function DocumentAudit({
                     <Copy kind="label">
                       C{String(i + 1).padStart(2, "0")} · {c.statement}
                     </Copy>
-                    <Copy kind="small">“{c.originalQuote ?? c.quote}”</Copy>
+                    <Excerpts claim={c} source={doc} />
                     {!!c.reviewReason && (
                       <Copy kind="small">{c.reviewReason}</Copy>
                     )}

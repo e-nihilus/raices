@@ -329,16 +329,28 @@ export function answerArchive(
   return { text, sources: evidence, supported: true };
 }
 
+export function archiveParts(input: string) {
+  const scoped = input
+    .trim()
+    .replace(/^«|»$/g, "")
+    .match(/^seg[uú]n el recuerdo\s+(.+?),\s*(.+)$/is);
+  const query = (scoped?.[2] ?? input).replace(
+    /\?\s*(?:indica|incluye|dime)\s+(?:los )?(?:minutos|tiempos|qu[eé] queda por confirmar).*$/is,
+    "?",
+  );
+  const parts = query.split(
+    /(?:\s+y\s+|\?\s*)(?=¿?(?:qui[eé]n |de qu[eé] (?:rama|lado) |c[oó]mo se llama |cu[aá]ndo |qu[eé] ocurri[oó] ))/i,
+  );
+  return { scoped, query, parts };
+}
+
 // Answer each part independently so a citation cannot support the wrong person.
 export function answerQuestions(
   data: Library,
   input: string,
   choices: Record<number, string> = {},
 ): Answer[] {
-  const scoped = input
-    .trim()
-    .replace(/^«|»$/g, "")
-    .match(/^seg[uú]n el recuerdo\s+(.+?),\s*(.+)$/is);
+  const { scoped, query, parts } = archiveParts(input);
   if (scoped)
     data = {
       ...data,
@@ -347,13 +359,6 @@ export function answerQuestions(
         (c) => clean(c.title) === clean(scoped[1]),
       ),
     };
-  const query = (scoped?.[2] ?? input).replace(
-    /\?\s*(?:indica|incluye|dime)\s+(?:los )?(?:minutos|tiempos|qu[eé] queda por confirmar).*$/is,
-    "?",
-  );
-  const parts = query.split(
-    /(?:\s+y\s+|\?\s*)(?=¿?(?:qui[eé]n |de qu[eé] (?:rama|lado) |c[oó]mo se llama |cu[aá]ndo |qu[eé] ocurri[oó] ))/i,
-  );
   return parts.map((part, index) => {
     const answer = answerArchive(data, part, choices[index]);
     if (

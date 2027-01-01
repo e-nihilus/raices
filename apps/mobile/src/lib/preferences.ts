@@ -8,7 +8,7 @@ export const sections = {
   tree: "Árbol familiar",
   security:"Cuenta y seguridad",
   profile: "Información personal",
-  reference: "Mi ficha en el árbol",
+  reference: "Mi lugar en el árbol",
   privacy: "Privacidad y permisos",
   media: "Permisos del archivo",
   connections: "Familia y conexiones",

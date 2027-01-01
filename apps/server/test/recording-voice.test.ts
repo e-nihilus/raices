@@ -141,6 +141,7 @@ test("Destaca historias sin marcas y protege las elegidas por voz aunque queden 
   );
   assert.deepEqual(result.at(-1), {
     start: 140,
+    markedAt: 147,
     title: segments[7].text,
     marked: true,
   });

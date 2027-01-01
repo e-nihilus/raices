@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  memoryDescription,
   memoryStatus,
   processingMessage,
 } from "../../mobile/src/lib/memory-status.ts";
@@ -94,4 +95,47 @@ test("la espera por cuota no se confunde con un fallo definitivo", () => {
   };
   assert.match(processingMessage(queued), /Límite de IA alcanzado.*en cola/);
   assert.equal(memoryStatus(queued, idle).action, undefined);
+});
+
+test("el nombre distingue recuerdos homónimos y anuncia la subida en curso", () => {
+  const item = {
+    title: "Verano",
+    createdAt: new Date(2026, 6, 2, 12).toISOString(),
+    duration: 3661.8,
+  };
+  const status = memoryStatus(memory, new Set(["a"]));
+  const name = memoryDescription(item, status);
+  assert.match(name, /Verano\. Subiendo al servidor…\. 2 de julio de 2026/);
+  assert.match(name, /1 hora, 1 minuto, 1 segundo$/);
+  assert.notEqual(
+    name,
+    memoryDescription(
+      { ...item, createdAt: new Date(2026, 6, 2, 13).toISOString() },
+      status,
+    ),
+  );
+  assert.match(
+    memoryDescription({ ...item, duration: 7322 }, status),
+    /2 horas, 2 minutos, 2 segundos$/,
+  );
+});
+
+test("los metadatos ausentes no ocultan el estado ni la falta de audio", () => {
+  const status = memoryStatus(
+    { ...memory, status: "failed", audioAvailable: false },
+    idle,
+  );
+  for (const duration of [0, -1, NaN, Infinity]) {
+    assert.equal(
+      memoryDescription({ title: "Verano", createdAt: "", duration }, status),
+      "Verano. Requiere atención. Fecha desconocida. Duración desconocida. Audio no disponible",
+    );
+  }
+  assert.match(
+    memoryDescription(
+      { title: "Verano", createdAt: "", duration: 0.3 },
+      status,
+    ),
+    /Menos de un segundo/,
+  );
 });

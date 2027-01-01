@@ -197,7 +197,7 @@ export function Birthday({ personId }: { personId: string }) {
         </>
       )}
       {!!error && (
-        <Copy accessibilityRole="alert" style={{ color: colors.terra }}>
+        <Copy accessibilityRole="alert" style={{ color: colors.error }}>
           {error}
         </Copy>
       )}
