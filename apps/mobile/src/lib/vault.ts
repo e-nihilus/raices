@@ -15,6 +15,7 @@ import {
   archiveHistoryKey,
   decisionsKey,
   mapKey,
+  treeCardsKey,
   chapterPrefix,
   planPrefix,
   libraryKey,
@@ -228,6 +229,7 @@ export function createVault<Secret, D extends Folder>(
       key === archiveHistoryKey(user) ||
       key === decisionsKey(user) ||
       key === mapKey(user) ||
+      key === treeCardsKey(user) ||
       key.startsWith(chapterPrefix(user)) ||
       key.startsWith(planPrefix(user)) ||
       key === takeKey(user) ||

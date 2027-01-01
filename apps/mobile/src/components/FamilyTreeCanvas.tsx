@@ -1,4 +1,6 @@
-import { useMemo } from "react";
+import { canDrop, placeCard } from "./tree-cards";
+import type { TreeCards } from "./useTreeCards";
+import { useMemo, useState } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { demoFamilyParents, demoFamilyPartners } from "../lib/demo";
 import { familyRoute } from "../lib/family-route";
@@ -94,6 +96,7 @@ const demoPositions: Record<string, Point> = {
 };
 
 export function FamilyTreeCanvas({
+  manual,
   people: allPeople,
   value,
   show,
@@ -109,6 +112,7 @@ export function FamilyTreeCanvas({
   fullscreen = false,
   onFullscreen,
 }: FamilyTreeMapProps & {
+  manual: TreeCards;
   value: TreeFilter | string;
   show: (next: TreeFilter | string) => void;
   fullscreen?: boolean;
@@ -218,7 +222,44 @@ export function FamilyTreeCanvas({
           : realMapLayout(people, graph, compact),
     [demo, ids, people, graph, compact, route, start],
   );
-  const { positions, width: mapWidth, height: mapHeight } = layout;
+  const { width: mapWidth, height: mapHeight } = layout;
+  const editable = exploring && !ids && !liveIds && !previewIds;
+  const saved = editable ? manual.cards : undefined;
+  const editing = !!saved && manual.editing;
+  const [preview, setPreview] = useState<{ id: string; point: Point }>();
+  const [blocked, setBlocked] = useState(false);
+  const fixed = useMemo(() => {
+    if (!saved) return layout.positions;
+    const result = { ...layout.positions };
+    for (const [id, point] of Object.entries(saved)) {
+      if (result[id]) result[id] = placeCard(point, layout);
+    }
+    return result;
+  }, [layout, saved]);
+  const positions = useMemo(
+    () =>
+      editing && preview ? { ...fixed, [preview.id]: preview.point } : fixed,
+    [editing, preview, fixed],
+  );
+  const moved = useMemo(
+    () =>
+      new Set([...Object.keys(saved ?? {}), ...(preview ? [preview.id] : [])]),
+    [saved, preview],
+  );
+  function drag(id: string, point: Point | null, done: boolean) {
+    if (!done && point) {
+      setPreview({ id, point });
+      setBlocked(false);
+      return;
+    }
+    setPreview(undefined);
+    if (!point || !saved) return;
+    if (!canDrop(fixed, id, point)) {
+      setBlocked(true);
+      return;
+    }
+    manual.save({ ...saved, [id]: point });
+  }
   const siblings = useMemo(
     () => (route.length ? "" : siblingPaths(graph, positions)),
     [graph, positions, route],
@@ -243,6 +284,7 @@ export function FamilyTreeCanvas({
   } = useTreeGestures({
     mapWidth,
     mapHeight,
+    onCardDrag: editing ? drag : undefined,
     bounds,
     centerOnPerson,
     home,
@@ -320,20 +362,53 @@ export function FamilyTreeCanvas({
                 : "personas"}
           </Copy>
         </View>
-        <View style={[styles.row, { gap: 5, flexWrap: "wrap" }]}>
-          {explorer && (
+        <View
+          style={[styles.row, { gap: 5, flexWrap: "wrap", maxWidth: "100%" }]}
+        >
+          {editing && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Terminar de mover fichas"
+              onPress={() => {
+                setPreview(undefined);
+                setBlocked(false);
+                manual.setEditing(false);
+              }}
+              style={{
+                ...styles.row,
+                minHeight: 48,
+                paddingHorizontal: 10,
+                borderWidth: 1,
+                borderRadius: 12,
+                borderColor: palette.control,
+                backgroundColor: palette.mint,
+              }}
+            >
+              <Icon name="check" size={18} />
+              <Copy kind="small">Listo</Copy>
+            </Pressable>
+          )}
+          {explorer && !editing && (
             <TreeSearch
               onOpenPerson={onOpenPerson}
               onLocate={explorer.change}
               onRecenter={centerReference}
             />
           )}
-          {explorer && !fullscreen && (
+          {explorer && !editing && (
             <FamilyExplorer
               {...explorer}
               data={routeData!}
               graph={fullGraph}
               filter={filter}
+              onMoveCards={
+                saved
+                  ? () => {
+                      setBlocked(false);
+                      manual.setEditing(true);
+                    }
+                  : undefined
+              }
               show={show}
               demo={demo}
             />
@@ -362,7 +437,7 @@ export function FamilyTreeCanvas({
             })}
           >
             <Icon name={fullscreen ? "x" : "maximize"} size={18} />
-            {(!explorer || fullscreen || windowSize.width >= 460) && (
+            {(!explorer || windowSize.width >= 640) && (
               <Copy kind="small">
                 {fullscreen
                   ? "Cerrar"
@@ -374,6 +449,42 @@ export function FamilyTreeCanvas({
           </Pressable>
         </View>
       </View>
+      {editable && !!manual.error && <Copy kind="small">{manual.error}</Copy>}
+      {editing && (
+        <View style={[styles.row, { flexWrap: "wrap", gap: 6 }]}>
+          <Copy
+            kind="small"
+            accessibilityLiveRegion="polite"
+            style={{ flexGrow: 1, flexBasis: 110 }}
+          >
+            {blocked ? "Espacio ocupado." : "Arrastra una ficha."}
+          </Copy>
+          <MapControl
+            disabled={!manual.undo}
+            label="Deshacer movimiento"
+            icon="corner-up-left"
+            onPress={() => {
+              setBlocked(false);
+              manual.undo?.();
+            }}
+          />
+          <Button
+            disabled={!Object.keys(saved).length}
+            secondary
+            label="Automático"
+            icon="rotate-ccw"
+            style={{
+              minHeight: 44,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+            }}
+            onPress={() => {
+              setBlocked(false);
+              manual.save({});
+            }}
+          />
+        </View>
+      )}
       {!explorer && !demo && graph.inconsistentPeople.length > 0 && (
         <Copy kind="small" style={{ color: colors.warning }}>
           Hay parentescos incompatibles que se han ocultado del mapa para
@@ -435,6 +546,7 @@ export function FamilyTreeCanvas({
           offsetY={view.y + (mapHeight * view.scale - view.height) / 2}
         />
         <View
+          pointerEvents={editing ? "none" : "auto"}
           style={{
             position: "absolute",
             left: view.x,
@@ -486,6 +598,7 @@ export function FamilyTreeCanvas({
               ))
             ) : (
               <TreeLines
+                moved={moved}
                 siblings={siblings}
                 graph={graph}
                 positions={positions}
@@ -619,12 +732,14 @@ export function FamilyTreeCanvas({
 }
 
 function MapControl({
+  disabled = false,
   label,
   icon,
   onPress,
 }: {
   label: string;
-  icon: "plus" | "minus" | "maximize-2" | "crosshair";
+  disabled?: boolean;
+  icon: "corner-up-left" | "plus" | "minus" | "maximize-2" | "crosshair";
   onPress: () => void;
 }) {
   const { palette } = useDevice();
@@ -632,6 +747,7 @@ function MapControl({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
         width: 48,
@@ -642,7 +758,7 @@ function MapControl({
         backgroundColor: palette.card,
         borderWidth: icon === "plus" || icon === "minus" ? 0 : 1,
         borderColor: palette.control,
-        opacity: pressed ? 0.7 : 1,
+        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
       })}
     >
       <Icon name={icon} size={19} />

@@ -179,18 +179,134 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
       move(ordered[ai], a, ai < bi);
       move(ordered[bi], b, bi < ai);
     }
-    rows.set(rank, ordered.flat());
+    // Centering by children can strand a partner outside a sibling group.
+    // Move only the unattached card, preserving the order of the other branches.
+    const aligned = ordered.flat();
+    for (const block of hubs) {
+      const person = block[0];
+      const links = neighbours.get(person.id)!;
+      if (placed.has(person.id) || links.size !== 1) continue;
+      const [partner] = links;
+      const group = blockOf.get(partner);
+      if (group === undefined || ordered[group].length < 2) continue;
+      if (!active.has([person.id, partner].sort().join("|"))) continue;
+      const from = aligned.indexOf(person);
+      const to = aligned.findIndex((item) => item.id === partner);
+      if (Math.abs(from - to) <= 1) continue;
+      aligned.splice(from, 1);
+      aligned.splice(from < to ? to - 1 : to + 1, 0, person);
+    }
+    rows.set(rank, aligned);
   }
   const widest = Math.max(1, ...[...rows.values()].map((row) => row.length));
   const width = Math.max(720, widest * 190 + 120);
   const step = compact ? 200 : 240;
   const height = Math.max(430, Math.max(0, ...rows.keys()) * step + 350);
   const positions: Record<string, Point> = {};
-  for (const [rank, row] of rows) {
-    const spacing = compact && row.length === 3 ? 166 : width / (row.length + 1);
-    row.forEach((person, index) => {
-      positions[person.id] = { x: width/2 + spacing * (index - (row.length - 1) / 2), y: 100 + rank * step };
+  const spacing = compact ? 166 : 190;
+  // Plan whole branches before assigning coordinates. Two spouses can
+  // connect sibling groups whose parents must flank the same child block.
+  const generations = new Map<number, Person[][]>();
+  const branchCenter = new Map<string, number>();
+  const childOrder = new Map<string, number>();
+  for (const [rank, row] of [...rows].sort(([a], [b]) => b - a)) {
+    const groups = new Map(row.map(({ id }) => [id, id]));
+    function root(id: string): string {
+      while (groups.get(id) !== id) id = groups.get(id)!;
+      return id;
+    }
+    function join(a: string, b: string) {
+      if (groups.has(a) && groups.has(b)) groups.set(root(a), root(b));
+    }
+    for (const [a, b] of [...pairs, ...siblings]) join(a, b);
+    const firstChild = new Map<string, string>();
+    for (const { id } of row) {
+      const parents = graph.parentsByChild.get(id);
+      if (!parents?.size) continue;
+      const key = [...parents].sort().join("|");
+      join(id, firstChild.get(key) ?? id);
+      firstChild.set(key, id);
+    }
+    const units = new Map<string, Person[]>();
+    for (const person of row) {
+      const key = root(person.id);
+      if (!units.has(key)) units.set(key, []);
+      units.get(key)!.push(person);
+    }
+    const planned = [...units.values()].map((members) => {
+      const descendants = members.flatMap(({ id }, index) =>
+        (childrenByParent.get(id) ?? []).map((child) => ({
+          index, center: branchCenter.get(child)!, order: childOrder.get(child)!,
+        })),
+      );
+      const fallback = (row.indexOf(members[0]) + members.length / 2) / row.length;
+      const mean = (field: "center" | "order") => descendants.length
+        ? descendants.reduce((sum, item) => sum + item[field], 0) / descendants.length
+        : fallback;
+      const center = mean("center");
+      // Mirror a household when its child branches run in the opposite direction.
+      if (descendants.reduce((sum, item) => sum + item.index * (item.center - center), 0) < -1e-8)
+        members.reverse();
+      return { members, center, order: mean("order") };
     });
+    planned.sort((a, b) => a.center - b.center || a.order - b.order);
+    let cursor = 0;
+    for (const { members } of planned) {
+      const center = (cursor + members.length / 2) / row.length;
+      for (const { id } of members) {
+        branchCenter.set(id, center);
+        childOrder.set(id, (cursor++ + 0.5) / row.length);
+      }
+    }
+    generations.set(rank, planned.map(({ members }) => members));
+  }
+  for (const [rank, units] of [...generations].reverse()) {
+    const row = units.flat();
+    const blocks = units.map((members) => {
+      const mid = (members.length - 1) / 2;
+      const anchors: { index: number; center: number }[] = [];
+      members.forEach(({ id }, index) => {
+        const parents = [...(graph.parentsByChild.get(id) ?? [])]
+          .map((parent) => positions[parent]?.x)
+          .filter((x) => x !== undefined);
+        if (parents.length) {
+          const center = parents.reduce((sum, x) => sum + x, 0) / parents.length;
+          anchors.push({ index, center });
+        }
+      });
+      if (!anchors.length) {
+        const offset = row.indexOf(members[0]) + mid - (row.length - 1) / 2;
+        return { members, center: width / 2 + offset * spacing };
+      }
+      const mean = anchors.reduce((sum, item) => sum + item.center, 0) / anchors.length;
+      const reverse = !members.some(({ id }) => childrenByParent.has(id)) &&
+        anchors.reduce((sum, item) => sum + item.index * (item.center - mean), 0) < -1e-8;
+      if (reverse) members.reverse();
+      const shift = anchors.reduce((sum, item) => sum + mid - item.index, 0) / anchors.length;
+      return { members, center: mean + shift * spacing * (reverse ? -1 : 1) };
+    });
+    if (!row.some(({ id }) => childrenByParent.has(id)))
+      blocks.sort((a, b) => a.center - b.center);
+    // Pool overlapping blocks at their mean offset from a tightly packed row.
+    const runs: { offset: number; members: Person[] }[] = [];
+    let count = 0;
+    for (const { members, center } of blocks) {
+      const run = { members, offset: center - (count + (members.length - 1) / 2) * spacing };
+      count += members.length;
+      while (runs.length && runs[runs.length - 1].offset > run.offset) {
+        const prev = runs.pop()!;
+        const total = prev.members.length + run.members.length;
+        run.offset += (prev.offset - run.offset) * prev.members.length / total;
+        run.members = prev.members.concat(run.members);
+      }
+      runs.push(run);
+    }
+    let index = 0;
+    for (const run of runs) {
+      const offset = Math.max(90, Math.min(run.offset, width - 90 - (row.length - 1) * spacing));
+      for (const { id } of run.members)
+        positions[id] = { x: offset + index++ * spacing, y: 100 + rank * step };
+    }
   }
   return { positions, width, height };
 }
@@ -199,7 +315,7 @@ export function realMapLayout(people: Person[], graph: FamilyGraph, compact = fa
 export const NODE_WIDTH = 142;
 export const NODE_HEIGHT = 112;
 
-export function realFamilySegments(graph: FamilyGraph, positions: Record<string, Point>) {
+export function realFamilySegments(graph: FamilyGraph, positions: Record<string, Point>, moved?: ReadonlySet<string>) {
   type Segment = { x1: number; y1: number; x2: number; y2: number; partner?: boolean; former?:boolean; marker?: "heart" | "rings" | "broken" };
   const segments: Segment[] = [];
   const couples = new Set<string>();
@@ -217,7 +333,21 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
     const first = positions[a];
     const second = positions[b];
     const y = pairLineY(a, b);
-    if (y === null || !first || !second) return null;
+    if (!first || !second) return null;
+    // A manually positioned couple can be on different rows. Their shared
+    // children still attach to the midpoint of the union.
+    if (y === null && (moved?.has(a) || moved?.has(b))) {
+      if (!couples.has(key)) {
+        couples.add(key);
+        segments.push({
+          partner, former, marker: partner ? marker(a,b,former) : undefined,
+          x1:first.x, y1:first.y + NODE_HEIGHT / 2,
+          x2:second.x, y2:second.y + NODE_HEIGHT / 2,
+        });
+      }
+      return (first.y + second.y + NODE_HEIGHT) / 2;
+    }
+    if (y === null) return null;
     if (couples.has(key)) return y;
     couples.add(key);
     const routedBelow = y > first.y + NODE_HEIGHT;
@@ -267,6 +397,14 @@ export function realFamilySegments(graph: FamilyGraph, positions: Record<string,
     const origins = coupleY === null
       ? parentPoints.map((p) => ({ x: p.x, y: p.y + NODE_HEIGHT }))
       : [{ x: (parentPoints[0].x + parentPoints[1].x) / 2, y: coupleY }];
+    if (parents.some(id => moved?.has(id)) || children.some(id => moved?.has(id))) {
+      for (const origin of origins) {
+        const y = coupleY ?? origin.y - NODE_HEIGHT / 2;
+        for (const child of childPoints)
+          segments.push({ x1: origin.x, y1: y, x2: child.x, y2: child.y + NODE_HEIGHT / 2 });
+      }
+      continue;
+    }
     for (const { x, y: startY } of origins) {
       bars.push({
         x, startY, childPoints,

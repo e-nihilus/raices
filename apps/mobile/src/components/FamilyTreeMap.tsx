@@ -7,6 +7,8 @@ import { useDevice } from "../state/DevicePreferences";
 import { type ExplorerProps } from "./FamilyExplorer";
 import { RecordingBar } from "./ui";
 
+import { useLibrary } from "../state/LibraryProvider";
+import { useTreeCards } from "./useTreeCards";
 import { FamilyTreeCanvas } from "./FamilyTreeCanvas";
 export type FamilyTreeMapProps = {
   people: Person[];
@@ -35,7 +37,10 @@ export function FamilyTreeMap(props: FamilyTreeMapProps) {
   }>();
   if (selection && selection.origin !== origin) select(undefined);
   const value = selection?.origin === origin ? selection.value : initialFilter;
+  const { user } = useLibrary();
+  const manual = useTreeCards(props.demo ? null : user, !!props.explorer);
   const controls = {
+    manual,
     value,
     show: (next: TreeFilter | string) => select({ origin, value: next }),
   };

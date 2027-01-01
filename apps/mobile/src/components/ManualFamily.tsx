@@ -56,6 +56,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
   const [aliases, setAliases] = useState("");
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [targetId, setTargetId] = useState("");
+  const [coParent, setCoParent] = useState("");
   const [sharedParents, setSharedParents] = useState<string[]>([]);
   const [sharedChildren, setSharedChildren] = useState<string[]>([]);
   const [sharedParentType, setSharedParentType] = useState<
@@ -73,6 +74,16 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
   if (!open) return toggle;
   const people = lib.data.people.filter((item) => item.id !== person.id);
   const graph = familyGraph(lib.data.people, lib.data.relationships || []);
+  const partners = directKind(type ?? "") === "child"
+    ? people.filter(({ id }) =>
+        graph.partners.some((pair) => pair.includes(person.id) && pair.includes(id)),
+      )
+    : [];
+  const childParents = mode === "existing" ? graph.parentsByChild.get(targetId) : undefined;
+  const canShare = (id: string) =>
+    mode === "new" ||
+    (targetId !== id && new Set([...(childParents ?? []), person.id, id]).size <= 2);
+  const coParentId = partners.find(({ id }) => id === coParent && canShare(id))?.id;
   const half = familyVariant(type ?? "") === "half";
   const addingSibling = directKind(type ?? "") === "sibling";
   const couple = directKind(type ?? "") === "partner";
@@ -123,6 +134,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
                 disabled={Boolean(reason(item))}
                 onPress={() => {
                   setType(item);
+                  setCoParent("");
                   setSharedParents([]);
                   setSharedChildren([]);
                 }}
@@ -138,12 +150,12 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
             <Button
               secondary={mode !== "new"}
               label="Persona nueva"
-              onPress={() => setMode("new")}
+              onPress={() => { setMode("new"); setCoParent(""); }}
             />
             <Button
               secondary={mode !== "existing"}
               label="Ya está en el árbol"
-              onPress={() => setMode("existing")}
+              onPress={() => { setMode("existing"); setCoParent(""); }}
             />
           </View>
           {mode === "new" ? (
@@ -183,7 +195,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
                   key={item.id}
                   secondary={targetId !== item.id}
                   label={item.name}
-                  onPress={() => setTargetId(item.id)}
+                  onPress={() => { setTargetId(item.id); setCoParent(""); }}
                 />
               ))}
               {!people.length && (
@@ -191,6 +203,28 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
               )}
             </>
           )}
+          {partners.map((partner) => {
+            const recorded = childParents?.has(partner.id);
+            const label = `¿También es ${type} de ${partner.name}?`;
+            return (
+              <View key={partner.id} style={[styles.row, { justifyContent: "space-between" }]}>
+                <Copy style={{ flex: 1 }}>
+                  {label}
+                  {recorded
+                    ? " Ya figura en su ficha."
+                    : !canShare(partner.id)
+                      ? " Revisa los progenitores de la ficha seleccionada."
+                      : ""}
+                </Copy>
+                <Switch
+                  accessibilityLabel={label}
+                  disabled={recorded || !canShare(partner.id)}
+                  value={recorded || coParentId === partner.id}
+                  onValueChange={(selected) => setCoParent(selected ? partner.id : "")}
+                />
+              </View>
+            );
+          })}
           {addingSibling && (
             <View style={{ gap: 8 }}>
               <Copy kind="label">
@@ -301,6 +335,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
                         .filter(Boolean),
                       allowDuplicate,
                       type,
+                      coParentId,
                       sharedParents:
                         addingSibling && selectedParents.length
                           ? selectedParents
@@ -316,6 +351,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
                       fromId: targetId,
                       toId: person.id,
                       type,
+                      coParentId,
                       sharedParents:
                         addingSibling && selectedParents.length
                           ? selectedParents
@@ -328,6 +364,7 @@ export function AddRelative({ person, initiallyOpen = false }: { person: Person;
                 setAliases("");
                 setAllowDuplicate(false);
                 setTargetId("");
+                setCoParent("");
                 setSharedChildren([]);
                 setSharedParents([]);
                 setSharedParentType("progenitor");

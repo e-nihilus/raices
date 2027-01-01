@@ -60,7 +60,7 @@ export function recordIndex(
   return index;
 }
 export function privateKey(key: string) {
-  return /^(raices-library-|origins-(interview|take|favorites|chapters|plan|archive-history|map|decisions|questions|deferred-claims|skipped|history-pilot|playback)-v1\/)/.test(
+  return /^(raices-library-|origins-(interview|take|favorites|chapters|plan|archive-history|map|tree-cards|decisions|questions|deferred-claims|skipped|history-pilot|playback)-v1\/)/.test(
     key,
   );
 }

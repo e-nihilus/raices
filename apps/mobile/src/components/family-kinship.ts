@@ -51,6 +51,7 @@ const routes: [string, Role, Role][] = [
   ["UUUU", "greatGreatGrandparent", "greatGreatGrandchild"],
   ["S", "sibling", "sibling"],
   ["US", "uncle", "nephew"],
+  ["USP", "uncle", "nephew"],
   ["UUS", "greatUncle", "greatNephew"],
   ["USD", "cousin", "cousin"],
   ["PU", "parentInLaw", "childInLaw"],
@@ -254,11 +255,19 @@ export function kinshipLabels(
       offer(a === referenceId ? b : a, "expareja", 0);
   }
   for (const { fromId: a, toId: b, type } of otherLinks) {
-    if (a !== referenceId && b !== referenceId) continue;
     const raw = normalize(type);
     const base = raw.replace(/ (materno|materna|paterno|paterna)$/, "");
     const role = explicit.get(base);
     if (!role) continue;
+    // A recorded uncle/nephew link may have no intervening parent in the tree.
+    if (role === "uncle" || role === "nephew") {
+      const [uncle, nephew] = role === "uncle" ? [a, b] : [b, a];
+      for (const partner of neighbors(uncle, "P") ?? []) {
+        if (nephew === referenceId) offer(partner, word(partner, "uncle"), 13);
+        if (partner === referenceId) offer(nephew, word(nephew, "nephew"), 13);
+      }
+    }
+    if (a !== referenceId && b !== referenceId) continue;
     if (b === referenceId)
       offer(
         a,

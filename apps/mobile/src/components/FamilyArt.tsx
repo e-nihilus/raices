@@ -83,12 +83,14 @@ export function CoupleIcon({
   );
 }
 export const TreeLines = memo(function TreeLines({
+  moved,
   graph,
   positions,
   width,
   height,
   siblings,
 }: {
+  moved?: ReadonlySet<string>;
   siblings: string;
   graph: FamilyGraph;
   positions: Record<string, Point>;
@@ -96,7 +98,7 @@ export const TreeLines = memo(function TreeLines({
   height: number;
 }) {
   const { branches, former, couples, markers, joints } = treePaths(
-    realFamilySegments(graph, positions),
+    realFamilySegments(graph, positions, moved),
   );
   return (
     <Svg width={width} height={height}>

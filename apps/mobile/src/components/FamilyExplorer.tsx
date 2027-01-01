@@ -109,12 +109,14 @@ export function FamilyExplorer({
   filter,
   show,
   demo,
-}: ExplorerProps & { graph: FamilyGraph; demo: boolean; filter: TreeFilter; show: (value: TreeFilter | string) => void }) {
+  onMoveCards,
+}: ExplorerProps & { onMoveCards?: () => void; graph: FamilyGraph; demo: boolean; filter: TreeFilter; show: (value: TreeFilter | string) => void }) {
   const { palette } = useDevice();
   const [mode, setMode] = useState<Mode>();
   const { user, index } = useLibrary();
   const { reduced } = useDevice();
-  const wide = useWindowDimensions().width >= 640;
+  const { width } = useWindowDimensions();
+  const wide = width >= 640;
   const inferred = graph.childrenWithInferredParents ?? [];
   const conflicts = new Set(graph.inconsistentPeople);
   const reviewIds = demo ? [] : [...new Set([...conflicts, ...inferred])];
@@ -162,7 +164,7 @@ export function FamilyExplorer({
         <Tool
           icon="sliders"
           label="Herramientas"
-          showLabel={wide || !demo}
+          showLabel={wide || (!demo && width >= (reviewIds.length ? 500 : 375))}
           onPress={() => open("tools")}
         />
       )}
@@ -227,9 +229,20 @@ export function FamilyExplorer({
                 )}
                 {mode === "tools" && (
                   <>
+                    {(!demo || onMoveCards) && <Copy kind="label">Editar el árbol</Copy>}
+                    {onMoveCards && (
+                      <Button
+                        secondary
+                        icon="move"
+                        label="Mover fichas"
+                        onPress={() => {
+                          close();
+                          onMoveCards();
+                        }}
+                      />
+                    )}
                     {!demo && (
                       <>
-                        <Copy kind="label">Editar el árbol</Copy>
                         <Button secondary icon="edit-3" label="Editar ficha" onPress={() => open("personal")} />
                         <Button secondary icon="git-merge" label="Fusionar fichas" onPress={() => open("matches")} />
                         {!!user && (

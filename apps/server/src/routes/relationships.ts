@@ -68,14 +68,50 @@ function sharedChildrenError(
   }
   return null;
 }
-function siblingParentLinks(
+function additionalParentLinks(
   state: { people: Person[]; relationships: Relationship[] },
   anchor: string,
-  sibling: string,
+  relative: string,
   type: string,
   selected?: string[],
+  coParentId?: string,
 ) {
   const links: { fromId: string; toId: string; type: string }[] = [];
+  if (coParentId) {
+    if (directKind(type) !== "child" || selected)
+      throw new FamilyConflict(
+        "La pareja solo puede vincularse al añadir un hijo o una hija.",
+      );
+    const graph = familyGraph(state.people, state.relationships);
+    if (
+      !graph.partners.some(
+        (pair) => pair.includes(anchor) && pair.includes(coParentId),
+      ) ||
+      anchor === coParentId
+    )
+      throw new FamilyConflict("Esa persona ya no figura como pareja actual.");
+    const parents = new Set(graph.parentsByChild.get(relative));
+    parents.add(anchor);
+    parents.add(coParentId);
+    if (parents.size > 2)
+      throw new FamilyConflict(
+        "Revisa los progenitores registrados antes de añadir otro.",
+      );
+    const link = { fromId: relative, toId: coParentId, type };
+    const error = familyLinkError(
+      [...state.relationships, { fromId: relative, toId: anchor, type }],
+      link,
+    );
+    if (error) throw new FamilyConflict(error);
+    if (
+      !state.relationships.some((r) => {
+        const edge = parentChildEdge(r.fromId, r.toId, r.type);
+        return edge?.[0] === coParentId && edge[1] === relative;
+      })
+    )
+      links.push(link);
+    return links;
+  }
   if (!selected) return links; // Older clients only assert the sibling relationship.
   if (familyVariant(type) === "half" && selected.length !== 1)
     throw new FamilyConflict("Indica un único progenitor en común.");
@@ -97,7 +133,7 @@ function siblingParentLinks(
       .find((k) => k === "mother" || k === "father");
     const link = {
       fromId: id,
-      toId: sibling,
+      toId: relative,
       type:
         role === "mother"
           ? "madre"
@@ -108,7 +144,7 @@ function siblingParentLinks(
     const error = familyLinkError(
       [
         ...state.relationships,
-        { fromId: sibling, toId: anchor, type },
+        { fromId: relative, toId: anchor, type },
         ...links,
       ],
       link,
@@ -124,10 +160,10 @@ function siblingParentLinks(
   return links;
 }
 
-async function saveSiblingParents(
+async function saveParentLinks(
   tx: Sql,
   family: string,
-  links: ReturnType<typeof siblingParentLinks>,
+  links: ReturnType<typeof additionalParentLinks>,
 ) {
   for (const link of links)
     await tx.all(
@@ -162,6 +198,7 @@ async function saveSharedChildren(
 export function relationshipRoutes(app: Express, db: Sql) {
   const directRelativeType = z.enum(relativeTypes);
   const sharedChildrenFields = {
+    coParentId: z.uuid().optional(),
     sharedParents: z.array(z.uuid()).min(1).max(2).optional(),
     sharedChildren: z.array(z.uuid()).max(50).default([]),
     sharedParentType: z
@@ -186,6 +223,8 @@ export function relationshipRoutes(app: Express, db: Sql) {
     const visible = new Set(
       (await library(db, res.locals.familyId)).people.map((p) => p.id),
     );
+    if (input.coParentId && !visible.has(input.coParentId))
+      return res.sendStatus(404);
     if (!visible.has(anchorId)) return res.sendStatus(404);
     const id = randomUUID();
     const error = await db.transaction(async (tx) => {
@@ -227,12 +266,13 @@ export function relationshipRoutes(app: Express, db: Sql) {
         input.sharedParentType,
       );
       if (childError) return childError;
-      const parentLinks = siblingParentLinks(
+      const parentLinks = additionalParentLinks(
         state,
         anchorId,
         id,
         input.type,
         input.sharedParents,
+        input.coParentId,
       );
       await tx.all(
         "INSERT INTO people(id,family_id,name,aliases,candidate_ids) VALUES(?,?,?,?,?)",
@@ -243,7 +283,7 @@ export function relationshipRoutes(app: Express, db: Sql) {
         "INSERT INTO manual_relationships(id,family_id,person_a,person_b,type) VALUES(?,?,?,?,?)",
         [randomUUID(), res.locals.familyId, id, anchorId, input.type],
       );
-      await saveSiblingParents(tx, res.locals.familyId, parentLinks);
+      await saveParentLinks(tx, res.locals.familyId, parentLinks);
       await saveSharedChildren(
         tx,
         res.locals.familyId,
@@ -347,6 +387,8 @@ export function relationshipRoutes(app: Express, db: Sql) {
         (person) => person.id,
       ),
     );
+    if (input.coParentId && !visible.has(input.coParentId))
+      return res.sendStatus(404);
     if (!visible.has(input.fromId) || !visible.has(input.toId))
       return res.sendStatus(404);
     const result = await db.transaction(async (tx) => {
@@ -358,12 +400,13 @@ export function relationshipRoutes(app: Express, db: Sql) {
       );
       const conflict = familyLinkError(state.relationships, input);
       if (conflict) return { error: conflict };
-      const parentLinks = siblingParentLinks(
+      const parentLinks = additionalParentLinks(
         state,
         input.toId,
         input.fromId,
         input.type,
         input.sharedParents,
+        input.coParentId,
       );
       if (
         existing &&
@@ -424,7 +467,7 @@ export function relationshipRoutes(app: Express, db: Sql) {
             input.type,
           ],
         );
-      await saveSiblingParents(tx, res.locals.familyId, parentLinks);
+      await saveParentLinks(tx, res.locals.familyId, parentLinks);
       await saveSharedChildren(
         tx,
         res.locals.familyId,

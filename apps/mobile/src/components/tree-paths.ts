@@ -1,4 +1,4 @@
-import { realFamilySegments } from "./family-layout";
+import { NODE_HEIGHT, realFamilySegments } from "./family-layout";
 type Segment = ReturnType<typeof realFamilySegments>[number];
 type Point = { x: number; y: number };
 const key = ({ x, y }: Point) => x.toFixed(3) + ":" + y.toFixed(3);
@@ -102,13 +102,19 @@ export function siblingPaths(
   for (const [a, b] of graph.siblings) {
     const first = positions[a],
       second = positions[b];
-    if (!first || !second || first.y !== second.y) continue;
+    if (!first || !second) continue;
     if (
       [...(graph.parentsByChild.get(a) || [])].some((parent) =>
         graph.parentsByChild.get(b)?.has(parent),
       )
     )
       continue;
+    if (first.y !== second.y) {
+      lines.push(
+        `M${first.x} ${first.y + NODE_HEIGHT / 2} L${second.x} ${second.y + NODE_HEIGHT / 2}`,
+      );
+      continue;
+    }
     const left = Math.min(first.x, second.x),
       right = Math.max(first.x, second.x),
       y = first.y;

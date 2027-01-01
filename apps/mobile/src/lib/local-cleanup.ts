@@ -10,6 +10,7 @@ export const planPrefix = (user: string) =>
   "origins-plan-v1/" + encodeURIComponent(user) + "/";
 export const archiveHistoryKey = (user: string) =>
   "origins-archive-history-v1/" + user;
+export const treeCardsKey = (user: string) => "origins-tree-cards-v1/" + user;
 export const mapKey = (user: string) => "origins-map-v1/" + user;
 export const decisionsKey = (user: string) => "origins-decisions-v1/" + user;
 export const questionsKey = (user: string) => "origins-questions-v1/" + user;
@@ -78,6 +79,7 @@ export function localCleanup(
       archiveHistoryKey(user),
       decisionsKey(user),
       mapKey(user),
+      treeCardsKey(user),
       "origins-skipped-v1/" + user,
       ...(await store.getAllKeys()).filter(
         (k) =>

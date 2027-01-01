@@ -444,7 +444,7 @@ test("identifica automáticamente al usuario solo con una coincidencia inequívo
   );
 });
 
-test("al añadir una pareja solo se vinculan los hijos elegidos", async () => {
+test("al añadir parejas e hijos solo se comparten las filiaciones elegidas", async () => {
   const db = createDatabase(":memory:");
   const server = createApp(db).listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -559,6 +559,34 @@ test("al añadir una pareja solo se vinculan los hijos elegidos", async () => {
       ),
       true,
     );
+
+    const couple = await relative(second, { name: "Ágata", type: "pareja" });
+    assert.equal(couple.status, 201);
+    const coParentId = (await couple.json()).id;
+    const daughter = await relative(second, { name: "Irene", type: "hija", coParentId });
+    assert.equal(daughter.status, 201);
+    const irene = (await daughter.json()).id;
+    const parentsOf = async (id: string) => (await db.all(
+      "SELECT person_b FROM manual_relationships WHERE person_a=? AND type IN ('hija','hijo')",
+      [id],
+    )).map((row) => row.person_b).sort();
+    assert.deepEqual(await parentsOf(irene), [second, coParentId].sort());
+    const son = await relative(second, { name: "Leo", type: "hijo" });
+    const leo = (await son.json()).id;
+    assert.deepEqual(await parentsOf(leo), [second]);
+    const share = (fromId: string) => post("/family/relationships", {
+      fromId, toId: second, type: "hijo", coParentId,
+    });
+    assert.equal((await share(leo)).status, 200);
+    assert.equal((await share(leo)).status, 200);
+    assert.deepEqual(await parentsOf(leo), [second, coParentId].sort());
+    const outsider = await child("Luis");
+    assert.equal((await share(outsider)).status, 409);
+    assert.deepEqual(await parentsOf(outsider), [root]);
+    assert.equal((await relative(second, {
+      name: "Sin guardar", type: "hija", coParentId: first,
+    })).status, 409);
+    assert.equal((await db.all("SELECT id FROM people WHERE name='Sin guardar'")).length, 0);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();

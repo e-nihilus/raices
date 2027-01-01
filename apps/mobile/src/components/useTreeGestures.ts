@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cardAt, moveCard } from "./tree-cards";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   PanResponder,
   Platform,
@@ -54,6 +62,7 @@ type CameraOptions = {
   liveIds?: Set<string>;
   positions: Record<string, Point>;
   referencePersonId?: string | null;
+  onCardDrag?: (id: string, point: Point | null, done: boolean) => void;
   onOpenPerson: (id: string) => void;
 };
 export function useTreeGestures({
@@ -68,6 +77,7 @@ export function useTreeGestures({
   positions,
   referencePersonId,
   onOpenPerson,
+  onCardDrag,
 }: CameraOptions) {
   const { reduced } = useDevice();
   const [view, setView] = useState<TreeViewport>({
@@ -84,6 +94,42 @@ export function useTreeGestures({
   const lastTouch = useRef<TouchInfo | null>(null);
   const lastMouseDelta = useRef<Point>({ x: 0, y: 0 });
   const dragging = useRef(false);
+
+  // Keep the pointer capture stable while the preview coordinates change.
+  const editor = useRef({ positions, onCardDrag });
+  useLayoutEffect(() => {
+    editor.current = { positions, onCardDrag };
+  }, [positions, onCardDrag]);
+  const card = useRef<{ id: string; origin: Point; point?: Point } | null>(
+    null,
+  );
+  const beginCard = useCallback((point: Point) => {
+    const { positions, onCardDrag } = editor.current;
+    const id = onCardDrag && cardAt(positions, viewRef.current, point);
+    card.current = id ? { id, origin: positions[id] } : null;
+    return !!id;
+  }, []);
+  const dragCard = useCallback(
+    (dx: number, dy: number) => {
+      const item = card.current;
+      if (!item) return false;
+      item.point = moveCard(
+        item.origin,
+        { x: dx, y: dy },
+        viewRef.current.scale,
+        { width: mapWidth, height: mapHeight },
+      );
+      editor.current.onCardDrag?.(item.id, item.point, false);
+      return true;
+    },
+    [mapWidth, mapHeight],
+  );
+  const endCard = useCallback((cancel = false) => {
+    const item = card.current;
+    card.current = null;
+    if (item?.point)
+      editor.current.onCardDrag?.(item.id, cancel ? null : item.point, true);
+  }, []);
 
   const openCard = useCallback(
     (id: string) => {
@@ -225,7 +271,9 @@ export function useTreeGestures({
     () =>
       // PanResponder registers these callbacks now; ref values are read only during gestures.
       PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
+        onStartShouldSetPanResponder: ({ nativeEvent: e }) =>
+          e.touches.length === 1 &&
+          beginCard({ x: e.locationX, y: e.locationY }),
         onMoveShouldSetPanResponderCapture: (_event, gesture) =>
           gesture.numberActiveTouches > 1 ||
           Math.abs(gesture.dx) + Math.abs(gesture.dy) > 5,
@@ -238,6 +286,8 @@ export function useTreeGestures({
         },
         onPanResponderMove: (event, gesture) => {
           const current = touchInfo(event);
+          if (current?.count === 2) endCard(true);
+          if (dragCard(gesture.dx, gesture.dy)) return;
           const previous = lastTouch.current;
           if (current && previous && current.count === previous.count) {
             const dx = current.x - previous.x;
@@ -271,14 +321,16 @@ export function useTreeGestures({
           lastTouch.current = current;
         },
         onPanResponderRelease: () => {
+          endCard();
           lastTouch.current = null;
         },
         onPanResponderTerminate: () => {
+          endCard(true);
           lastTouch.current = null;
         },
         onPanResponderTerminationRequest: () => true,
       }),
-    [apply, mapWidth, mapHeight],
+    [apply, mapWidth, mapHeight, beginCard, dragCard, endCard],
   );
 
   useEffect(() => {
@@ -310,6 +362,11 @@ export function useTreeGestures({
       if (event.pointerType === "mouse" && event.button !== 0) return;
       if (pointers.size === 0) dragging.current = false;
       const point = { x: event.clientX, y: event.clientY };
+      if (!pointers.size) {
+        const rect = element.getBoundingClientRect();
+        if (beginCard({ x: point.x - rect.left, y: point.y - rect.top }))
+          element.setPointerCapture(event.pointerId);
+      } else endCard(true);
       pointers.set(event.pointerId, point);
       initial.set(event.pointerId, point);
       previous = currentInfo();
@@ -332,6 +389,10 @@ export function useTreeGestures({
       event.preventDefault();
       if (!element.hasPointerCapture(event.pointerId)) {
         element.setPointerCapture(event.pointerId);
+      }
+      if (start && dragCard(event.clientX - start.x, event.clientY - start.y)) {
+        previous = current;
+        return;
       }
       const size = sizeRef.current;
       let next = {
@@ -358,12 +419,14 @@ export function useTreeGestures({
       previous = current;
     };
     const onPointerEnd = (event: PointerEvent) => {
+      if (pointers.has(event.pointerId)) endCard(event.type !== "pointerup");
       pointers.delete(event.pointerId);
       initial.delete(event.pointerId);
       previous = currentInfo();
     };
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (card.current) return;
       const rect = element.getBoundingClientRect();
       zoom(clamp(Math.exp(-event.deltaY * 0.0015), 0.8, 1.25), {
         x: event.clientX - rect.left,
@@ -382,7 +445,7 @@ export function useTreeGestures({
       element.removeEventListener("pointercancel", onPointerEnd);
       element.removeEventListener("wheel", onWheel);
     };
-  }, [apply, zoom, mapWidth, mapHeight]);
+  }, [apply, zoom, mapWidth, mapHeight, beginCard, dragCard, endCard]);
 
   return {
     view,
